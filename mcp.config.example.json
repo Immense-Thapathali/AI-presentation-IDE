@@ -1,0 +1,11 @@
+{
+  "mcpServers": {
+    "present-studio": {
+      "command": "node",
+      "args": ["/ABSOLUTE/PATH/TO/present-dev/engine/mcp-server.mjs"],
+      "env": {
+        "PRESENT_PROJECT_DIR": "/ABSOLUTE/PATH/TO/present-dev/project"
+      }
+    }
+  }
+}
