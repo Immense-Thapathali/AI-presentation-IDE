@@ -1,0 +1,9 @@
+{
+  "id":"intro","title":"Ideas deserve better stages.","type":"Title","background":"#141817",
+  "notes":"Open with the central premise. Give the audience a reason to care.","source":"",
+  "elements":[
+    {"id":"e1","type":"eyebrow","text":"PRESENTATION / 01","x":8,"y":9,"w":50,"h":5,"fontSize":11},
+    {"id":"e2","type":"title","text":"Ideas deserve\nbetter stages.","x":8,"y":32,"w":78,"h":32,"fontSize":76},
+    {"id":"e3","type":"subtitle","text":"An AI-native presentation workspace","x":8,"y":69,"w":70,"h":8,"fontSize":22}
+  ]
+}
