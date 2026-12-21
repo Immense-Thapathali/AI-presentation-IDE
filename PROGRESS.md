@@ -2,7 +2,7 @@
 
 This is the shared status board. Detailed logs are kept separately so the two agents do not overwrite each other's updates.
 
-- Copilot guide: GUIDE.md
+- Copilot guide: guide.md
 - Gemini guide: GEMINI.md
 - Copilot work log: progress/COPILOT.md
 - Gemini work log: progress/GEMINI.md
