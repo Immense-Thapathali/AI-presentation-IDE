@@ -1,0 +1,9 @@
+{
+  "id":"workflow","title":"A better workflow","type":"Diagram","background":"#18231d",
+  "notes":"Walk through the loop: brief, build, inspect, refine.","source":"",
+  "elements":[
+    {"id":"e1","type":"eyebrow","text":"02 / THE WORKFLOW","x":8,"y":10,"w":50,"h":5,"fontSize":11},
+    {"id":"e2","type":"title","text":"From idea to impact.","x":8,"y":23,"w":80,"h":15,"fontSize":50},
+    {"id":"e3","type":"diagram","text":"BRIEF|BUILD|INSPECT","x":12,"y":53,"w":76,"h":18,"fontSize":20}
+  ]
+}
