@@ -1,0 +1,10 @@
+{
+  "name": "Midnight Lime",
+  "background": "#141817",
+  "surface": "#202824",
+  "primary": "#c7f36b",
+  "text": "#f4f4ed",
+  "muted": "#a0aaa0",
+  "displayFont": "Space Grotesk",
+  "bodyFont": "DM Sans"
+}
