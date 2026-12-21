@@ -1,11 +1,22 @@
-<div align="center">
+# Present Studio 0.3 — local-first presentation IDE
 
-<img width="1200" height="475" alt="GHBanner" src="https://github.com/user-attachments/assets/0aa67016-6eaf-458a-adb2-6e31a0763ed6" />
+This repository contains the Present Studio presentation IDE, its local filesystem bridge, MCP inspection server, project validator, and a five-slide starter deck.
 
-  <h1>Built with AI Studio</h2>
+## Run locally
 
-  <p>The fastest path from prompt to production with Gemini.</p>
+Requires Node.js 20+.
 
-  <a href="https://aistudio.google.com/apps">Start building</a>
+```bash
+npm install
+npm run dev
+```
 
-</div>
+Open http://127.0.0.1:5173.
+
+## Useful commands
+
+- `npm run validate` — validate the starter deck.
+- `npm run mcp` — start the read-only MCP server for external coding agents.
+- `npm run build` — type-check and build the app.
+
+See `CHANGELOG.md` and `engine/README.md` for details. Known limitations are documented in this README and the project docs.
