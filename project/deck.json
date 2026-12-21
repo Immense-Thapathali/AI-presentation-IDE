@@ -1,0 +1,9 @@
+{
+  "slides": [
+    {"id":"intro","directory":"slides/01-intro","title":"Ideas deserve better stages."},
+    {"id":"problem","directory":"slides/02-problem","title":"The blank slide problem"},
+    {"id":"workflow","directory":"slides/03-workflow","title":"A better workflow"},
+    {"id":"equation","directory":"slides/04-equation","title":"A moment of clarity"},
+    {"id":"closing","directory":"slides/05-closing","title":"Make room for the idea"}
+  ]
+}
