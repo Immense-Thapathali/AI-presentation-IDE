@@ -9,7 +9,7 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 
 ## Working agreement
 
-1. Copilot owns backend/engine files as defined in GUIDE.md.
+1. Copilot owns backend/engine files as defined in guide.md.
 2. Gemini owns frontend files under src/ as defined in GEMINI.md.
 3. Neither agent edits the other's owned files or guide.
 4. Both agents may read the entire repository.
@@ -42,9 +42,9 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 
 | Workstream | Owner | Status |
 |---|---|---|
-| Filesystem bridge correctness, safe persistence, SSE protocol | Copilot | Not started |
-| Validator and engine tests | Copilot | Not started |
-| MCP inspection hardening and rendering/QA design | Copilot | Not started |
+| Filesystem bridge correctness, safe persistence | Copilot | In progress |
+| Validator and engine tests | Copilot | Implemented; CI result pending |
+| MCP inspection hardening and rendering/QA design | Copilot | Pending |
 | React editor, slide interactions, editing tools | Gemini | Not started |
 | SSE client, external-edit conflict UX | Gemini | Waiting for backend contract confirmation |
 | UI tests and responsive/accessibility pass | Gemini | Not started |
@@ -61,4 +61,10 @@ No cross-agent contract changes have been approved yet. Propose changes here wit
 
 ## Integration log
 
-No parallel implementation commits or PRs have been recorded yet. Update this section after reviewing actual agent work; do not infer progress from plans.
+### Copilot milestone — 2026-12-21
+- Expanded the project validator and added regression tests.
+- Fixed SSE event framing in the Vite bridge.
+- Added CI for tests, project validation, and production build.
+- See [Copilot work log](./progress/COPILOT.md) for commit references and test status. CI result was not yet visible when recorded.
+
+Gemini UI implementation has not yet been confirmed in the shared progress log. Update this section only after inspecting actual commits.
