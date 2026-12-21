@@ -2,7 +2,7 @@
 
 **Role:** Frontend product experience, React editor, interaction design, and UI testing.
 **Repository:** Mrimmesh/AI-presentation-IDE
-**Read first:** PROGRESS.md, GUIDE.md, and this file.
+**Read first:** PROGRESS.md, guide.md, and this file.
 
 ## Product direction
 
