@@ -129,13 +129,13 @@ function localProjectBridge(): Plugin {
       });
       server.middlewares.use('/api/events', (_req, res) => {
         res.writeHead(200, { 'Content-Type': 'text/event-stream', 'Cache-Control': 'no-cache', Connection: 'keep-alive' });
-        res.write('data: {"connected":true}\\n\\n');
+        res.write('data: {"connected":true}\n\n');
         clients.add(res);
         res.on('close', () => clients.delete(res));
       });
       watcher = fs.watch(root, { recursive: true }, (event, filename) => {
         if (!filename || String(filename).endsWith('.tmp') || Date.now() < ownWriteUntil) return;
-        for (const client of clients) client.write(`data: ${JSON.stringify({ external: true, file: String(filename) })}\\n\\n`);
+        for (const client of clients) client.write(`data: ${JSON.stringify({ external: true, file: String(filename) })}\n\n`);
       });
       server.httpServer?.once('close', () => watcher?.close());
     }
