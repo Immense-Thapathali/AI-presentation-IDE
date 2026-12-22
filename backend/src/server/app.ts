@@ -7,7 +7,7 @@ import Fastify, {
 } from 'fastify';
 import { NodeProjectStore } from '../core/node-project-store.mjs';
 import { ProjectError } from '../core/errors.js';
-import { BuildService } from '../core/build-service.js';
+import { BuildService, type BuildToolchainPaths } from '../core/build-service.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
@@ -199,11 +199,23 @@ function emit(events: EventHub, event: EventName, data: unknown): void {
   events.emit(event, data);
 }
 
+function toToolchainPaths(toolchain: ToolchainStatus): BuildToolchainPaths {
+  return {
+    pdflatexPath: toolchain.latex.path,
+    latexmkPath: toolchain.latexmk.path,
+    chktexPath: toolchain.chktex.path,
+    pdftoppmPath: toolchain.pdftoppm.path,
+    pythonPath: toolchain.python.path,
+    ruffPath: toolchain.ruff.path,
+  };
+}
+
 async function createContext(
   rootPath: string,
   queue: JobQueue,
   builderMode: 'real' | 'mock',
   events: EventHub,
+  toolchain: ToolchainStatus,
   createIfMissing = false,
 ): Promise<ProjectContext> {
   const absolutePath = resolve(rootPath);
@@ -220,6 +232,7 @@ async function createContext(
     absolutePath,
     builderMode,
     (event, data) => emit(events, event, data),
+    toToolchainPaths(toolchain),
   );
   return {
     rootPath: absolutePath,
@@ -242,7 +255,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   const getBuilderSelection = async (): Promise<BuilderModeSelection> =>
     {
       try {
-        return selectBuilderMode(options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto');
+        const toolchain = await getToolchain();
+        return selectBuilderMode(options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto', toolchain);
       } catch (error) {
         throw new HttpError({
           statusCode: 500,
@@ -253,7 +267,13 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     };
   const queue = new JobQueue((event, data) => emit(events, event, data));
   let context: ProjectContext | null = options.projectPath
-    ? await createContext(options.projectPath, queue, (await getBuilderSelection()).mode, events)
+    ? await createContext(
+      options.projectPath,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      await getToolchain(),
+    )
     : null;
   app.addHook('onClose', async () => queue.close());
 
@@ -309,7 +329,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   async function activateProject(path: string, createIfMissing: boolean): Promise<ProjectContext> {
-    const opened = await createContext(path, queue, (await getBuilderSelection()).mode, events, createIfMissing);
+    const opened = await createContext(
+      path,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      await getToolchain(),
+      createIfMissing,
+    );
     const snapshot = await opened.builds.projectSnapshot();
     context = opened;
     emit(events, 'project.reloaded', { project: snapshot });
@@ -345,7 +372,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
-    const opened = await createContext(body.path, queue, (await getBuilderSelection()).mode, events, true);
+    const opened = await createContext(
+      body.path,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      await getToolchain(),
+      true,
+    );
     await opened.project.create(body.title);
     context = opened;
     const snapshot = await opened.builds.projectSnapshot();

@@ -93,8 +93,8 @@ export async function createMcpContext(
   const diagnostics = new DiagnosticStore();
   const toolchain = await (options.detectTools ?? detectToolchain)();
   const selection = options.builderMode
-    ? selectBuilderMode(options.builderMode)
-    : selectBuilderMode(process.env.SLIDEFORGE_BUILDER);
+    ? selectBuilderMode(options.builderMode, toolchain)
+    : selectBuilderMode(process.env.SLIDEFORGE_BUILDER, toolchain);
   const builderMode = selection.mode;
   const events = new EventHub();
   const builds = new BuildService(
@@ -105,6 +105,14 @@ export async function createMcpContext(
     rootRealPath,
     builderMode,
     (event, data) => events.emit(event as never, data),
+    {
+      pdflatexPath: toolchain.latex.path,
+      latexmkPath: toolchain.latexmk.path,
+      chktexPath: toolchain.chktex.path,
+      pdftoppmPath: toolchain.pdftoppm.path,
+      pythonPath: toolchain.python.path,
+      ruffPath: toolchain.ruff.path,
+    },
   );
   await project.readManifest();
   const context: ToolContext = {

@@ -28,6 +28,31 @@ Mock builds produce placeholder output; they do not compile or validate LaTeX
 or Manim sources. Use a copy of `fixtures/demo-lecture` so MCP edits cannot
 change the checked-in demo.
 
+### Real builder mode (text slides)
+
+When `SLIDEFORGE_BUILDER` is `auto` (the default) or `real`, text slides are
+compiled for real with `pdflatex`/`latexmk` once those tools are detected on
+`PATH` (see `project_health` for live toolchain status). Real builds also:
+
+- Compile `slides/<id>/figures/*.tex` (TikZ/pgfplots, wrapped as a standalone
+  document — requires `texlive-latex-extra` for `standalone.cls`) and
+  `slides/<id>/figures/*.py` (matplotlib, run with the detected/`SLIDEFORGE_PYTHON`
+  interpreter) into `slides/<id>/build/figures/`, cached by source hash.
+  Reference figures from slide bodies by file name (no extension), e.g.
+  `\includegraphics{flux}`.
+- Run lint (built-in brace/environment/missing-file checks, plus `chktex` for
+  LaTeX and `ruff` for figure scripts when installed) on every build; lint
+  findings are reported as `source: "lint"` diagnostics and never mask or get
+  masked by compile success/failure.
+- Generate PNG page thumbnails via `pdftoppm` when it is installed; otherwise
+  this step is skipped without error.
+- Video slides still fail clearly with `BUILDER_NOT_IMPLEMENTED` in `real`
+  mode — Manim rendering is deferred to Milestone 6.
+
+In `auto` mode, the server falls back to mock output (with a clear reason in
+`project_health`) when `pdflatex` isn't found; in explicit `real` mode it
+fails clearly instead of silently mocking.
+
 ## Client configuration
 
 ```json

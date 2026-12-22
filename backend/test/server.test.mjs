@@ -96,7 +96,11 @@ function validateResponseSchema(schema, body, method, url, statusCode) {
 
 const noTools = {
   latex: { found: false, version: null, path: null },
+  latexmk: { found: false, version: null, path: null },
+  chktex: { found: false, version: null, path: null },
   python: { found: false, version: null, path: null },
+  ruff: { found: false, version: null, path: null },
+  pdftoppm: { found: false, version: null, path: null },
   manim: { found: false, version: null, path: null },
   ffmpeg: { found: false, version: null, path: null },
 };
@@ -162,19 +166,19 @@ test('health reports toolchain and selects mock mode when tools are missing', as
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), {
     builderMode: 'mock',
-    builderModeReason: 'Auto mode uses mock until real builders are implemented.',
+    builderModeReason: 'Auto mode did not find pdflatex on PATH; using mock builders.',
     tools: noTools,
   });
 });
 
-test('auto builder mode stays mock even when every tool is detected', async (t) => {
+test('auto builder mode selects real once pdflatex is detected', async (t) => {
   const allTools = Object.fromEntries(
     Object.keys(noTools).map((name) => [name, { found: true, version: 'test', path: name }]),
   );
   const app = await makeApp(t, { detectTools: async () => allTools });
   const response = await app.inject({ method: 'GET', url: '/api/health' });
-  assert.equal(response.json().builderMode, 'mock');
-  assert.match(response.json().builderModeReason, /until real builders are implemented/);
+  assert.equal(response.json().builderMode, 'real');
+  assert.match(response.json().builderModeReason, /detected pdflatex/);
 });
 
 test('project, file, and slide routes preserve the contract shapes and reject traversal', async (t) => {

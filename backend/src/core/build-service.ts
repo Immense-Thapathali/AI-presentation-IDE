@@ -4,6 +4,7 @@ import type { DiagnosticStore } from './diagnostic-store.js';
 import { createDiagnostic } from './diagnostic-store.js';
 import type { JobExecutionContext, JobQueue } from './job-queue.js';
 import type {
+  Diagnostic,
   Job,
   JobQuality,
   ProjectSnapshot,
@@ -13,11 +14,35 @@ import type {
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
 import { MockBuilder } from '../builders/mock-builder.js';
+import { BuildDiagnosticsError, RealBuilder } from '../builders/real-builder.js';
 import { videoSceneSourceHash } from './video-verification.js';
 
 type BuildEventName = 'slide.status' | 'diagnostics.updated';
 type EventPublisher = (event: BuildEventName, data: unknown) => void;
 type BuilderMode = 'real' | 'mock';
+
+/**
+ * Absolute paths (or null when a tool is missing) that the real builder
+ * needs. Kept decoupled from `server/toolchain.ts`'s `ToolchainStatus` so
+ * core stays independent of the server layer; callers map one to the other.
+ */
+export interface BuildToolchainPaths {
+  pdflatexPath: string | null;
+  latexmkPath: string | null;
+  chktexPath: string | null;
+  pdftoppmPath: string | null;
+  pythonPath: string | null;
+  ruffPath: string | null;
+}
+
+const NO_TOOLS: BuildToolchainPaths = {
+  pdflatexPath: null,
+  latexmkPath: null,
+  chktexPath: null,
+  pdftoppmPath: null,
+  pythonPath: null,
+  ruffPath: null,
+};
 
 interface StoredBuildMetadata {
   inputHash: string;
@@ -36,6 +61,7 @@ interface SlideBuildStatus {
 
 export class BuildService {
   private readonly mockBuilder: MockBuilder;
+  private readonly realBuilder: RealBuilder;
   private readonly statusOverrides = new Map<string, 'building' | 'failed'>();
   private readonly failedInputHashes = new Map<string, string | null>();
   private readonly observedStatuses = new Map<string, SlideStatus>();
@@ -48,8 +74,10 @@ export class BuildService {
     private readonly scopeId: string,
     private readonly builderMode: BuilderMode,
     private readonly publish: EventPublisher,
+    private readonly toolchain: BuildToolchainPaths = NO_TOOLS,
   ) {
     this.mockBuilder = new MockBuilder(store);
+    this.realBuilder = new RealBuilder(store);
     this.diagnostics.replaceProject(builderMode === 'mock'
       ? [createDiagnostic(
         'info',
@@ -177,17 +205,30 @@ export class BuildService {
         return;
       }
 
-      if (this.builderMode !== 'mock') {
+      let metadata: { inputHash: string; builderMode: 'real' | 'mock'; builtAt: string; pageCount: number | null };
+      let buildDiagnostics: Diagnostic[] = [];
+      if (this.builderMode === 'mock') {
+        context.log('stdout', `Starting labelled mock build for ${slideId}.`);
+        metadata = slide.type === 'text'
+          ? await this.mockBuilder.buildText(slide, inputHash, context)
+          : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
+      } else if (slide.type === 'text') {
+        context.log('stdout', `Starting real Beamer build for ${slideId}.`);
+        const outcome = await this.realBuilder.buildText(
+          slide,
+          inputHash,
+          this.toolchain,
+          (line) => context.log('stdout', line),
+          context.signal,
+        );
+        metadata = outcome.metadata;
+        buildDiagnostics = outcome.diagnostics;
+      } else {
         throw new ProjectError(
           'BUILDER_NOT_IMPLEMENTED',
-          'Real builders are not available yet; select mock mode or wait for a later milestone.',
+          'Real video rendering is not available yet; manim support ships in a later milestone. Use mock mode for video slides.',
         );
       }
-
-      context.log('stdout', `Starting labelled mock build for ${slideId}.`);
-      const metadata = slide.type === 'text'
-        ? await this.mockBuilder.buildText(slide, inputHash, context)
-        : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
       const previousMetadata = slide.type === 'video' && quality === 'high'
         ? await this.readMetadata(slide.id)
         : null;
@@ -208,6 +249,8 @@ export class BuildService {
       );
       this.statusOverrides.delete(slideId);
       this.failedInputHashes.delete(slideId);
+      this.diagnostics.replaceSlide(slideId, buildDiagnostics);
+      this.publish('diagnostics.updated', { slideId, diagnostics: this.diagnostics.list(slideId) });
       const currentInputHash = await this.inputHash(slide);
       const status = currentInputHash === inputHash ? 'ready' : 'stale';
       this.observedStatuses.set(slideId, status);
@@ -218,8 +261,10 @@ export class BuildService {
       } else {
         const source = slide.type === 'video' ? 'manim' : 'latex';
         const message = error instanceof Error ? error.message : 'Build failed.';
-        const diagnostic = createDiagnostic('error', source, message, { slideId });
-        this.diagnostics.replaceSlide(slideId, [diagnostic]);
+        const diagnostics = error instanceof BuildDiagnosticsError && error.diagnostics.length > 0
+          ? error.diagnostics
+          : [createDiagnostic('error', source, message, { slideId })];
+        this.diagnostics.replaceSlide(slideId, diagnostics);
         this.failedInputHashes.set(slideId, inputHash);
         this.setStatus(slideId, 'failed');
         this.publish('diagnostics.updated', {
