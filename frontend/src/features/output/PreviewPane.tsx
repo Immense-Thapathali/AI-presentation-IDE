@@ -1,27 +1,22 @@
 import { useState, type CSSProperties, type ReactNode } from 'react'
-import type { SlideSummary } from '../../api/types'
+import type { SlideSummary, VideoQuality } from '../../api'
 import { Badge, Button, EmptyState } from '../../ui'
 import {
   defaultArtifactUrl,
   withVersion,
   type ArtifactResolver,
+  type BuildCheck,
 } from './artifacts'
 import { LazyPdfViewer } from './LazyPdfViewer'
 
-export type VideoQuality = 'low' | 'high'
-
 export interface PreviewPaneProps {
   slide: SlideSummary | null
-  /** Output comes from the mock builder; labelled separately from stale. */
-  mock: boolean
+  output: BuildCheck
+  checkingOutput?: boolean
   resolveArtifact?: ArtifactResolver
-  /** Changes whenever the slide is rebuilt, to bust caches. */
-  buildVersion?: string | number
   page?: number
   onPageChange?: (page: number) => void
   caption?: string
-  /** Built video qualities; defaults to ['low']. */
-  availableQualities?: readonly VideoQuality[]
   diagnosticCount?: number
   busy?: boolean
   onShowDiagnostics?: (slideId: string) => void
@@ -65,13 +60,12 @@ function Banner({
 
 export function PreviewPane({
   slide,
-  mock,
+  output,
+  checkingOutput = false,
   resolveArtifact = defaultArtifactUrl,
-  buildVersion,
   page,
   onPageChange,
   caption,
-  availableQualities = ['low'],
   diagnosticCount = 0,
   busy = false,
   onShowDiagnostics,
@@ -83,7 +77,8 @@ export function PreviewPane({
   const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
     null,
   )
-  const key = `${slide?.id}|${buildVersion}|${slide?.status}`
+  const savedOutput = output === 'unavailable' ? null : output
+  const key = `${slide?.id}|${savedOutput?.version}|${slide?.status}`
   const loadError = failure?.key === key ? failure.error : null
 
   if (!slide) {
@@ -94,10 +89,6 @@ export function PreviewPane({
       />
     )
   }
-  const hasOutput =
-    slide.type === 'text'
-      ? Boolean(slide.pageCount) || slide.status === 'ready'
-      : availableQualities.length > 0 && slide.status !== 'never-built'
   const fail = (e: Error) => {
     setFailure({ key, error: e })
     onError?.(e)
@@ -106,7 +97,7 @@ export function PreviewPane({
   const header = (
     <div style={bar}>
       <strong style={{ flex: 1, minWidth: 0 }}>{slide.title}</strong>
-      {mock ? <Badge tone="muted">Mock output</Badge> : null}
+      {savedOutput?.mock ? <Badge tone="warning">Mock output</Badge> : null}
       {slide.status === 'stale' ? <Badge tone="stale">Stale</Badge> : null}
       {slide.status === 'building' ? (
         <Badge tone="building">Building</Badge>
@@ -124,55 +115,70 @@ export function PreviewPane({
     </div>
   )
 
-  if (!hasOutput) {
+  if (!savedOutput) {
     return (
       <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
         {header}
-        <EmptyState
-          title="Not built yet"
-          detail="Build this slide to see its output."
-          action={
-            onBuild ? (
-              <Button
-                tone="primary"
-                disabled={busy}
-                onClick={() => onBuild(slide.id)}
-              >
-                Build slide
-              </Button>
-            ) : undefined
-          }
-        />
+        {checkingOutput ? (
+          <div role="status" style={bar}>
+            Checking saved build output…
+          </div>
+        ) : output === 'unavailable' ? (
+          <Banner tone="error">Could not check saved build output.</Banner>
+        ) : (
+          <EmptyState
+            title={
+              slide.status === 'never-built'
+                ? 'Not built yet'
+                : slide.status === 'building'
+                  ? 'Build in progress'
+                  : 'No saved build output'
+            }
+            detail={
+              slide.status === 'building'
+                ? 'Output appears after a successful build.'
+                : 'Build this slide to see its output.'
+            }
+            action={
+              onBuild && slide.status !== 'building' ? (
+                <Button
+                  tone="primary"
+                  disabled={busy}
+                  onClick={() => onBuild(slide.id)}
+                >
+                  Build slide
+                </Button>
+              ) : undefined
+            }
+          />
+        )}
       </div>
     )
   }
 
-  const quality: VideoQuality = availableQualities.includes('high')
-    ? 'high'
-    : 'low'
-  let urls: { pdf?: string; video?: string; poster?: string } = {}
+  let mediaUrl: string | undefined
+  let poster: string | undefined
   let resolveError: Error | null = null
   try {
     const url = (f: string) =>
-      withVersion(resolveArtifact(slide.id, f), buildVersion)
-    if (slide.type === 'text') {
-      urls = { pdf: url('slide.pdf') }
-    } else if (availableQualities.includes(quality)) {
-      urls = { video: url(`scene.${quality}.mp4`), poster: url('poster.png') }
-    } else {
-      throw new Error('No built video quality is available')
-    }
+      withVersion(resolveArtifact(slide.id, f), savedOutput.version)
+    mediaUrl = url(savedOutput.file)
+    if (savedOutput.type === 'video') poster = url('poster.png')
   } catch (e) {
     resolveError = e instanceof Error ? e : new Error(String(e))
   }
 
   let body: ReactNode
-  if (resolveError) {
-    body = <Banner tone="error">{resolveError.message}</Banner>
-  } else if (urls.pdf) {
+  if (resolveError || mediaUrl === undefined) {
+    body = (
+      <Banner tone="error">
+        {resolveError?.message ?? 'Build output URL is unavailable.'}
+      </Banner>
+    )
+  } else if (savedOutput.type === 'text') {
     body = (
       <LazyPdfViewer
-        src={urls.pdf}
+        src={mediaUrl}
         page={page}
         onPageChange={onPageChange}
         onError={fail}
@@ -180,6 +186,7 @@ export function PreviewPane({
       />
     )
   } else {
+    const { quality, version } = savedOutput
     body = (
       <div
         style={{
@@ -192,11 +199,11 @@ export function PreviewPane({
         }}
       >
         <video
-          key={`${slide.id}:${quality}:${buildVersion ?? ''}`}
+          key={`${slide.id}:${version}`}
           controls
           preload="metadata"
-          poster={urls.poster}
-          src={urls.video}
+          poster={poster}
+          src={mediaUrl}
           style={{ width: '100%', background: '#000', borderRadius: 4 }}
           onError={() =>
             fail(new Error(`Could not load the ${quality} quality video`))
@@ -213,7 +220,9 @@ export function PreviewPane({
           <Badge tone={quality === 'high' ? 'complete' : 'muted'}>
             {quality === 'high' ? 'High quality' : 'Low quality'}
           </Badge>
-          {slide.verified ? <Badge tone="verified">Verified</Badge> : null}
+          {slide.status === 'ready' && slide.verified ? (
+            <Badge tone="verified">Verified</Badge>
+          ) : null}
           <span style={{ flex: 1 }} />
           <Button
             size="small"

@@ -107,7 +107,6 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   const view = useMemo<ViewState>(() => {
     return {
       title: deck.title,
-      mock: deck.mock,
       startedAt: deck.startedAt,
       count: slides.length,
       current: {
@@ -131,8 +130,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   usePresenterChannel(deck.id, view)
 
   const upcomingPdf = nextSlide?.type === 'text' ? nextSlide.url : undefined
-  const upcomingVideo =
-    nextSlide?.type === 'video' ? nextSlide.urls[0] : undefined
+  const upcomingVideo = nextSlide?.type === 'video' ? nextSlide.url : undefined
   const pageUrl =
     slide.type === 'text' && cursor.page < view.current.pages
       ? slide.url
@@ -351,7 +349,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
         <div className="presenter-identity">
           <span className="presenter-section-label">Presentation</span>
           <h1>{deck.title}</h1>
-          {deck.mock && <Badge tone="warning">Mock output</Badge>}
+          {slide.mock && <Badge tone="warning">Mock output</Badge>}
         </div>
         <div className="presenter-controls">
           <Button size="small" onClick={openPresenterView}>

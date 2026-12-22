@@ -85,7 +85,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
         <div className="presenter-identity">
           <span className="presenter-section-label">Presenter view</span>
           <h1>{view.title}</h1>
-          {view.mock && <Badge tone="warning">Mock output</Badge>}
+          {current.slide.mock && <Badge tone="warning">Mock output</Badge>}
           {view.blackout && <Badge tone="warning">Audience blackout</Badge>}
         </div>
         <div className="presenter-controls">

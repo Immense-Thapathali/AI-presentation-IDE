@@ -7,6 +7,10 @@ import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
 
 const recentKey = 'slideforge.recentProjects'
+const demoPath =
+  apiMode === 'mock'
+    ? './demo-lecture'
+    : import.meta.env.VITE_DEMO_PROJECT_PATH || '../fixtures/demo-lecture'
 function recentProjects(): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]')
@@ -22,7 +26,7 @@ function recentProjects(): string[] {
 
 export function Welcome() {
   const { loading, error, load, createProject } = useWorkspaceStore()
-  const [openPath, setOpenPath] = useState('./demo-lecture')
+  const [openPath, setOpenPath] = useState(demoPath)
   const [createPath, setCreatePath] = useState('./my-lecture')
   const [title, setTitle] = useState('My STEM Lecture')
   const [recent, setRecent] = useState(recentProjects)
@@ -101,7 +105,7 @@ export function Welcome() {
                 {loading ? <Spinner /> : 'Open project'}
               </Button>
             </form>
-            <Button onClick={() => void enter('./demo-lecture')}>
+            <Button disabled={loading} onClick={() => void enter(demoPath)}>
               <Presentation aria-hidden="true" size={16} />
               Open demo project
             </Button>
@@ -144,7 +148,9 @@ export function Welcome() {
             <ul>
               {recent.map((path) => (
                 <li key={path}>
-                  <button onClick={() => void enter(path)}>{path}</button>
+                  <button disabled={loading} onClick={() => void enter(path)}>
+                    {path}
+                  </button>
                 </li>
               ))}
             </ul>

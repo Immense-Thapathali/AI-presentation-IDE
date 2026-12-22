@@ -422,6 +422,16 @@ export interface components {
             path: string;
             content: string;
         };
+        BuildMetadata: {
+            inputHash: string;
+            /** @enum {string} */
+            builderMode: "real" | "mock";
+            /** Format: date-time */
+            builtAt: string;
+            pageCount: number | null;
+            /** @enum {string} */
+            quality?: "low" | "high";
+        };
         Job: {
             id: string;
             /** @enum {string} */
@@ -1225,7 +1235,7 @@ export interface operations {
                 };
                 content: {
                     "application/pdf": string;
-                    "application/json": string;
+                    "application/json": components["schemas"]["BuildMetadata"];
                     "image/png": string;
                     "video/mp4": string;
                 };

@@ -27,21 +27,11 @@ export function SlideFrame({
   const { slide, cursor, caption } = frame
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
-  const [videoSource, setVideoSource] = useState(0)
   const [posterFailed, setPosterFailed] = useState(false)
   const retry = () => {
     setAttempt((value) => value + 1)
     setFailed(false)
-    setVideoSource(0)
     setPosterFailed(false)
-  }
-  const fallBackVideo = () => {
-    if (slide.type !== 'video') return
-    if (videoSource + 1 < slide.urls.length) {
-      setVideoSource(videoSource + 1)
-    } else {
-      setFailed(true)
-    }
   }
 
   if (failed) return <FrameError onRetry={retry} />
@@ -71,15 +61,15 @@ export function SlideFrame({
         />
       ) : (
         <video
-          key={`${attempt}:${videoSource}`}
+          key={attempt}
           aria-label={slide.title}
           controls={!preview}
           muted={preview}
           playsInline
           preload="metadata"
           poster={preview ? undefined : slide.poster}
-          src={slide.urls[videoSource]}
-          onError={fallBackVideo}
+          src={slide.url}
+          onError={() => setFailed(true)}
         />
       )}
       {caption && <figcaption>{caption}</figcaption>}

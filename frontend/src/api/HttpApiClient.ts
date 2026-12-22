@@ -1,6 +1,7 @@
 import { ApiClientError, type ApiClient } from './client'
 import type {
   ApiEvent,
+  BuildMetadata,
   CreateSlideRequest,
   Diagnostic,
   ExportOptions,
@@ -158,9 +159,24 @@ export class HttpApiClient implements ApiClient {
     return this.url('/api/export/latest.pdf')
   }
   artifactUrl(id: SlideId, file: string): string {
-    return this.url(
-      `/artifacts/${encodeURIComponent(id)}/build/${file.split('/').map(encodeURIComponent).join('/')}`,
-    )
+    return this.url(this.artifactPath(id, file))
+  }
+  private artifactPath(id: SlideId, file: string): string {
+    return `/artifacts/${encodeURIComponent(id)}/build/${file.split('/').map(encodeURIComponent).join('/')}`
+  }
+  async buildMetadata(id: SlideId): Promise<BuildMetadata | null> {
+    try {
+      return await this.request<BuildMetadata>(
+        this.artifactPath(id, 'meta.json'),
+        {
+          cache: 'no-store',
+        },
+      )
+    } catch (error) {
+      if (error instanceof ApiClientError && error.code === 'FILE_NOT_FOUND')
+        return null
+      throw error
+    }
   }
   async jobs(): Promise<Job[]> {
     return (await this.request<{ jobs: Job[] }>('/api/jobs')).jobs
@@ -178,8 +194,13 @@ export class HttpApiClient implements ApiClient {
       )
     ).diagnostics
   }
-  subscribe(listener: (event: ApiEvent) => void): () => void {
+  subscribe(
+    listener: (event: ApiEvent) => void,
+    onConnectionChange?: (connected: boolean) => void,
+  ): () => void {
     const source = new EventSource(this.url('/api/events'))
+    source.onopen = () => onConnectionChange?.(true)
+    source.onerror = () => onConnectionChange?.(false)
     const names: ApiEvent['name'][] = [
       'job.created',
       'job.updated',
@@ -190,8 +211,16 @@ export class HttpApiClient implements ApiClient {
       'project.reloaded',
     ]
     const handlers = names.map((name) => {
-      const handler = (event: MessageEvent<string>) =>
-        listener({ name, data: JSON.parse(event.data) } as ApiEvent)
+      const handler = (event: MessageEvent<string>) => {
+        let data: unknown
+        try {
+          data = JSON.parse(event.data)
+        } catch (error) {
+          console.error(`[SlideForge] Could not parse event ${name}.`, error)
+          return
+        }
+        listener({ name, data } as ApiEvent)
+      }
       source.addEventListener(name, handler as EventListener)
       return [name, handler] as const
     })
