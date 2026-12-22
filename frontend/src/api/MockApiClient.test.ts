@@ -46,6 +46,43 @@ describe('MockApiClient', () => {
     ])
   })
 
+  it('keeps project edits isolated and cancels pending jobs on project switch', async () => {
+    const path = 'slides/001-title/slide.tex'
+    await client.writeFile({ path, content: 'Only in the demo project' })
+    const job = await client.buildSlide('001-title')
+    await client.createProject({ path: './other', title: 'Other lecture' })
+    await vi.advanceTimersByTimeAsync(30)
+    expect((await client.readFile(path)).content).not.toContain(
+      'Only in the demo project',
+    )
+    expect(await client.jobs()).toEqual([])
+    await client.openProject({ path: './demo-lecture' })
+    expect((await client.readFile(path)).content).toBe(
+      'Only in the demo project',
+    )
+    expect(await client.jobs()).toContainEqual(
+      expect.objectContaining({ id: job.id, status: 'cancelled' }),
+    )
+  })
+
+  it('duplicates and deletes a slide with its metadata and source', async () => {
+    const source = '003-faradays-law'
+    const copy = await client.duplicateSlide(source)
+    const data = await client.readFile(`slides/${copy.id}/slide.json`)
+    expect(JSON.parse(data.content)).toMatchObject({
+      id: copy.id,
+      type: 'video',
+      scene: 'scene.py',
+    })
+    expect(
+      (await client.readFile(`slides/${copy.id}/scene.py`)).content,
+    ).toContain('class Scene')
+    await client.deleteSlide(copy.id)
+    await expect(client.readFile(data.path)).rejects.toMatchObject({
+      code: 'FILE_NOT_FOUND',
+    })
+  })
+
   it('publishes progress and a diagnostic for MOCK_ERROR', async () => {
     const names: string[] = []
     client.subscribe((event) => names.push(event.name))

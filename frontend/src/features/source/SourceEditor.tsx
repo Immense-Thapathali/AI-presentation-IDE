@@ -1,0 +1,484 @@
+import {
+  forwardRef,
+  useCallback,
+  useEffect,
+  useId,
+  useImperativeHandle,
+  useRef,
+} from 'react'
+import { Circle, X } from 'lucide-react'
+import {
+  EditorState,
+  RangeSet,
+  StateEffect,
+  StateField,
+} from '@codemirror/state'
+import {
+  EditorView,
+  GutterMarker,
+  drawSelection,
+  gutter,
+  highlightActiveLine,
+  highlightActiveLineGutter,
+  keymap,
+  lineNumbers,
+} from '@codemirror/view'
+import {
+  defaultHighlightStyle,
+  bracketMatching,
+  indentOnInput,
+  syntaxHighlighting,
+} from '@codemirror/language'
+import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
+import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark'
+import type { Diagnostic } from '../../api'
+import { settingsStore } from '../commands/settingsStore'
+import { EmptyState, Skeleton } from '../../ui'
+import { loadLanguage } from './languages'
+import {
+  isDirty,
+  useSourceStore,
+  useSourceWorkspace,
+  type SourceFileTarget,
+} from './useSourceWorkspace'
+import './source.css'
+
+export interface SourceEditorHandle {
+  jumpTo: (target: SourceFileTarget) => void
+  focus: () => void
+  save: () => Promise<boolean>
+}
+
+export interface SourceEditorProps {
+  /** Jump request; a new object (or changed values) moves the cursor. */
+  jumpTarget?: SourceFileTarget | null
+  autosaveDelayMs?: number
+  className?: string
+}
+
+class SeverityMarker extends GutterMarker {
+  constructor(readonly severity: Diagnostic['severity']) {
+    super()
+  }
+  eq(other: SeverityMarker) {
+    return other.severity === this.severity
+  }
+  toDOM() {
+    const el = document.createElement('span')
+    el.className = `source-marker source-marker-${this.severity}`
+    el.setAttribute('role', 'img')
+    el.setAttribute('aria-label', `${this.severity} on this line`)
+    return el
+  }
+}
+
+const rank = { error: 3, warning: 2, info: 1 } as const
+const setMarkers = StateEffect.define<Diagnostic[]>()
+
+function buildMarkers(state: EditorState, items: Diagnostic[]) {
+  const worst = new Map<number, Diagnostic['severity']>()
+  for (const item of items) {
+    if (!item.line) continue
+    const line = Math.min(Math.max(item.line, 1), state.doc.lines)
+    const current = worst.get(line)
+    if (!current || rank[item.severity] > rank[current])
+      worst.set(line, item.severity)
+  }
+  return RangeSet.of<GutterMarker>(
+    [...worst]
+      .sort((a, b) => a[0] - b[0])
+      .map(([line, severity]) =>
+        new SeverityMarker(severity).range(state.doc.line(line).from),
+      ),
+  )
+}
+
+const markerField = StateField.define<RangeSet<GutterMarker>>({
+  create: () => RangeSet.empty,
+  update(value, tr) {
+    for (const effect of tr.effects)
+      if (effect.is(setMarkers)) return buildMarkers(tr.state, effect.value)
+    return tr.docChanged ? value.map(tr.changes) : value
+  },
+})
+
+const theme = EditorView.theme({
+  '&': {
+    height: '100%',
+    backgroundColor: 'var(--bg-editor)',
+    color: 'var(--text-1)',
+    fontSize: 'var(--editor-font-size, 13px)',
+  },
+  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
+  '.cm-content': { caretColor: 'var(--accent)' },
+  '.cm-cursor': { borderLeftColor: 'var(--accent)' },
+  '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-2px' },
+  '.cm-gutters': {
+    backgroundColor: 'var(--bg-editor)',
+    color: 'var(--text-3)',
+    borderRight: '1px solid var(--border-hairline)',
+  },
+  '.cm-activeLine': { backgroundColor: 'var(--bg-hover)' },
+  '.cm-activeLineGutter': {
+    backgroundColor: 'var(--bg-hover)',
+    color: 'var(--text-1)',
+  },
+  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection':
+    {
+      backgroundColor: 'var(--selection)',
+    },
+  '.cm-source-diagnostics': { width: '14px' },
+  '.cm-jump-line': { backgroundColor: 'var(--accent-tint)' },
+})
+
+const baseName = (path: string) => path.split('/').at(-1) ?? path
+
+export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
+  function SourceEditor(
+    { jumpTarget, autosaveDelayMs = 800, className = '' },
+    ref,
+  ) {
+    const ws = useSourceWorkspace()
+    const {
+      activePath,
+      buffers,
+      openPaths,
+      jump,
+      autosave,
+      selectedId,
+      slides,
+    } = ws
+    const host = useRef<HTMLDivElement>(null)
+    const tabSetId = useId()
+    const view = useRef<EditorView | null>(null)
+    const states = useRef(new Map<string, EditorState>())
+    const shown = useRef<string | null>(null)
+    const token = useRef(0)
+    const active = activePath ? buffers[activePath] : undefined
+    const ready = !!active && !active.loading && !active.error
+
+    const allDiagnostics = Object.values(ws.diagnostics).flat()
+    const forPath = useCallback(
+      (path: string | null) =>
+        path ? allDiagnostics.filter((item) => item.file === path) : [],
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      [ws.diagnostics],
+    )
+
+    useImperativeHandle(ref, () => ({
+      jumpTo: (target) => void useSourceStore.getState().openFile(target),
+      focus: () => view.current?.focus(),
+      save: () => useSourceStore.getState().save(),
+    }))
+
+    useEffect(() => {
+      if (jumpTarget) void useSourceStore.getState().openFile(jumpTarget)
+    }, [jumpTarget])
+
+    // Follow slide selection driven from outside the explorer.
+    useEffect(() => {
+      const slide = slides.find((item) => item.id === selectedId)
+      if (!slide) return
+      const prefix = `slides/${slide.id}/`
+      if (
+        !useSourceStore.getState().openPaths.some((p) => p.startsWith(prefix))
+      ) {
+        void useSourceStore.getState().openFile({
+          path: `${prefix}${slide.type === 'video' ? 'scene.py' : 'slide.tex'}`,
+        })
+      }
+    }, [selectedId, slides])
+
+    useEffect(() => {
+      const current = ++token.current
+      const path = activePath
+      if (!host.current || !path || !ready) {
+        if (view.current && shown.current) {
+          states.current.set(shown.current, view.current.state)
+        }
+        view.current?.destroy()
+        view.current = null
+        shown.current = null
+        return
+      }
+      if (shown.current === path && view.current) return
+      void (async () => {
+        const language = states.current.has(path)
+          ? []
+          : await loadLanguage(path)
+        if (current !== token.current || !host.current) return
+        if (view.current && shown.current) {
+          states.current.set(shown.current, view.current.state)
+        }
+        const content = useSourceStore.getState().buffers[path]?.content ?? ''
+        const state =
+          states.current.get(path) ??
+          EditorState.create({
+            doc: content,
+            extensions: [
+              lineNumbers(),
+              markerField,
+              gutter({
+                class: 'cm-source-diagnostics',
+                markers: (v) => v.state.field(markerField),
+                initialSpacer: () => new SeverityMarker('info'),
+              }),
+              highlightActiveLine(),
+              highlightActiveLineGutter(),
+              history(),
+              drawSelection(),
+              indentOnInput(),
+              bracketMatching(),
+              syntaxHighlighting(
+                document.documentElement.dataset.theme === 'paper'
+                  ? defaultHighlightStyle
+                  : oneDarkHighlightStyle,
+              ),
+              EditorState.tabSize.of(2),
+              EditorView.contentAttributes.of({
+                'aria-label': `Source editor: ${path}`,
+              }),
+              keymap.of([
+                {
+                  key: 'Mod-s',
+                  preventDefault: true,
+                  run: () => {
+                    void useSourceStore.getState().save()
+                    return true
+                  },
+                },
+                ...defaultKeymap,
+                ...historyKeymap,
+              ]),
+              EditorView.updateListener.of((update) => {
+                if (!update.docChanged) return
+                const p = shown.current
+                if (p) {
+                  useSourceStore
+                    .getState()
+                    .setContent(p, update.state.doc.toString())
+                }
+              }),
+              theme,
+              language,
+            ],
+          })
+        view.current?.destroy()
+        shown.current = path
+        view.current = new EditorView({ state, parent: host.current })
+        view.current.dispatch({ effects: setMarkers.of(forPath(path)) })
+        const pending = useSourceStore.getState().jump
+        if (pending?.path === path)
+          applyJump(view.current, pending.line, pending.column)
+      })()
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+    }, [activePath, ready])
+
+    useEffect(() => () => view.current?.destroy(), [])
+
+    // External buffer changes (reload from disk).
+    useEffect(() => {
+      const v = view.current
+      if (!v || !active || shown.current !== activePath) return
+      const doc = v.state.doc.toString()
+      if (doc !== active.content) {
+        v.dispatch({
+          changes: { from: 0, to: doc.length, insert: active.content },
+        })
+      }
+    }, [active, activePath])
+
+    useEffect(() => {
+      view.current?.dispatch({ effects: setMarkers.of(forPath(activePath)) })
+    }, [forPath, activePath, ready])
+
+    useEffect(() => {
+      if (
+        jump &&
+        jump.path === activePath &&
+        view.current &&
+        shown.current === activePath
+      ) {
+        applyJump(view.current, jump.line, jump.column)
+      }
+    }, [jump, activePath])
+
+    useEffect(() => {
+      if (!autosave || ws.message || !Object.values(buffers).some(isDirty))
+        return
+      const timer = window.setTimeout(() => {
+        void useSourceStore.getState().saveAll()
+      }, autosaveDelayMs)
+      return () => window.clearTimeout(timer)
+    }, [autosave, buffers, autosaveDelayMs, ws.message])
+
+    const close = (path: string) => {
+      if (
+        isDirty(buffers[path]) &&
+        !window.confirm(`Discard unsaved changes to ${baseName(path)}?`)
+      )
+        return
+      states.current.delete(path)
+      ws.closeFile(path)
+    }
+
+    return (
+      <section
+        className={`source-editor ${className}`}
+        aria-label="Code editor"
+      >
+        <div className="source-tabbar">
+          <div className="source-tabs" role="tablist" aria-label="Open files">
+            {openPaths.map((path, index) => {
+              const dirty = isDirty(buffers[path])
+              const count = forPath(path).filter(
+                (d) => d.severity === 'error',
+              ).length
+              return (
+                <div
+                  key={path}
+                  className="source-tab"
+                  data-active={path === activePath}
+                >
+                  <button
+                    type="button"
+                    role="tab"
+                    id={`${tabSetId}-${index}`}
+                    aria-controls={`${tabSetId}-panel`}
+                    aria-selected={path === activePath}
+                    tabIndex={path === activePath ? 0 : -1}
+                    title={path}
+                    onClick={() => ws.setActive(path)}
+                    onKeyDown={(event) => {
+                      const direction =
+                        event.key === 'ArrowLeft'
+                          ? -1
+                          : event.key === 'ArrowRight'
+                            ? 1
+                            : 0
+                      if (
+                        !direction &&
+                        event.key !== 'Home' &&
+                        event.key !== 'End'
+                      )
+                        return
+                      event.preventDefault()
+                      const next =
+                        event.key === 'Home'
+                          ? 0
+                          : event.key === 'End'
+                            ? openPaths.length - 1
+                            : (index + direction + openPaths.length) %
+                              openPaths.length
+                      ws.setActive(openPaths[next])
+                      document.getElementById(`${tabSetId}-${next}`)?.focus()
+                    }}
+                    onAuxClick={(e) => e.button === 1 && close(path)}
+                  >
+                    <span>{baseName(path)}</span>
+                    {count > 0 && (
+                      <span
+                        className="source-tab-errors"
+                        aria-label={`${count} errors`}
+                      >
+                        {count}
+                      </span>
+                    )}
+                    {dirty && (
+                      <Circle
+                        size={8}
+                        fill="currentColor"
+                        className="source-dirty"
+                        aria-label="Unsaved changes"
+                      />
+                    )}
+                  </button>
+                  <button
+                    type="button"
+                    className="source-tab-close"
+                    aria-label={`Close ${baseName(path)}`}
+                    onClick={() => close(path)}
+                  >
+                    <X size={12} aria-hidden="true" />
+                  </button>
+                </div>
+              )
+            })}
+          </div>
+          <label className="source-autosave">
+            <input
+              type="checkbox"
+              checked={autosave}
+              onChange={(e) =>
+                settingsStore.update({ autosave: e.target.checked })
+              }
+            />
+            Autosave
+          </label>
+          <button
+            type="button"
+            className="source-save"
+            disabled={!isDirty(active) || active?.saving}
+            onClick={() => void ws.save()}
+          >
+            {active?.saving ? 'Saving…' : 'Save'}
+          </button>
+        </div>
+        {ws.message && (
+          <div className="source-banner" role="alert">
+            {ws.message}
+            <button type="button" onClick={() => ws.setMessage(null)}>
+              Dismiss
+            </button>
+          </div>
+        )}
+        <div
+          className="source-body"
+          role={activePath ? 'tabpanel' : undefined}
+          id={`${tabSetId}-panel`}
+          aria-labelledby={
+            activePath
+              ? `${tabSetId}-${openPaths.indexOf(activePath)}`
+              : undefined
+          }
+        >
+          {!activePath && (
+            <EmptyState
+              title="No file open"
+              detail="Choose a slide or a file from the explorer."
+            />
+          )}
+          {active?.loading && <Skeleton />}
+          {active?.error && (
+            <div className="source-banner" role="alert">
+              {active.error}
+              <button
+                type="button"
+                onClick={() => void ws.openFile({ path: active.path })}
+              >
+                Retry
+              </button>
+            </div>
+          )}
+          <div
+            ref={host}
+            className="source-cm"
+            hidden={!ready}
+            data-testid="source-codemirror"
+          />
+        </div>
+      </section>
+    )
+  },
+)
+
+function applyJump(v: EditorView, line?: number, column?: number) {
+  if (!line) return
+  const info = v.state.doc.line(Math.min(Math.max(line, 1), v.state.doc.lines))
+  const pos = Math.min(info.from + Math.max((column ?? 1) - 1, 0), info.to)
+  v.dispatch({
+    selection: { anchor: pos },
+    effects: EditorView.scrollIntoView(pos, { y: 'center' }),
+  })
+  v.focus()
+}

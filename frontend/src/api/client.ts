@@ -2,6 +2,7 @@ import type {
   ApiEvent,
   CreateSlideRequest,
   Diagnostic,
+  ExportOptions,
   FileContent,
   FileNode,
   Health,
@@ -11,6 +12,7 @@ import type {
   ProjectOpenRequest,
   SlideId,
   SlideSummary,
+  VideoQuality,
 } from './types'
 
 export interface ApiClient {
@@ -27,6 +29,11 @@ export interface ApiClient {
   reorderSlides(ids: SlideId[]): Promise<void>
   buildSlide(id: SlideId): Promise<Job>
   buildAll(): Promise<Job>
+  renderVideo(id: SlideId, quality: VideoQuality): Promise<Job>
+  verifyVideo(id: SlideId, verified: boolean): Promise<SlideSummary>
+  exportPdf(options: ExportOptions): Promise<Job>
+  latestExportUrl(): string
+  artifactUrl(id: SlideId, file: string): string
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>
   diagnostics(id?: SlideId): Promise<Diagnostic[]>

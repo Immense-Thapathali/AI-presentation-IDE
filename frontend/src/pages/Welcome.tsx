@@ -4,6 +4,7 @@ import { FolderOpen, Plus, Presentation } from 'lucide-react'
 import { Field } from '../components/Field'
 import { Button, Badge, EmptyState, Spinner } from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
+import { apiMode } from '../api'
 
 const recentKey = 'slideforge.recentProjects'
 function recentProjects(): string[] {
@@ -54,7 +55,9 @@ export function Welcome() {
           <span className="brand-mark">SF</span>
           <span>SlideForge</span>
         </div>
-        <Badge tone="warning">MOCK MODE</Badge>
+        <Badge tone={apiMode === 'mock' ? 'warning' : 'muted'}>
+          {apiMode === 'mock' ? 'MOCK MODE' : 'LIVE API'}
+        </Badge>
       </header>
       <main className="welcome-main">
         <div className="welcome-copy">
@@ -65,8 +68,9 @@ export function Welcome() {
             Build the output.
           </h1>
           <p>
-            Mock mode uses in-memory project data. No backend or rendering tool
-            is connected.
+            {apiMode === 'mock'
+              ? 'Mock mode uses in-memory project data. No backend or rendering tool is connected.'
+              : 'Open a project on the connected SlideForge backend.'}
           </p>
         </div>
         <div className="welcome-grid">
@@ -105,7 +109,7 @@ export function Welcome() {
           <section className="welcome-card">
             <Plus aria-hidden="true" />
             <h2>Create a project</h2>
-            <p>Start with the default template shape in the mock store.</p>
+            <p>Start a lecture with the default SlideForge template.</p>
             <form
               onSubmit={(event) => {
                 event.preventDefault()

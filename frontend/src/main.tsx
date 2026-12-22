@@ -6,19 +6,19 @@ import '@fontsource/inter/latin-700.css'
 import '@fontsource/jetbrains-mono/latin-400.css'
 import './styles/tokens.css'
 import './styles/app.css'
+import {
+  applySettingsToDocument,
+  settingsStore,
+} from './features/commands/settingsStore'
 
-const savedTheme = localStorage.getItem('slideforge.theme')
-document.documentElement.dataset.theme =
-  savedTheme === 'paper' || savedTheme === 'graphite'
-    ? savedTheme
-    : savedTheme === 'light'
-      ? 'paper'
-      : savedTheme === 'dark'
-        ? 'graphite'
-        : matchMedia('(prefers-color-scheme: light)').matches
-          ? 'paper'
-          : 'graphite'
 import App from './App.tsx'
+
+applySettingsToDocument(settingsStore.get())
+settingsStore.subscribe((settings) => applySettingsToDocument(settings))
+matchMedia('(prefers-color-scheme: light)').addEventListener('change', () => {
+  if (settingsStore.get().theme === 'system')
+    applySettingsToDocument(settingsStore.get())
+})
 
 createRoot(document.getElementById('root')!).render(
   <StrictMode>

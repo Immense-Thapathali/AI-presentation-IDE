@@ -3,6 +3,7 @@ import type {
   ApiEvent,
   CreateSlideRequest,
   Diagnostic,
+  ExportOptions,
   FileContent,
   FileNode,
   Health,
@@ -12,6 +13,7 @@ import type {
   ProjectOpenRequest,
   SlideId,
   SlideSummary,
+  VideoQuality,
 } from './types'
 
 export class HttpApiClient implements ApiClient {
@@ -22,11 +24,32 @@ export class HttpApiClient implements ApiClient {
   }
 
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
-    const response = await fetch(this.url(path), {
-      ...init,
-      headers: { 'Content-Type': 'application/json', ...init?.headers },
-    })
+    let response: Response
+    try {
+      response = await fetch(this.url(path), {
+        ...init,
+        headers: init?.body
+          ? { 'Content-Type': 'application/json', ...init.headers }
+          : init?.headers,
+      })
+    } catch (error) {
+      throw new ApiClientError(
+        'BACKEND_UNREACHABLE',
+        'Could not reach the SlideForge backend.',
+        {
+          cause: error instanceof Error ? error.message : String(error),
+        },
+      )
+    }
     if (response.status === 204) return undefined as T
+    if (
+      !(response.headers.get('Content-Type') ?? '').includes('application/json')
+    ) {
+      throw new ApiClientError(
+        'UNEXPECTED_RESPONSE',
+        `Expected a JSON API response; received HTTP ${response.status}. Check the backend and API URL.`,
+      )
+    }
     const body: unknown = await response.json()
     if (!response.ok) {
       const error = (
@@ -112,6 +135,32 @@ export class HttpApiClient implements ApiClient {
       method: 'POST',
       body: JSON.stringify({ scope: 'all', slideId: null, force: false }),
     })
+  }
+  renderVideo(id: SlideId, quality: VideoQuality): Promise<Job> {
+    return this.request(`/api/videos/${encodeURIComponent(id)}/render`, {
+      method: 'POST',
+      body: JSON.stringify({ quality }),
+    })
+  }
+  verifyVideo(id: SlideId, verified: boolean): Promise<SlideSummary> {
+    return this.request(`/api/videos/${encodeURIComponent(id)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ verified }),
+    })
+  }
+  exportPdf(options: ExportOptions): Promise<Job> {
+    return this.request('/api/export/pdf', {
+      method: 'POST',
+      body: JSON.stringify(options),
+    })
+  }
+  latestExportUrl(): string {
+    return this.url('/api/export/latest.pdf')
+  }
+  artifactUrl(id: SlideId, file: string): string {
+    return this.url(
+      `/artifacts/${encodeURIComponent(id)}/build/${file.split('/').map(encodeURIComponent).join('/')}`,
+    )
   }
   async jobs(): Promise<Job[]> {
     return (await this.request<{ jobs: Job[] }>('/api/jobs')).jobs

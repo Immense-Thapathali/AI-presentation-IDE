@@ -5,6 +5,7 @@ import type {
   Diagnostic,
   Health,
   Job,
+  JobLog,
   Project,
   SlideId,
 } from '../api'
@@ -14,11 +15,14 @@ interface WorkspaceState {
   project: Project | null
   selectedId: SlideId | null
   jobs: Job[]
+  logs: JobLog[]
   diagnostics: Record<SlideId, Diagnostic[]>
   error: string | null
+  buildUnavailable: boolean
   loading: boolean
   loadedPath: string | null
   load: (projectPath?: string) => Promise<void>
+  clearError: () => void
   createProject: (path: string, title: string) => Promise<void>
   setSelectedId: (id: SlideId | null) => void
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
@@ -70,6 +74,8 @@ function applyEvent(
         [event.data.slideId]: event.data.diagnostics,
       },
     }))
+  } else if (event.name === 'job.log') {
+    set((state) => ({ logs: [...state.logs.slice(-499), event.data] }))
   }
 }
 
@@ -78,22 +84,41 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   project: null,
   selectedId: null,
   jobs: [],
+  logs: [],
   diagnostics: {},
   error: null,
+  buildUnavailable: false,
   loading: false,
   loadedPath: null,
   async load(projectPath) {
     set({ loading: true, error: null })
     try {
-      const [health, project, jobs] = await Promise.all([
+      const [health, project] = await Promise.all([
         api.health(),
         projectPath ? api.openProject({ path: projectPath }) : api.project(),
-        api.jobs(),
       ])
+      const [jobs, problems] = await Promise.all([
+        api.jobs().catch((caught: unknown) => {
+          if (
+            caught instanceof ApiClientError &&
+            caught.code === 'FEATURE_NOT_IMPLEMENTED'
+          )
+            return null
+          throw caught
+        }),
+        api.diagnostics(),
+      ])
+      const diagnostics: WorkspaceState['diagnostics'] = {}
+      for (const problem of problems) {
+        ;(diagnostics[problem.slideId] ??= []).push(problem)
+      }
       set({
         health,
         project,
-        jobs,
+        jobs: jobs ?? [],
+        buildUnavailable: jobs === null,
+        logs: [],
+        diagnostics,
         loading: false,
         loadedPath: projectPath ?? './demo-lecture',
         selectedId: project.slides[0]?.id ?? null,
@@ -111,10 +136,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         api.health(),
         api.createProject({ path, title }),
       ])
+      const jobs = await api.jobs().catch((caught: unknown) => {
+        if (
+          caught instanceof ApiClientError &&
+          caught.code === 'FEATURE_NOT_IMPLEMENTED'
+        )
+          return null
+        throw caught
+      })
       set({
         health,
         project,
-        jobs: [],
+        jobs: jobs ?? [],
+        buildUnavailable: jobs === null,
+        logs: [],
+        diagnostics: {},
         loading: false,
         loadedPath: path,
         selectedId: project.slides[0]?.id ?? null,
@@ -127,6 +163,9 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   },
   setSelectedId(selectedId) {
     set({ selectedId })
+  },
+  clearError() {
+    set({ error: null })
   },
   async run(action) {
     try {

@@ -174,7 +174,7 @@ export function Badge({
       <span className="status-glyph" aria-hidden="true">
         {glyphs[tone] ?? '○'}
       </span>
-      {children}
+      <span>{children}</span>
     </span>
   )
 }
@@ -212,13 +212,17 @@ export function SplitPane({
 }: {
   left: ReactNode
   middle: ReactNode
-  right: ReactNode
+  right?: ReactNode
 }) {
   return (
     <Group
       className="resizable-workspace"
       orientation="horizontal"
-      defaultLayout={{ slides: 18, editor: 58, inspector: 24 }}
+      defaultLayout={
+        right === undefined
+          ? { slides: 20, editor: 80 }
+          : { slides: 20, editor: 44, inspector: 36 }
+      }
     >
       <Panel id="slides" minSize="16%" className="resizable-panel">
         {left}
@@ -230,13 +234,17 @@ export function SplitPane({
       <Panel id="editor" minSize="35%" className="resizable-panel">
         {middle}
       </Panel>
-      <Separator
-        className="resize-separator"
-        aria-label="Resize preview panel"
-      />
-      <Panel id="inspector" minSize="20%" className="resizable-panel">
-        {right}
-      </Panel>
+      {right !== undefined && (
+        <>
+          <Separator
+            className="resize-separator"
+            aria-label="Resize preview panel"
+          />
+          <Panel id="inspector" minSize="20%" className="resizable-panel">
+            {right}
+          </Panel>
+        </>
+      )}
     </Group>
   )
 }
