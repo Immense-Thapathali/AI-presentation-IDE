@@ -2,7 +2,7 @@
 
 ## Current milestone
 
-**B2 — Backend HTTP API, health, SSE, artifacts, and serve CLI**
+**B3 — Job queue, diagnostics, build cache, and mock builders**
 
 ### Completed
 
@@ -22,10 +22,15 @@
 - Added Beamer wrapper generation and stable SHA-256 input hashing.
 - Added the six-slide Electromagnetic Induction fixture with Beamer, TikZ, matplotlib, and Manim sources.
 - Added backend tests for project operations and rollback behavior, source preservation, path traversal/symlinks, hashing, wrapper generation, and fixture integrity.
+- Added bounded LaTeX and Manim job lanes, an exclusive build-all lane, progress/log events, queued and running cancellation, and shutdown cleanup.
+- Added project and slide diagnostics, build status tracking, SHA-256 source/template cache keys, cache hits, and stale-output detection.
+- Implemented build, build-all, video-render, job-list/status/cancel, and diagnostics API routes.
+- Added clearly labelled mock Beamer PDFs and mock MP4/poster artifacts. Mock outputs remain distinct from authored sources; high-quality video rendering requires verification.
+- Added atomic binary artifact writes and an additive OpenAPI `BuildMetadata` schema.
 
 ### Verification
 
-- `npm --prefix backend run check` — typecheck, lint, build, and 27 tests passed.
+- `npm --prefix backend run check` — typecheck, lint, build, and 32 tests passed, including queue concurrency/cancellation, API schema checks, and mock PDF/MP4 artifact integration.
 - `npm audit --prefix backend --audit-level=moderate` — no vulnerabilities found.
 - CLI smoke test launched `node backend/.build/cli/main.js serve fixtures/demo-lecture`; `/api/project` returned the expected project and SIGTERM shut the server down cleanly.
 - Live health probe found Python 3.12.3; LaTeX, Manim, and FFmpeg were missing, so builder mode reported `mock`.
@@ -38,7 +43,7 @@
 
 ### Next
 
-- Implement the B3 job queue, diagnostics store, and clearly watermarked mock builders. B2 routes for builds, jobs, video operations, and exports currently return structured 501 errors until their later milestones.
+- Implement real LaTeX and Manim builders, video verification, and the PDF export pipeline. Real builder mode currently reports a clear job failure until those adapters are available; verification and export routes remain structured 501 responses.
 
 ## Known risks for local debugging
 
@@ -46,6 +51,6 @@
 - The Node filesystem adapter is a small JavaScript boundary module with a TypeScript declaration; adapter behavior is covered by runtime tests, but its implementation is not statically typechecked.
 - The filesystem adapter rejects existing symlinks and checks canonical paths, but filesystem races from a concurrent local process are not eliminated by path-based Node APIs.
 - Failed slide creation or duplication preserves incomplete files and reports their location rather than recursively deleting data another local process may have added.
-- Build/job/video/export endpoints are explicit 501 responses; no builders, renderer, job queue, diagnostics store, file watcher, export pipeline, or MCP server are implemented yet.
-- Toolchain detection and path handling have not been verified on Windows. The real LaTeX, matplotlib, Manim, and FFmpeg build paths remain unimplemented or unverified.
+- Real LaTeX, matplotlib, and Manim builder paths, video verification, file watching, PDF export, and the MCP server are not implemented yet. Mock video generation uses the bundled FFmpeg binary.
+- Toolchain detection and path handling have not been verified on Windows. Real builder and export paths remain unimplemented or unverified.
 - ESLint currently covers the new server/CLI code and API tests; pre-existing lint findings in the older core modules were not changed as part of B2.

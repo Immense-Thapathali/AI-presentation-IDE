@@ -1,5 +1,10 @@
 # Contract changelog
 
+## 1.0.2 — build artifact metadata
+
+- Define the JSON response schema for `build/meta.json`, including its input
+  hash, builder mode, timestamp, page count, and optional video quality.
+
 ## 1.0.1 — B1 identifier range
 
 - Permit slide numeric prefixes of three or more digits, so projects can exceed

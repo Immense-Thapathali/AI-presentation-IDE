@@ -74,6 +74,14 @@ export class NodeProjectStore {
   }
 
   async writeTextAtomic(path, contents) {
+    await this.#writeAtomic(path, contents, 'utf8');
+  }
+
+  async writeBinaryAtomic(path, contents) {
+    await this.#writeAtomic(path, contents);
+  }
+
+  async #writeAtomic(path, contents, encoding) {
     const normalized = normalizeProjectPath(path);
     const target = this.#resolve(normalized);
     await this.#assertNoSymlinkComponents(target);
@@ -94,7 +102,10 @@ export class NodeProjectStore {
 
     const temp = join(dirname(target), `.slideforge-${randomUUID()}.tmp`);
     try {
-      await writeFile(temp, contents, { encoding: 'utf8', flag: 'wx' });
+      await writeFile(temp, contents, {
+        ...(encoding ? { encoding } : {}),
+        flag: 'wx',
+      });
       await rename(temp, target);
     } catch (writeError) {
       try {

@@ -57,6 +57,36 @@ export interface ProjectSnapshot {
   slides: SlideSummary[];
 }
 
+export type JobKind = 'build-slide' | 'build-all' | 'render-video' | 'export-pdf';
+export type JobStatus = 'queued' | 'running' | 'succeeded' | 'failed' | 'cancelled';
+export type JobQuality = 'low' | 'high';
+
+export interface Job {
+  id: string;
+  kind: JobKind;
+  slideId: string | null;
+  quality: JobQuality | null;
+  status: JobStatus;
+  progress: number;
+  startedAt: string | null;
+  finishedAt: string | null;
+}
+
+export type DiagnosticSeverity = 'error' | 'warning' | 'info';
+export type DiagnosticSource = 'latex' | 'python' | 'manim' | 'toolchain' | 'project';
+
+export interface Diagnostic {
+  id: string;
+  slideId?: string | null;
+  severity: DiagnosticSeverity;
+  source: DiagnosticSource;
+  message: string;
+  file?: string;
+  line?: number;
+  column?: number;
+  raw?: string;
+}
+
 export interface TextSlidePatch {
   title?: string;
   notes?: string;

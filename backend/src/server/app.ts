@@ -6,11 +6,14 @@ import Fastify, {
 } from 'fastify';
 import { NodeProjectStore } from '../core/node-project-store.mjs';
 import { ProjectError } from '../core/errors.js';
+import { BuildService } from '../core/build-service.js';
+import { DiagnosticStore } from '../core/diagnostic-store.js';
+import { JobQueue } from '../core/job-queue.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import type { ProjectStore } from '../core/project-store.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
-import type { SlidePatch, SlideType } from '../core/model.js';
+import type { JobQuality, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { EventHub, type EventName } from './event-hub.js';
 import {
@@ -24,6 +27,7 @@ interface ProjectContext {
   store: ProjectStore;
   project: ProjectService;
   slides: SlideService;
+  builds: BuildService;
 }
 
 interface HttpErrorOptions {
@@ -82,7 +86,12 @@ function projectErrorStatus(error: ProjectError): number {
     case 'SLIDE_NOT_FOUND':
       return 404;
     case 'SLIDE_ALREADY_EXISTS':
+    case 'VIDEO_NOT_VERIFIED':
       return 409;
+    case 'JOB_NOT_FOUND':
+      return 404;
+    case 'BUILDER_NOT_IMPLEMENTED':
+      return 501;
     case 'STORAGE_ERROR':
       return 500;
     default:
@@ -179,16 +188,34 @@ function emit(events: EventHub, event: EventName, data: unknown): void {
   events.emit(event, data);
 }
 
-async function createContext(rootPath: string, createIfMissing = false): Promise<ProjectContext> {
+async function createContext(
+  rootPath: string,
+  queue: JobQueue,
+  builderMode: 'real' | 'mock',
+  events: EventHub,
+  createIfMissing = false,
+): Promise<ProjectContext> {
   const absolutePath = resolve(rootPath);
   const nodeStore = await NodeProjectStore.open(absolutePath, { createIfMissing });
   const store: ProjectStore = nodeStore;
   const project = new ProjectService(store);
+  const slides = new SlideService(project, store);
+  const diagnostics = new DiagnosticStore();
+  const builds = new BuildService(
+    project,
+    store,
+    queue,
+    diagnostics,
+    absolutePath,
+    builderMode,
+    (event, data) => emit(events, event, data),
+  );
   return {
     rootPath: absolutePath,
     store,
     project,
-    slides: new SlideService(project, store),
+    slides,
+    builds,
   };
 }
 
@@ -196,9 +223,31 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   const app = Fastify({ logger: options.logger ?? true, bodyLimit: 2 * 1024 * 1024 });
   const events = options.events ?? new EventHub();
   const detect = options.detectTools ?? detectToolchain;
+  let toolchainPromise: Promise<ToolchainStatus> | null = null;
+  const getToolchain = (): Promise<ToolchainStatus> => {
+    toolchainPromise ??= detect();
+    return toolchainPromise;
+  };
+  const getBuilderMode = async (): Promise<'real' | 'mock'> =>
+    {
+      try {
+        return selectBuilderMode(
+          options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto',
+          await getToolchain(),
+        );
+      } catch (error) {
+        throw new HttpError({
+          statusCode: 500,
+          code: 'INVALID_CONFIGURATION',
+          message: error instanceof Error ? error.message : 'Invalid builder configuration.',
+        });
+      }
+    };
+  const queue = new JobQueue((event, data) => emit(events, event, data));
   let context: ProjectContext | null = options.projectPath
-    ? await createContext(options.projectPath)
+    ? await createContext(options.projectPath, queue, await getBuilderMode(), events)
     : null;
+  app.addHook('onClose', async () => queue.close());
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
     if (error instanceof HttpError) {
@@ -252,37 +301,28 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   async function activateProject(path: string, createIfMissing: boolean): Promise<ProjectContext> {
-    const opened = await createContext(path, createIfMissing);
-    const snapshot = await opened.project.open();
+    const opened = await createContext(path, queue, await getBuilderMode(), events, createIfMissing);
+    const snapshot = await opened.builds.projectSnapshot();
     context = opened;
     emit(events, 'project.reloaded', { project: snapshot });
     return opened;
   }
 
   app.get('/api/health', async (_request, reply) => {
-    const tools = await detect();
-    let builderMode: 'real' | 'mock';
-    try {
-      builderMode = selectBuilderMode(options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto', tools);
-    } catch (error) {
-      throw new HttpError({
-        statusCode: 500,
-        code: 'INVALID_CONFIGURATION',
-        message: error instanceof Error ? error.message : 'Invalid builder configuration.',
-      });
-    }
+    const tools = await getToolchain();
+    const builderMode = await getBuilderMode();
     return reply.send({ builderMode, tools });
   });
 
   app.get('/api/project', async (_request, reply) =>
-    reply.send(await requireProject().project.open()),
+    reply.send(await requireProject().builds.projectSnapshot()),
   );
 
   app.post('/api/project/open', async (request, reply) => {
     const body = recordBody(request.body, ['path'], ['path']);
     if (typeof body.path !== 'string' || body.path.trim() === '') requestError('Project path must be a non-empty string.');
     const opened = await activateProject(body.path, false);
-    return reply.send(await opened.project.open());
+    return reply.send(await opened.builds.projectSnapshot());
   });
 
   app.post('/api/project/create', async (request, reply) => {
@@ -293,11 +333,12 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
-    const opened = await createContext(body.path, true);
-    const project = await opened.project.create(body.title);
+    const opened = await createContext(body.path, queue, await getBuilderMode(), events, true);
+    await opened.project.create(body.title);
     context = opened;
-    emit(events, 'project.reloaded', { project });
-    return reply.code(201).send(project);
+    const snapshot = await opened.builds.projectSnapshot();
+    emit(events, 'project.reloaded', { project: snapshot });
+    return reply.code(201).send(snapshot);
   });
 
   app.get('/api/files/tree', async (_request, reply) => {
@@ -325,7 +366,6 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       const manifest = parseManifest(body.content);
       for (const id of manifest.slides) await opened.project.readSlide(id);
       await opened.project.saveManifest(manifest);
-      emit(events, 'project.reloaded', { project: await opened.project.open() });
     } else if (/^slides\/[^/]+\/slide\.json$/.test(path)) {
       const id = validateSlideId(path.split('/')[1] ?? '');
       const metadata = parseSlideMetadata(body.content, id);
@@ -338,9 +378,12 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         }
       }
       await opened.store.writeTextAtomic(path, JSON.stringify(metadata, null, 2));
-      emit(events, 'project.reloaded', { project: await opened.project.open() });
     } else {
       await opened.store.writeTextAtomic(path, body.content);
+    }
+    await opened.builds.refreshStatuses();
+    if (path === 'slideforge.json' || /^slides\/[^/]+\/slide\.json$/.test(path)) {
+      emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     }
     emit(events, 'file.changed', { path, origin: 'app' });
     return reply.send({ path, written: true });
@@ -358,14 +401,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }
     const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined);
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
-    emit(events, 'project.reloaded', { project: await opened.project.open() });
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
   });
 
   app.post<{ Params: { id: string } }>('/api/slides/:id/duplicate', async (request, reply) => {
     const opened = requireProject();
     const slide = await opened.slides.duplicate(request.params.id);
-    emit(events, 'project.reloaded', { project: await opened.project.open() });
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
   });
 
@@ -378,14 +421,17 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     );
     if (Object.keys(body).length === 0) requestError('Slide patch must include at least one field.');
     const slide = await opened.slides.patch(request.params.id, body as SlidePatch);
-    emit(events, 'project.reloaded', { project: await opened.project.open() });
+    await opened.builds.refreshStatuses();
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.send(slide);
   });
 
   app.delete<{ Params: { id: string } }>('/api/slides/:id', async (request, reply) => {
     const opened = requireProject();
+    await queue.cancelSlideJobs(request.params.id, opened.rootPath);
     await opened.slides.delete(request.params.id);
-    emit(events, 'project.reloaded', { project: await opened.project.open() });
+    opened.builds.removeSlide(request.params.id);
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(204).send();
   });
 
@@ -397,7 +443,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }
     const ids = body.ids as string[];
     await opened.slides.reorder(ids);
-    const project = await opened.project.open();
+    const project = await opened.builds.projectSnapshot();
     emit(events, 'project.reloaded', { project });
     return reply.send({ slides: project.slides });
   });
@@ -406,7 +452,55 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const opened = requireProject();
     const slideId = (request.query as { slideId?: string }).slideId;
     if (slideId !== undefined) await opened.project.readSlide(validateSlideId(slideId));
-    return reply.send({ diagnostics: [] });
+    return reply.send({ diagnostics: opened.builds.diagnosticsFor(slideId) });
+  });
+
+  app.post('/api/builds', async (request, reply) => {
+    const body = recordBody(request.body, ['scope', 'slideId', 'force'], ['scope']);
+    const force = body.force ?? false;
+    if (typeof force !== 'boolean') requestError('Build force must be a boolean.');
+
+    let job;
+    if (body.scope === 'slide') {
+      if (typeof body.slideId !== 'string') requestError('A slide id is required for a slide build.');
+      job = await requireProject().builds.buildSlide(validateSlideId(body.slideId), force);
+    } else if (body.scope === 'all') {
+      if (body.slideId !== undefined && body.slideId !== null) {
+        requestError('slideId must be null or omitted when building all slides.');
+      }
+      job = await requireProject().builds.buildAll(force);
+    } else {
+      requestError('Build scope must be slide or all.');
+    }
+    return reply.code(202).send(job);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/videos/:id/render', async (request, reply) => {
+    const body = recordBody(request.body, ['quality'], ['quality']);
+    if (body.quality !== 'low' && body.quality !== 'high') {
+      requestError('Video quality must be low or high.');
+    }
+    const job = await requireProject().builds.renderVideo(
+      validateSlideId(request.params.id),
+      body.quality as JobQuality,
+    );
+    return reply.code(202).send(job);
+  });
+
+  app.get('/api/jobs', async (_request, reply) =>
+    reply.send({ jobs: queue.list() }),
+  );
+
+  app.get<{ Params: { id: string } }>('/api/jobs/:id', async (request, reply) => {
+    const job = queue.get(request.params.id);
+    if (!job) throw new ProjectError('JOB_NOT_FOUND', `Job ${request.params.id} does not exist.`);
+    return reply.send(job);
+  });
+
+  app.post<{ Params: { id: string } }>('/api/jobs/:id/cancel', async (request, reply) => {
+    const job = queue.cancel(request.params.id);
+    if (!job) throw new ProjectError('JOB_NOT_FOUND', `Job ${request.params.id} does not exist.`);
+    return reply.send(job);
   });
 
   app.get<{ Params: { slideId: string; '*': string } }>(
@@ -443,12 +537,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   );
 
   const pendingFeatures = [
-    '/api/builds',
-    '/api/videos/:id/render',
     '/api/videos/:id/verify',
-    '/api/jobs',
-    '/api/jobs/:id',
-    '/api/jobs/:id/cancel',
     '/api/export/pdf',
     '/api/export/latest.pdf',
   ];

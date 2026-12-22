@@ -11,6 +11,7 @@ export class NodeProjectStore implements ProjectStore {
   readText(path: string): Promise<string>;
   readBinary(path: string): Promise<Uint8Array>;
   writeTextAtomic(path: string, contents: string): Promise<void>;
+  writeBinaryAtomic(path: string, contents: Uint8Array): Promise<void>;
   exists(path: string): Promise<boolean>;
   listFiles(directory?: string): Promise<string[]>;
   removeFile(path: string): Promise<void>;

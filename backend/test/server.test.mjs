@@ -3,8 +3,10 @@ import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
+import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import Ajv2020 from 'ajv/dist/2020.js';
+import addFormats from 'ajv-formats';
 import { parse as parseYaml } from 'yaml';
 import { createServer } from '../.build/server/app.js';
 import { EventHub } from '../.build/server/event-hub.js';
@@ -40,6 +42,7 @@ for (const [name, schema] of Object.entries(apiSchemas)) {
 }
 
 const ajv = new Ajv2020({ allErrors: true });
+addFormats(ajv);
 ajv.addSchema(manifestSchema);
 ajv.addSchema(slideSchema);
 const validators = new WeakMap();
@@ -139,6 +142,18 @@ async function createProject(app, directory) {
   });
   assert.equal(response.statusCode, 201, response.body);
   return response.json();
+}
+
+async function waitForJob(app, id) {
+  const deadline = Date.now() + 5_000;
+  while (Date.now() < deadline) {
+    const response = await app.inject({ method: 'GET', url: `/api/jobs/${id}` });
+    assert.equal(response.statusCode, 200, response.body);
+    const job = response.json();
+    if (['succeeded', 'failed', 'cancelled'].includes(job.status)) return job;
+    await setTimeout(10);
+  }
+  assert.fail(`Job ${id} did not finish in time.`);
 }
 
 test('health reports toolchain and selects mock mode when tools are missing', async (t) => {
@@ -259,15 +274,8 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
     method: 'GET',
     url: '/api/diagnostics?slideId=001-changing-flux',
   });
-  assert.deepEqual(diagnostics.json(), { diagnostics: [] });
-
-  const notImplemented = await app.inject({
-    method: 'POST',
-    url: '/api/builds',
-    payload: { scope: 'all' },
-  });
-  assert.equal(notImplemented.statusCode, 501);
-  assert.equal(notImplemented.json().error.code, 'FEATURE_NOT_IMPLEMENTED');
+  assert.equal(diagnostics.json().diagnostics[0].source, 'toolchain');
+  assert.equal(diagnostics.json().diagnostics[0].severity, 'info');
 
   const duplicate = await app.inject({
     method: 'POST',
@@ -283,6 +291,44 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   assert.equal(removed.statusCode, 204);
   const manifest = JSON.parse(await readFile(path.join(directory, 'lecture', 'slideforge.json'), 'utf8'));
   assert.deepEqual(manifest.slides, ['001-changing-flux', '003-changing-flux-copy']);
+});
+
+test('build, job, and diagnostic routes return their contract shapes', async (t) => {
+  const app = await makeApp(t);
+  const directory = await temporaryDirectory(t);
+  await createProject(app, path.join(directory, 'lecture'));
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: { type: 'text', title: 'A mock build' },
+  });
+  assert.equal(created.statusCode, 201);
+
+  const accepted = await app.inject({
+    method: 'POST',
+    url: '/api/builds',
+    payload: { scope: 'slide', slideId: created.json().id },
+  });
+  assert.equal(accepted.statusCode, 202);
+  assert.equal(accepted.json().kind, 'build-slide');
+  assert.equal((await waitForJob(app, accepted.json().id)).status, 'succeeded');
+
+  const project = await app.inject({ method: 'GET', url: '/api/project' });
+  assert.equal(project.json().slides[0].status, 'ready');
+  assert.equal(project.json().slides[0].pageCount, 1);
+  const metadata = await app.inject({
+    method: 'GET',
+    url: `/artifacts/${created.json().id}/build/meta.json`,
+  });
+  assert.equal(metadata.statusCode, 200);
+  assert.equal(metadata.json().builderMode, 'mock');
+  const jobs = await app.inject({ method: 'GET', url: '/api/jobs' });
+  assert.equal(jobs.json().jobs[0].status, 'succeeded');
+  const diagnostics = await app.inject({
+    method: 'GET',
+    url: `/api/diagnostics?slideId=${created.json().id}`,
+  });
+  assert.equal(diagnostics.json().diagnostics[0].source, 'toolchain');
 });
 
 test('project open does not replace the active project when validation fails', async (t) => {
@@ -301,14 +347,10 @@ test('project open does not replace the active project when validation fails', a
   assert.equal(current.json().manifest.title, 'API test lecture');
 });
 
-test('deferred build, video, job, and export endpoints return contract-shaped errors', async (t) => {
+test('deferred verification and export endpoints return contract-shaped errors', async (t) => {
   const app = await makeApp(t);
   const requests = [
-    { method: 'POST', url: '/api/videos/001-coil-demo/render' },
     { method: 'POST', url: '/api/videos/001-coil-demo/verify' },
-    { method: 'GET', url: '/api/jobs' },
-    { method: 'GET', url: '/api/jobs/job-1' },
-    { method: 'POST', url: '/api/jobs/job-1/cancel' },
     { method: 'POST', url: '/api/export/pdf' },
     { method: 'GET', url: '/api/export/latest.pdf' },
   ];
@@ -386,7 +428,7 @@ test('event stream emits named JSON events and releases listeners on disconnect'
   await reader.cancel().catch(() => undefined);
   const deadline = Date.now() + 1_000;
   while (events.subscriberCount > 0 && Date.now() < deadline) {
-    await new Promise((resolve) => setTimeout(resolve, 10));
+    await setTimeout(10);
   }
   assert.equal(events.subscriberCount, 0);
 });

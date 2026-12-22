@@ -18,9 +18,18 @@ test('Node project store performs atomic writes and safely lists project files',
   const store = await NodeProjectStore.open(root, { createIfMissing: true });
   await store.writeTextAtomic('slides/001-title/slide.tex', 'frame source');
   assert.equal(await store.readText('slides/001-title/slide.tex'), 'frame source');
+  await store.writeBinaryAtomic('slides/001-title/build/slide.pdf', Buffer.from([1, 2, 3]));
+  assert.deepEqual(
+    await store.readBinary('slides/001-title/build/slide.pdf'),
+    Buffer.from([1, 2, 3]),
+  );
   await store.writeTextAtomic('template/preamble.tex', 'theme');
-  assert.deepEqual(await store.listFiles('slides/001-title'), ['slide.tex']);
-  assert.deepEqual(await store.listFiles(), ['slides/001-title/slide.tex', 'template/preamble.tex']);
+  assert.deepEqual(await store.listFiles('slides/001-title'), ['build/slide.pdf', 'slide.tex']);
+  assert.deepEqual(await store.listFiles(), [
+    'slides/001-title/build/slide.pdf',
+    'slides/001-title/slide.tex',
+    'template/preamble.tex',
+  ]);
 });
 
 test('Node project store refuses traversal and removal outside allowed project subdirectories', async (t) => {
