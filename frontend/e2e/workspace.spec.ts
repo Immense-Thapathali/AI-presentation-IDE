@@ -48,6 +48,43 @@ test('live mock-builder backend loads the demo and saves welcome/workspace theme
   await page.screenshot({ path: `${screenshotDirectory}/welcome-dark.png`, fullPage: true });
 });
 
+test('editing a slide source, saving it, and starting a build flow through the live backend', async ({ page }) => {
+  await mkdir(screenshotDirectory, { recursive: true });
+  await page.emulateMedia({ colorScheme: 'dark' });
+  await page.goto('/');
+  await expect(page.getByRole('button', { name: /Magnetic flux/i })).toBeVisible();
+
+  await page.getByRole('button', { name: /Magnetic flux/i }).click();
+  const editor = page.locator('.cm-content');
+  await expect(editor).toBeVisible();
+  await expect(page.locator('.tab-clean').first()).toBeVisible();
+
+  await editor.click();
+  await page.keyboard.press('End');
+  await page.keyboard.type('% edited by e2e test\n');
+  await expect(page.locator('.tab-dirty').first()).toBeVisible();
+
+  const writeResponsePromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/files' && response.request().method() === 'PUT',
+  );
+  await page.keyboard.press(process.platform === 'darwin' ? 'Meta+s' : 'Control+s');
+  const writeResponse = await writeResponsePromise;
+  expect(writeResponse.status()).toBe(200);
+  await expect(page.locator('.tab-clean').first()).toBeVisible();
+  await page.screenshot({ path: `${screenshotDirectory}/editor-source.png`, fullPage: true });
+
+  const buildResponsePromise = page.waitForResponse((response) =>
+    new URL(response.url()).pathname === '/api/builds' && response.request().method() === 'POST',
+  );
+  await page.getByRole('button', { name: /Build slide/ }).click();
+  const buildResponse = await buildResponsePromise;
+  expect(buildResponse.status()).toBe(202);
+
+  await page.getByRole('tab', { name: /Jobs/ }).click();
+  await expect(page.getByText('build-slide · 002-magnetic-flux')).toBeVisible({ timeout: 10_000 });
+  await page.screenshot({ path: `${screenshotDirectory}/console-jobs.png`, fullPage: true });
+});
+
 test('kitchen sink demonstrates the primitive set', async ({ page }) => {
   await page.goto('/kitchen-sink');
   await expect(page.getByRole('heading', { name: 'Component kitchen sink' })).toBeVisible();
