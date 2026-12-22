@@ -9,7 +9,8 @@
 - [x] Fixed SSE event framing in the Vite bridge.
 - [x] Added GitHub Actions checks for tests, validation, and production build.
 - [x] Complete P1 implementation and local backend verification.
-- [ ] Inspect P1 Ubuntu/Windows CI and merge its PR before starting P2.
+- [x] Inspect passing P1 Ubuntu/Windows CI and merge PR #6 into `main`.
+- [x] Complete P2 root workspaces, legacy archive, and frontend F0/F1 foundation.
 
 ## Work entries
 
@@ -58,10 +59,10 @@
 
 ### Not verified and why
 
-- Windows behavior depends on the new Windows CI run; this session is on Linux.
+- P1 GitHub Actions run 51013228061 passed on both Ubuntu and Windows; local execution here is Linux.
 - Real builder and OS-specific symlink paths are outside P1.
-- The new GitHub Actions matrix has not run until the P1 PR is opened; do not
-  report Windows/CI as verified before inspecting completed workflow jobs.
+- Windows symlink creation may be skipped when the host denies it; skip
+  messages identify the reason.
 
 ### Known risks for local debugging
 
@@ -69,3 +70,59 @@
   those skips include a visible reason.
 - Real LaTeX and Manim remain unimplemented, so auto mode intentionally stays
   on mock even when the tools are installed.
+
+## P2 — Root workspace, legacy archive, frontend foundation (F0 and F1)
+
+### Done
+
+- Added root npm workspaces for `backend` and `frontend`, cross-platform root
+  scripts, and a Node launcher that builds the backend, copies the demo fixture
+  to a temporary directory, starts mock backend on port 4317, waits for health,
+  then starts the live-API frontend on port 5173. Temporary project data is
+  removed when the dev processes stop.
+- Moved the retired Present Studio source, engine, fixture project, Vite setup,
+  and related configuration into `legacy/`; documented that it is archived.
+  Updated the existing CI workflow to run root checks on Ubuntu and Windows,
+  without running legacy checks.
+- Added the React/strict-TypeScript frontend foundation, API client interface
+  with HTTP and mock implementations, design tokens and themes, accessible UI
+  primitives, kitchen sink, welcome page, resizable shell, command palette
+  skeleton and generated OpenAPI types.
+- Added live-backend Playwright coverage and screenshots for welcome and shell
+  in both themes under `docs/progress/screens/`.
+- Updated MCP setup guidance to use a copy of the demo, documented that mock
+  builds do not validate LaTeX or Manim, added VS Code `servers` configuration,
+  and covered the `read_file` SHA-256 → `write_file.expectedHash` workflow.
+- Fixed ffmpeg toolchain detection to use the executable's supported
+  `-version` flag. The local MCP stdio smoke test exposed that
+  `ffmpeg --version` fails on the available Linux ffmpeg.
+- Marked `contract/requests/be-001.md` done. The repository had no root
+  `AGENTS.md`; P2 required leaving shared rules and other contract files
+  unchanged, apart from the requested completion note.
+
+### Verification
+
+- `npm ci` completed with 508 packages added and zero reported vulnerabilities.
+- `npm run check` passed backend typecheck, lint, build and 43 tests; frontend
+  typecheck, 10 tests and production build also passed.
+- `npm run test:e2e --workspace @slideforge/frontend` passed 2 Playwright tests
+  through the root dev launcher. The test confirmed the live backend returned
+  the six-slide demo and reported mock builder mode.
+- `npm audit --audit-level=high` reported zero vulnerabilities.
+- Placeholder PDF, MP4 and poster assets are all smaller than 200 KB.
+
+### Not verified and why
+
+- P2 GitHub Actions on Ubuntu and Windows have not run yet; inspect both before
+  merging the P2 pull request.
+- Native Windows execution was not available locally. The CI matrix is the
+  required Windows verification.
+
+### Known risks for local debugging
+
+- Real LaTeX and Manim builders are not implemented; mock output is placeholder
+  output and does not validate those sources.
+- The frontend is limited to P2 F0/F1; editing, preview, presenter and export
+  workflows are reserved for later milestones.
+- Windows process shutdown, filesystem path handling and symlink behavior still
+  require the P2 Windows CI run and user testing.

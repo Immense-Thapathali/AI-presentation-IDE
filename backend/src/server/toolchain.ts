@@ -50,11 +50,14 @@ async function findExecutable(names: readonly string[]): Promise<string | null> 
   return null;
 }
 
-async function inspectTool(names: readonly string[]): Promise<ToolStatus> {
+async function inspectTool(
+  names: readonly string[],
+  versionArgs: readonly string[] = ['--version'],
+): Promise<ToolStatus> {
   const executablePath = await findExecutable(names);
   if (!executablePath) return { found: false, version: null, path: null };
   try {
-    const { stdout, stderr } = await execFileAsync(executablePath, ['--version'], {
+    const { stdout, stderr } = await execFileAsync(executablePath, [...versionArgs], {
       encoding: 'utf8',
       timeout: 3_000,
       windowsHide: true,
@@ -74,7 +77,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
     inspectTool(TOOL_COMMANDS.latex),
     inspectTool(TOOL_COMMANDS.python),
     inspectTool(TOOL_COMMANDS.manim),
-    inspectTool(TOOL_COMMANDS.ffmpeg),
+    inspectTool(TOOL_COMMANDS.ffmpeg, ['-version']),
   ]);
   return { latex, python, manim, ffmpeg };
 }
