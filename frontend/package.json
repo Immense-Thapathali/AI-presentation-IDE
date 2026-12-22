@@ -14,19 +14,24 @@
     "types:generate": "openapi-typescript ../contract/openapi.yaml -o src/api/schema.d.ts"
   },
   "dependencies": {
+    "@codemirror/lang-python": "^6.2.1",
+    "@codemirror/legacy-modes": "^6.5.5",
+    "@codemirror/lint": "^6.9.8",
     "@fontsource-variable/inter": "^5.2.6",
     "@fontsource/jetbrains-mono": "^5.2.6",
+    "codemirror": "^6.0.2",
     "lucide-react": "^0.468.0",
+    "pdfjs-dist": "^6.5.438",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
     "zustand": "^5.0.3"
   },
   "devDependencies": {
     "@playwright/test": "^1.51.0",
-    "@types/node": "^22.13.4",
     "@testing-library/jest-dom": "^6.6.3",
     "@testing-library/react": "^16.1.0",
     "@testing-library/user-event": "^14.6.1",
+    "@types/node": "^22.13.4",
     "@types/react": "^18.3.18",
     "@types/react-dom": "^18.3.5",
     "@vitejs/plugin-react": "^4.3.4",

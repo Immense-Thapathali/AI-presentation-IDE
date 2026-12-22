@@ -27,4 +27,14 @@ describe('API clients', () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     await expect(new HttpApiClient().getProject()).rejects.toThrow(/backend could not be reached/i);
   });
+
+  it('raises a ConflictError with the current hash when a write conflicts', async () => {
+    const errorBody = {
+      error: { code: 'CONFLICT', message: 'The file changed since it was read.', details: { currentHash: 'abc123' } },
+    };
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(errorBody), { status: 409 })));
+    const client = new HttpApiClient('http://localhost:4317');
+    await expect(client.writeFile('slides/001-title/slide.tex', 'content', 'stale-hash'))
+      .rejects.toMatchObject({ name: 'ConflictError', currentHash: 'abc123' });
+  });
 });

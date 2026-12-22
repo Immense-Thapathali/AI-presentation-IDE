@@ -1,5 +1,47 @@
 import type { Project } from './types';
 
+export const demoMockFiles: Array<[string, string]> = [
+  ['slideforge.json', `${JSON.stringify({
+    version: 1,
+    title: 'Electromagnetic Induction',
+    author: 'SlideForge Demo',
+    slides: ['001-title', '002-magnetic-flux', '003-faradays-law', '004-coil-demo', '005-lenzs-law', '006-summary'],
+    settings: { aspectRatio: '16:9', previewVideoQuality: 'low', finalVideoQuality: 'high' },
+  }, null, 2)}\n`],
+  ['slides/001-title/slide.json', `${JSON.stringify({
+    id: '001-title', type: 'text', title: 'Electromagnetic Induction', notes: '', depth: 'core',
+    durationSec: null, video: null, source: 'slide.tex', override: null,
+  }, null, 2)}\n`],
+  ['slides/001-title/slide.tex', '\\begin{frame}\n  \\titlepage\n\\end{frame}\n'],
+  ['slides/002-magnetic-flux/slide.json', `${JSON.stringify({
+    id: '002-magnetic-flux', type: 'text', title: 'Magnetic flux', notes: '', depth: 'core',
+    durationSec: null, video: null, source: 'slide.tex', override: null,
+  }, null, 2)}\n`],
+  ['slides/002-magnetic-flux/slide.tex', '\\begin{frame}{Magnetic flux}\n  \\[\\Phi_B = \\int \\vec{B} \\cdot d\\vec{A}\\]\n\\end{frame}\n'],
+  ['slides/003-faradays-law/slide.json', `${JSON.stringify({
+    id: '003-faradays-law', type: 'text', title: "Faraday's law", notes: '', depth: 'core',
+    durationSec: null, video: null, source: 'slide.tex', override: null,
+  }, null, 2)}\n`],
+  ['slides/003-faradays-law/slide.tex', "\\begin{frame}{Faraday's law}\n  \\[\\mathcal{E} = -\\frac{d\\Phi_B}{dt}\\]\n\\end{frame}\n"],
+  ['slides/004-coil-demo/slide.json', `${JSON.stringify({
+    id: '004-coil-demo', type: 'video', title: 'Coil Demonstration', notes: '', depth: 'deep-dive',
+    durationSec: 45, video: null, scene: 'scene.py', sceneClass: 'CoilDemonstration',
+    caption: 'A bar magnet moves through a conducting coil, inducing a current.', verified: false,
+  }, null, 2)}\n`],
+  ['slides/004-coil-demo/scene.py', 'from manim import *\n\n\nclass CoilDemonstration(Scene):\n    def construct(self):\n        pass\n'],
+  ['slides/005-lenzs-law/slide.json', `${JSON.stringify({
+    id: '005-lenzs-law', type: 'text', title: "Lenz's law", notes: '', depth: 'core',
+    durationSec: null, video: null, source: 'slide.tex', override: null,
+  }, null, 2)}\n`],
+  ['slides/005-lenzs-law/slide.tex', "\\begin{frame}{Lenz's law}\n  Induced current opposes the change in flux.\n\\end{frame}\n"],
+  ['slides/006-summary/slide.json', `${JSON.stringify({
+    id: '006-summary', type: 'text', title: 'Key takeaways', notes: '', depth: 'appendix',
+    durationSec: null, video: null, source: 'slide.tex', override: null,
+  }, null, 2)}\n`],
+  ['slides/006-summary/slide.tex', '\\begin{frame}{Key takeaways}\n  \\begin{itemize}\n    \\item Changing flux induces EMF\n  \\end{itemize}\n\\end{frame}\n'],
+  ['template/preamble.tex', '\\usetheme{default}\n'],
+];
+
 export const mockAssets = {
   previewPdf: '/mock-assets/placeholder.pdf',
   video: '/mock-assets/placeholder.mp4',
