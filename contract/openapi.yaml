@@ -36,10 +36,14 @@ paths:
                 $ref: '#/components/schemas/Health'
               example:
                 builderMode: mock
-                builderModeReason: Auto mode uses mock until real builders are implemented.
+                builderModeReason: Auto mode did not find pdflatex on PATH; using mock builders.
                 tools:
                   latex: { found: false, version: null, path: null }
+                  latexmk: { found: false, version: null, path: null }
+                  chktex: { found: false, version: null, path: null }
                   python: { found: true, version: 'Python 3.12.1', path: python }
+                  ruff: { found: false, version: null, path: null }
+                  pdftoppm: { found: false, version: null, path: null }
                   manim: { found: false, version: null, path: null }
                   ffmpeg: { found: false, version: null, path: null }
         default:
@@ -742,10 +746,14 @@ components:
         tools:
           type: object
           additionalProperties: false
-          required: [latex, python, manim, ffmpeg]
+          required: [latex, latexmk, chktex, python, ruff, pdftoppm, manim, ffmpeg]
           properties:
             latex: { $ref: '#/components/schemas/ToolStatus' }
+            latexmk: { $ref: '#/components/schemas/ToolStatus' }
+            chktex: { $ref: '#/components/schemas/ToolStatus' }
             python: { $ref: '#/components/schemas/ToolStatus' }
+            ruff: { $ref: '#/components/schemas/ToolStatus' }
+            pdftoppm: { $ref: '#/components/schemas/ToolStatus' }
             manim: { $ref: '#/components/schemas/ToolStatus' }
             ffmpeg: { $ref: '#/components/schemas/ToolStatus' }
     SlideId:
@@ -887,7 +895,7 @@ components:
           enum: [error, warning, info]
         source:
           type: string
-          enum: [latex, python, manim, toolchain, project]
+          enum: [latex, python, manim, toolchain, project, lint]
         message: { type: string }
         file: { type: string }
         line: { type: integer, minimum: 1 }
