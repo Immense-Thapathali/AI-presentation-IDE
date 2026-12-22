@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.0.1 — B1 identifier range
+
+- Permit slide numeric prefixes of three or more digits, so projects can exceed
+  999 slides without generating identifiers that violate the schema.
+- Cap slide IDs at 128 characters to keep generated project paths portable.
+- Keep phase-1 video metadata null and constrain source filenames and scene class
+  names to portable, non-injectable identifiers.
+
 ## 1.0.0 — B0 initial contract
 
 - Defined the version 1 project manifest and text/video slide metadata.

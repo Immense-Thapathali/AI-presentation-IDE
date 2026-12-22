@@ -1,0 +1,11 @@
+{
+  "name": "@slideforge/backend",
+  "private": true,
+  "type": "module",
+  "scripts": {
+    "build": "tsc -p tsconfig.json && node scripts/copy-adapters.mjs",
+    "typecheck": "tsc -p tsconfig.json --noEmit",
+    "test": "node --test",
+    "check": "npm run build && npm test"
+  }
+}

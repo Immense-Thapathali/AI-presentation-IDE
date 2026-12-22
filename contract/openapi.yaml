@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.0.0
+  version: 1.0.1
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -727,7 +727,8 @@ components:
             ffmpeg: { $ref: '#/components/schemas/ToolStatus' }
     SlideId:
       type: string
-      pattern: '^[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*$'
+      maxLength: 128
+      pattern: '^[0-9]{3,}-[a-z0-9]+(?:-[a-z0-9]+)*$'
     SlideType:
       type: string
       enum: [text, video]

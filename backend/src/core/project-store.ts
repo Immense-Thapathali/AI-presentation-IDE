@@ -1,0 +1,13 @@
+export interface ProjectStore {
+  /**
+   * Paths are project-root-relative POSIX paths. Implementations must also
+   * reject symlinks that resolve outside the project root.
+   */
+  readText(path: string): Promise<string>;
+  writeTextAtomic(path: string, contents: string): Promise<void>;
+  exists(path: string): Promise<boolean>;
+  listFiles(directory: string): Promise<string[]>;
+  removeFile(path: string): Promise<void>;
+  removeEmptyDirectory(directory: string): Promise<void>;
+  removeDirectory(directory: string): Promise<void>;
+}
