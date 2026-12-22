@@ -1,28 +1,34 @@
-name: Backend checks
+name: Backend Windows compatibility
 
 on:
   push:
   pull_request:
 
+permissions:
+  contents: read
+
+concurrency:
+  group: backend-windows-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
 jobs:
-  backend:
-    strategy:
-      fail-fast: false
-      matrix:
-        os: [ubuntu-latest, windows-latest]
-    runs-on: ${{ matrix.os }}
+  backend-windows:
+    name: Backend checks (Windows / Node 22)
+    runs-on: windows-latest
+    timeout-minutes: 25
     steps:
       - name: Check out repository
         uses: actions/checkout@v4
+
       - name: Set up Node.js
         uses: actions/setup-node@v4
         with:
-          node-version: 20
+          node-version: 22
           cache: npm
           cache-dependency-path: backend/package-lock.json
+
       - name: Install backend dependencies
-        working-directory: backend
-        run: npm ci
-      - name: Check backend
-        working-directory: backend
-        run: npm run check
+        run: npm ci --prefix backend --no-audit --no-fund
+
+      - name: Typecheck, lint, build, and test backend
+        run: npm --prefix backend run check
