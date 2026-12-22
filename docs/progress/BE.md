@@ -2,6 +2,37 @@
 
 ## Current milestone
 
+**B5/B7 — video verification and MCP server**
+
+### Completed
+
+- Added atomic video verification state updates and low-render enforcement.
+- Added high-quality video render gating and scene/source/sceneClass verification reset behavior.
+- Added conflict-safe expectedHash writes and refused build/cache, `.git`, and
+  `node_modules` file writes.
+- Added the stdio MCP server and all 19 registered tools.
+- Added MCP tool descriptions, structured/error results, in-memory and stdio tests,
+  and `backend/docs/MCP.md`.
+- Added the MCP tool drift contract at `contract/mcp-tools.json`.
+
+### Verification
+
+- `npm --prefix backend run check` passed locally after the MCP implementation:
+  typecheck, lint, build, and the Vitest-equivalent Node test suite.
+- In-process MCP tests cover tool drift, project health, file reads, security
+  denial, build waits, and low-then-high video verification.
+- A stdio smoke test launches the CLI and lists tools/calls project_health.
+- Mock video verification and source reset tests passed through both REST and MCP.
+
+### Not verified
+
+- Real LaTeX, matplotlib, Manim and FFmpeg render paths remain outside this milestone.
+- Windows stdio launch, symlink behavior and real toolchain detection are unverified
+  on this Linux host.
+- CI workflow execution and PR merge status have not been inspected as a completed run.
+
+## Previous milestone
+
 **B3 — Job queue, diagnostics, build cache, and mock builders**
 
 ### Completed

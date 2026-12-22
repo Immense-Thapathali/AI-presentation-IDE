@@ -420,6 +420,12 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Job'
+        '409':
+          description: High-quality rendering requires verification
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -447,6 +453,18 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlideSummary'
+        '400':
+          description: Verification is invalid for this slide or request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
+        '409':
+          description: A low-quality render does not exist
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -786,6 +804,9 @@ components:
       properties:
         path: { type: string, minLength: 1 }
         content: { type: string }
+        expectedHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
     BuildMetadata:
       type: object
       additionalProperties: false

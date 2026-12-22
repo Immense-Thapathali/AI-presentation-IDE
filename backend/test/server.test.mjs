@@ -347,10 +347,9 @@ test('project open does not replace the active project when validation fails', a
   assert.equal(current.json().manifest.title, 'API test lecture');
 });
 
-test('deferred verification and export endpoints return contract-shaped errors', async (t) => {
+test('deferred export endpoints return contract-shaped errors', async (t) => {
   const app = await makeApp(t);
   const requests = [
-    { method: 'POST', url: '/api/videos/001-coil-demo/verify' },
     { method: 'POST', url: '/api/export/pdf' },
     { method: 'GET', url: '/api/export/latest.pdf' },
   ];
@@ -360,6 +359,73 @@ test('deferred verification and export endpoints return contract-shaped errors',
     assert.equal(response.statusCode, 501, request.url);
     assert.equal(response.json().error.code, 'FEATURE_NOT_IMPLEMENTED');
   }
+});
+
+test('video verification gates high rendering and source writes reset verification', async (t) => {
+  const app = await makeApp(t);
+  const directory = await temporaryDirectory(t);
+  await createProject(app, directory);
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: { type: 'video', title: 'Coil demo' },
+  });
+  assert.equal(created.statusCode, 201);
+  const slideId = created.json().id;
+
+  const before = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/verify`,
+    payload: { verified: true },
+  });
+  assert.equal(before.statusCode, 409);
+  assert.equal(before.json().error.code, 'NOT_RENDERED');
+
+  const highBefore = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/render`,
+    payload: { quality: 'high' },
+  });
+  assert.equal(highBefore.statusCode, 409);
+  assert.equal(highBefore.json().error.code, 'VIDEO_NOT_VERIFIED');
+
+  const low = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/render`,
+    payload: { quality: 'low' },
+  });
+  assert.equal(low.statusCode, 202);
+  assert.equal((await waitForJob(app, low.json().id)).status, 'succeeded');
+
+  const verified = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/verify`,
+    payload: { verified: true },
+  });
+  assert.equal(verified.statusCode, 200);
+  assert.equal(verified.json().verified, true);
+
+  const high = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/render`,
+    payload: { quality: 'high' },
+  });
+  assert.equal(high.statusCode, 202);
+
+  const source = await app.inject({
+    method: 'PUT',
+    url: '/api/files',
+    payload: {
+      path: `slides/${slideId}/scene.py`,
+      content: 'class ChangedScene: pass\n',
+    },
+  });
+  assert.equal(source.statusCode, 200);
+  const project = await app.inject({ method: 'GET', url: '/api/project' });
+  assert.equal(
+    project.json().slides.find((slide) => slide.id === slideId).verified,
+    false,
+  );
 });
 
 test('artifact route serves safe byte ranges and rejects unsatisfiable ranges', async (t) => {

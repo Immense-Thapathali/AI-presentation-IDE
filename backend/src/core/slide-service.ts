@@ -173,7 +173,12 @@ export class SlideService {
     ) {
       throw new ProjectError('INVALID_SLIDE', `Patch contains fields not allowed for ${slide.type} slides.`);
     }
-    const next: SlideMetadata = { ...slide, ...patch };
+    const sourceChanged = slide.type === 'video' &&
+      (typeof (patch as { scene?: unknown }).scene === 'string' ||
+        typeof (patch as { sceneClass?: unknown }).sceneClass === 'string');
+    const next: SlideMetadata = sourceChanged
+      ? { ...slide, ...patch, verified: false }
+      : { ...slide, ...patch };
     if (typeof patch.title === 'string') {
       next.title = patch.title.trim();
       if (!next.title) throw new ProjectError('INVALID_SLIDE', 'Slide title must not be empty.');
@@ -184,6 +189,36 @@ export class SlideService {
     const validated = parseSlideMetadata(serialize(next), slide.id);
     await this.store.writeTextAtomic(`slides/${slide.id}/slide.json`, serialize(validated));
     return summary(validated);
+  }
+
+  async markVideoVerified(id: string, verified: boolean): Promise<SlideSummary> {
+    const slide = await this.project.readSlide(id);
+    if (slide.type !== 'video') {
+      throw new ProjectError('INVALID_SLIDE', 'Verification is only allowed for video slides.');
+    }
+    if (typeof verified !== 'boolean') {
+      throw new ProjectError('INVALID_SLIDE', 'verified must be a boolean.');
+    }
+    if (verified && !(await this.store.exists(`slides/${slide.id}/build/scene.low.mp4`))) {
+      throw new ProjectError(
+        'NOT_RENDERED',
+        'A low-quality render must exist before the video can be verified.',
+        { details: { slideId: slide.id, quality: 'low' } },
+      );
+    }
+    const next: VideoSlide = { ...slide, verified };
+    await this.store.writeTextAtomic(`slides/${slide.id}/slide.json`, serialize(next));
+    return summary(next);
+  }
+
+  async resetVerification(id: string): Promise<void> {
+    const slide = await this.project.readSlide(id);
+    if (slide.type === 'video' && slide.verified) {
+      await this.store.writeTextAtomic(
+        `slides/${slide.id}/slide.json`,
+        serialize({ ...slide, verified: false }),
+      );
+    }
   }
 
   async delete(id: string): Promise<void> {

@@ -39,6 +39,7 @@ const DEFAULT_LIMITS = { latex: 2, manim: 1 } as const;
 
 export class JobQueue {
   private readonly jobs = new Map<string, Job>();
+  private readonly logs = new Map<string, Array<{ stream: JobLogStream; line: string }>>();
   private readonly pending: QueuedTask[] = [];
   private readonly active = new Map<string, QueuedTask>();
   private readonly completion = new Map<string, Promise<void>>();
@@ -72,6 +73,7 @@ export class JobQueue {
       controller: new AbortController(),
     };
     this.jobs.set(job.id, job);
+    this.logs.set(job.id, []);
     this.pending.push(queued);
     this.publish('job.created', { job: { ...job } });
     this.pump();
@@ -85,6 +87,10 @@ export class JobQueue {
 
   list(): Job[] {
     return [...this.jobs.values()].reverse().map((job) => ({ ...job }));
+  }
+
+  logsFor(id: string, limit = 50): Array<{ stream: JobLogStream; line: string }> {
+    return [...(this.logs.get(id) ?? [])].slice(-Math.max(0, limit));
   }
 
   cancel(id: string): Job | undefined {
@@ -175,6 +181,9 @@ export class JobQueue {
         this.publishUpdated(task.job);
       },
       log: (stream, line) => {
+        const entries = this.logs.get(task.job.id);
+        entries?.push({ stream, line });
+        if (entries && entries.length > 1_000) entries.splice(0, entries.length - 1_000);
         this.publish('job.log', { jobId: task.job.id, stream, line });
       },
     };

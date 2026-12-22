@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.0.3 — video verification and MCP completion
+
+- Added the video verification state transition and low-render verification
+  requirement.
+- Added optional `expectedHash` to file writes for conflict-safe edits.
+- Documented 400/409 verification and high-quality render responses.
+- Defined the complete 19-tool SlideForge MCP interface contract.
+
 ## 1.0.2 — build artifact metadata
 
 - Define the JSON response schema for `build/meta.json`, including its input

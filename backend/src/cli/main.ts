@@ -4,8 +4,22 @@ import { createServer } from '../server/app.js';
 
 async function main(args: string[]): Promise<void> {
   const [command, projectPath, ...rest] = args;
-  if (command !== 'serve' || !projectPath || rest.length > 0) {
-    throw new Error('Usage: slideforge serve <projectPath>');
+  if (!projectPath || rest.length > 0 || (command !== 'serve' && command !== 'mcp')) {
+    throw new Error('Usage: slideforge serve|mcp <projectPath>');
+  }
+  if (command === 'mcp') {
+    const { createSlideForgeMcp } = await import('../mcp/server.js');
+    const context = await createSlideForgeMcp(projectPath);
+    const shutdown = (): void => {
+      void context.close().catch((error: unknown) => {
+        const message = error instanceof Error ? error.message : 'MCP shutdown failed.';
+        process.stderr.write(`${message}\n`);
+        process.exitCode = 1;
+      });
+    };
+    process.once('SIGINT', shutdown);
+    process.once('SIGTERM', shutdown);
+    return;
   }
 
   const port = Number(process.env.SLIDEFORGE_PORT ?? 4317);

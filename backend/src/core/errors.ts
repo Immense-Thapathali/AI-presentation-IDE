@@ -1,10 +1,15 @@
 export type ProjectErrorCode =
   | 'INVALID_PATH'
+  | 'INVALID_REQUEST'
   | 'INVALID_PROJECT'
   | 'INVALID_SLIDE'
   | 'PROJECT_NOT_FOUND'
   | 'JOB_NOT_FOUND'
   | 'VIDEO_NOT_VERIFIED'
+  | 'NOT_RENDERED'
+  | 'CONFLICT'
+  | 'WRITE_FORBIDDEN'
+  | 'BINARY_FILE'
   | 'BUILDER_NOT_IMPLEMENTED'
   | 'SLIDE_NOT_FOUND'
   | 'SLIDE_ALREADY_EXISTS'
@@ -12,13 +17,15 @@ export type ProjectErrorCode =
   | 'STORAGE_ERROR';
 
 export class ProjectError extends Error {
+  readonly details?: Record<string, unknown> | undefined;
   constructor(
     readonly code: ProjectErrorCode,
     message: string,
-    options?: ErrorOptions,
+    options?: ErrorOptions & { details?: Record<string, unknown> },
   ) {
     super(message, options);
     this.name = 'ProjectError';
+    this.details = options?.details;
   }
 }
 

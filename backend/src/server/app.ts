@@ -1,4 +1,5 @@
 import { basename, extname, resolve } from 'node:path';
+import { createHash } from 'node:crypto';
 import Fastify, {
   type FastifyError,
   type FastifyInstance,
@@ -87,6 +88,12 @@ function projectErrorStatus(error: ProjectError): number {
       return 404;
     case 'SLIDE_ALREADY_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
+      return 409;
+    case 'NOT_RENDERED':
+    case 'WRITE_FORBIDDEN':
+    case 'BINARY_FILE':
+      return error.code === 'NOT_RENDERED' ? 409 : 400;
+    case 'CONFLICT':
       return 409;
     case 'JOB_NOT_FOUND':
       return 404;
@@ -260,7 +267,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       );
     }
     if (error instanceof ProjectError) {
-      return errorResponse(reply, projectErrorStatus(error), error.code, error.message);
+      return errorResponse(reply, projectErrorStatus(error), error.code, error.message, error.details);
     }
     if (isNodeError(error) && error.code === 'ENOENT') {
       return errorResponse(reply, 404, 'FILE_NOT_FOUND', 'The requested project file was not found.');
@@ -357,11 +364,40 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.put('/api/files', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['path', 'content'], ['path', 'content']);
+    const body = recordBody(request.body, ['path', 'content', 'expectedHash'], ['path', 'content']);
     if (typeof body.path !== 'string' || typeof body.content !== 'string') {
       requestError('File path and content must be strings.');
     }
+    if (body.expectedHash !== undefined && typeof body.expectedHash !== 'string') {
+      requestError('expectedHash must be a string.');
+    }
     const path = normalizeProjectPath(body.path);
+    if (
+      path === 'build' || path.startsWith('build/') ||
+      path === '.slideforge' || path.startsWith('.slideforge/') ||
+      path === '.git' || path.startsWith('.git/') ||
+      path === 'node_modules' || path.startsWith('node_modules/')
+    ) {
+      throw new ProjectError('WRITE_FORBIDDEN', 'Generated build and cache files cannot be written through the file API.');
+    }
+    if (
+      await opened.store.exists(path)
+    ) {
+      const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
+      if (typeof body.expectedHash === 'string' && body.expectedHash !== currentHash) {
+        throw new ProjectError(
+          'CONFLICT',
+          'The file changed since it was read.',
+          { details: { path, currentHash } },
+        );
+      }
+    } else if (typeof body.expectedHash === 'string') {
+      throw new ProjectError(
+        'CONFLICT',
+        'The file changed since it was read.',
+        { details: { path, currentHash: null } },
+      );
+    }
     if (path === 'slideforge.json') {
       const manifest = parseManifest(body.content);
       for (const id of manifest.slides) await opened.project.readSlide(id);
@@ -380,6 +416,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       await opened.store.writeTextAtomic(path, JSON.stringify(metadata, null, 2));
     } else {
       await opened.store.writeTextAtomic(path, body.content);
+    }
+    const sceneMatch = /^slides\/([^/]+)\/([^/]+)$/.exec(path);
+    if (sceneMatch && sceneMatch[2] === 'scene.py') {
+      await opened.slides.resetVerification(sceneMatch[1] ?? '');
     }
     await opened.builds.refreshStatuses();
     if (path === 'slideforge.json' || /^slides\/[^/]+\/slide\.json$/.test(path)) {
@@ -487,6 +527,24 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return reply.code(202).send(job);
   });
 
+  app.post<{ Params: { id: string } }>('/api/videos/:id/verify', async (request, reply) => {
+    const opened = requireProject();
+    const body = recordBody(request.body, ['verified'], ['verified']);
+    if (typeof body.verified !== 'boolean') {
+      requestError('verified must be a boolean.');
+    }
+    const slide = await opened.slides.markVideoVerified(
+      validateSlideId(request.params.id),
+      body.verified,
+    );
+    await opened.builds.refreshStatuses();
+    emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.send(await opened.builds.projectSnapshot().then((snapshot) =>
+      snapshot.slides.find((entry) => entry.id === slide.id) ?? slide,
+    ));
+  });
+
   app.get('/api/jobs', async (_request, reply) =>
     reply.send({ jobs: queue.list() }),
   );
@@ -537,7 +595,6 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   );
 
   const pendingFeatures = [
-    '/api/videos/:id/verify',
     '/api/export/pdf',
     '/api/export/latest.pdf',
   ];
