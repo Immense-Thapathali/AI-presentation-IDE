@@ -1,15 +1,24 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Command, FileCode2,
-  FilePlus2, Film, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Search, Sun,
-  TerminalSquare,
+  Activity, ArrowDown, ArrowUp, ChevronDown, Command, FileCode2,
+  FilePlus2, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Search, Sun,
+  X,
 } from 'lucide-react';
 import { apiClient } from './api/client';
+import type { Diagnostic, FileNode, Health, Job, Project } from './api/types';
 import { useStudioStore, type ThemePreference } from './state/studio';
+import { useWorkspaceStore } from './state/workspace';
 import {
   Badge, Button, Dialog, EmptyState, IconButton, Kbd, Menu, Skeleton, Spinner, SplitPane,
   Tabs, Toast, Tooltip,
 } from './ui';
+import { pathLanguage } from './editor/language';
+import { FileTree } from './panels/FileTree';
+import { SlideList } from './panels/SlideList';
+import { PreviewPane } from './panels/PreviewPane';
+import { Console } from './panels/Console';
+
+const CodeEditor = lazy(() => import('./editor/CodeEditor'));
 
 const themeCycle: ThemePreference[] = ['dark', 'light', 'system'];
 function App() {
@@ -25,11 +34,36 @@ function App() {
   const setTheme = useStudioStore((state) => state.setTheme);
   const addRecentProject = useStudioStore((state) => state.addRecentProject);
   const selectSlide = useStudioStore((state) => state.selectSlide);
+  const openFiles = useWorkspaceStore((state) => state.openFiles);
+  const activeFilePath = useWorkspaceStore((state) => state.activeFilePath);
+  const diagnostics = useWorkspaceStore((state) => state.diagnostics);
+  const jobs = useWorkspaceStore((state) => state.jobs);
+  const logLines = useWorkspaceStore((state) => state.logLines);
+  const jumpTarget = useWorkspaceStore((state) => state.jumpTarget);
+  const conflict = useWorkspaceStore((state) => state.conflict);
+  const openFile = useWorkspaceStore((state) => state.openFile);
+  const closeFile = useWorkspaceStore((state) => state.closeFile);
+  const setActiveFile = useWorkspaceStore((state) => state.setActiveFile);
+  const updateFileContent = useWorkspaceStore((state) => state.updateFileContent);
+  const saveFile = useWorkspaceStore((state) => state.saveFile);
+  const reloadFile = useWorkspaceStore((state) => state.reloadFile);
+  const dismissConflict = useWorkspaceStore((state) => state.dismissConflict);
+  const setDiagnostics = useWorkspaceStore((state) => state.setDiagnostics);
+  const mergeDiagnostics = useWorkspaceStore((state) => state.mergeDiagnostics);
+  const setJobs = useWorkspaceStore((state) => state.setJobs);
+  const upsertJob = useWorkspaceStore((state) => state.upsertJob);
+  const appendLog = useWorkspaceStore((state) => state.appendLog);
+  const jumpTo = useWorkspaceStore((state) => state.jumpTo);
+  const clearJump = useWorkspaceStore((state) => state.clearJump);
+  const resetWorkspace = useWorkspaceStore((state) => state.reset);
+  const [fileTree, setFileTree] = useState<FileNode | null>(null);
+  const [health, setHealth] = useState<Health | null>(null);
   const [paletteOpen, setPaletteOpen] = useState(false);
   const [toast, setToast] = useState('');
   const [sidebarTab, setSidebarTab] = useState('slides');
   const [consoleTab, setConsoleTab] = useState('build');
   const [route, setRoute] = useState(window.location.pathname);
+  const openSlideIds = useRef(new Set<string>());
 
   const loadProject = useCallback(async (
     action: () => Promise<Awaited<ReturnType<typeof apiClient.getProject>>>,
@@ -52,6 +86,78 @@ function App() {
   }, [loadProject]);
 
   useEffect(() => {
+    if (!project) {
+      resetWorkspace();
+      setFileTree(null);
+      setHealth(null);
+      openSlideIds.current.clear();
+      return;
+    }
+    let cancelled = false;
+    void apiClient.getFileTree().then((tree) => { if (!cancelled) setFileTree(tree); }).catch(() => {});
+    void apiClient.getHealth().then((value) => { if (!cancelled) setHealth(value); }).catch(() => {});
+    void apiClient.listDiagnostics().then((value) => { if (!cancelled) setDiagnostics(value); }).catch(() => {});
+    void apiClient.listJobs().then((value) => { if (!cancelled) setJobs(value); }).catch(() => {});
+    return () => { cancelled = true; };
+  }, [project, resetWorkspace, setDiagnostics, setJobs]);
+
+  useEffect(() => {
+    if (!project) return undefined;
+    const unsubscribe = apiClient.subscribeEvents((name, data) => {
+      if (name === 'job.created' || name === 'job.updated') upsertJob((data as { job: Job }).job);
+      else if (name === 'job.log') {
+        const payload = data as { stream: 'stdout' | 'stderr'; line: string };
+        appendLog({ stream: payload.stream, line: payload.line });
+      } else if (name === 'diagnostics.updated') {
+        const payload = data as { slideId: string; diagnostics: Diagnostic[] };
+        mergeDiagnostics(payload.slideId, payload.diagnostics);
+      } else if (name === 'project.reloaded') {
+        setProject((data as { project: Project }).project);
+      }
+    });
+    return unsubscribe;
+  }, [project, appendLog, mergeDiagnostics, setProject, upsertJob]);
+
+  const defaultSourcePath = useCallback((slideId: string) => {
+    const slide = project?.slides.find((entry) => entry.id === slideId);
+    return slide?.type === 'video' ? `slides/${slideId}/scene.py` : `slides/${slideId}/slide.tex`;
+  }, [project]);
+
+  useEffect(() => {
+    if (!activeSlideId || openSlideIds.current.has(activeSlideId)) return;
+    openSlideIds.current.add(activeSlideId);
+    void openFile(defaultSourcePath(activeSlideId));
+  }, [activeSlideId, defaultSourcePath, openFile]);
+
+  const handleBuild = useCallback(async (scope: 'slide' | 'all') => {
+    try {
+      const job = await apiClient.createBuild(scope, scope === 'slide' ? activeSlideId : null);
+      upsertJob(job);
+      setConsoleTab('build');
+      setToast(scope === 'slide' ? 'Build started for the current slide.' : 'Build started for all slides.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Build could not be started.');
+    }
+  }, [activeSlideId, upsertJob]);
+
+  const handleCancelJob = useCallback(async (id: string) => {
+    try {
+      const job = await apiClient.cancelJob(id);
+      upsertJob(job);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Job could not be cancelled.');
+    }
+  }, [upsertJob]);
+
+  const handleJumpToDiagnostic = useCallback((diagnostic: Diagnostic) => {
+    const slideId = diagnostic.slideId ?? activeSlideId;
+    if (!slideId) return;
+    const path = diagnostic.file ? `slides/${slideId}/${diagnostic.file}` : defaultSourcePath(slideId);
+    selectSlide(slideId);
+    void openFile(path).then(() => jumpTo({ path, line: diagnostic.line, column: diagnostic.column }));
+  }, [activeSlideId, defaultSourcePath, jumpTo, openFile, selectSlide]);
+
+  useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 'k') {
         event.preventDefault();
@@ -59,7 +165,11 @@ function App() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
-        setToast('Build slide is available when the build service is connected.');
+        void handleBuild('slide');
+      }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        if (activeFilePath) void saveFile(activeFilePath);
       }
       if (event.key === 'Escape') setPaletteOpen(false);
     };
@@ -70,7 +180,7 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, []);
+  }, [activeFilePath, handleBuild, saveFile]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === 'system' ? initialSystemTheme() : theme;
@@ -121,7 +231,7 @@ function App() {
   }
 
   const activeSlide = project.slides.find((slide) => slide.id === activeSlideId) ?? project.slides[0];
-  const activeIndex = activeSlide ? project.slides.indexOf(activeSlide) : -1;
+  const activeFile = openFiles.find((file) => file.path === activeFilePath) ?? null;
 
   return (
     <div className="app-shell">
@@ -136,8 +246,8 @@ function App() {
         <div className="project-title"><strong>{project.manifest.title}</strong><Badge tone="success">Project open</Badge></div>
         <div className="topbar-actions">
           <Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge>
-          <Button variant="ghost" onClick={() => setToast('Build all is coming in a later milestone.')}><Activity size={15} /> Build all</Button>
-          <Button variant="primary" onClick={() => setToast('Build slide is coming in a later milestone.')}><Play size={14} /> Build slide <Kbd>⌘↵</Kbd></Button>
+          <Button variant="ghost" onClick={() => void handleBuild('all')}><Activity size={15} /> Build all</Button>
+          <Button variant="primary" onClick={() => void handleBuild('slide')} disabled={!activeSlideId}><Play size={14} /> Build slide <Kbd>⌘↵</Kbd></Button>
           <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
           <Button variant="ghost" onClick={() => setToast('Presenter is coming soon.')}>Present</Button>
           <IconButton label={`Theme: ${theme}. Change theme`} onClick={stepTheme}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton>
@@ -154,63 +264,100 @@ function App() {
               <div className="sidebar-heading"><span>PROJECT</span><IconButton label="Collapse sidebar" onClick={() => setToast('Sidebar collapse is coming soon.')}><PanelLeftClose size={15} /></IconButton></div>
               <Tabs label="Project views" value={sidebarTab} onChange={setSidebarTab} tabs={[{ value: 'slides', label: 'Slides' }, { value: 'files', label: 'Files' }]} />
               {sidebarTab === 'slides' ? (
-                <section className="slide-list" aria-label="Slides">
-                  <div className="list-heading">{project.slides.length} SLIDES <IconButton label="Add slide" onClick={() => setToast('Slide creation is coming soon.')}><Plus size={15} /></IconButton></div>
-                  {project.slides.length ? project.slides.map((slide, index) => (
-                    <button className={`slide-row ${slide.id === activeSlideId ? 'selected' : ''}`} key={slide.id} onClick={() => selectSlide(slide.id)}>
-                      <span className={`slide-thumb ${slide.type === 'video' ? 'video-thumb' : ''}`} aria-hidden="true">
-                        {slide.type === 'video' ? <Film size={14} /> : <span>{String(index + 1).padStart(2, '0')}</span>}
-                      </span>
-                      <span className="slide-row-info"><strong>{slide.title}</strong><span>{slide.type} · {slide.depth}</span></span>
-                      <span className="slide-status" title={slide.status}><i className={`status-dot status-${slide.status}`} /></span>
-                    </button>
-                  )) : <EmptyState title="No slides yet" description="Create a source-authored slide to start your project." action={<Button variant="primary" onClick={() => setToast('Slide creation is coming soon.')}><Plus size={14} /> New slide</Button>} />}
-                </section>
+                <SlideList
+                  slides={project.slides}
+                  activeSlideId={activeSlideId}
+                  onSelect={selectSlide}
+                  onCreate={() => setToast('Slide creation is coming soon.')}
+                />
               ) : (
-                <div className="file-tree">
-                  <p><FolderOpen size={15} /> {project.manifest.title}</p>
-                  <p className="tree-child"><FolderOpen size={14} /> slides</p>
-                  {project.slides.map((slide) => <p className="tree-grandchild" key={slide.id}><FileCode2 size={13} /> {slide.id}/slide.tex</p>)}
-                  <p className="tree-child"><FileCode2 size={14} /> template/preamble.tex</p>
-                </div>
+                <FileTree
+                  root={fileTree}
+                  activePath={activeFilePath}
+                  onOpen={(path) => void openFile(path)}
+                />
               )}
               <div className="sidebar-footer"><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API' : 'Backend API'}<button onClick={goToKitchenSink}>UI components</button></div>
             </aside>
           }
           right={
             <section className="work-area" aria-label="Workspace">
-              <div className="editor-tabs"><span className="editor-tab active"><FileCode2 size={14} /> {activeSlide?.type === 'video' ? 'scene.py' : 'slide.tex'} <span className="tab-clean" aria-label="Saved" /></span><Button variant="ghost" onClick={() => setToast('Editor tabs are coming soon.')}>+</Button><div className="editor-tab-actions"><Button variant="ghost" onClick={() => setToast('Split view selected.')}>Split</Button><Button variant="ghost" onClick={() => setToast('Code-only preset selected.')}>Code only</Button><Button variant="ghost" onClick={() => setToast('Preview-only preset selected.')}>Preview only</Button></div></div>
-              <section className="source-placeholder" aria-label="Source editor">
-                <div className="pane-label"><span><FileCode2 size={14} /> SOURCE EDITOR</span><span>UTF-8 · LaTeX</span></div>
-                {activeSlide ? (
-                  <div className="editor-empty">
-                    <span className="editor-file-icon"><FileCode2 size={21} /></span>
-                    <h1>{activeSlide.title}</h1>
-                    <p>Source editing arrives in the next milestone.</p>
-                    <div className="editor-skeleton" aria-label="Editor loading preview"><span>1</span><Skeleton /><span>2</span><Skeleton className="skeleton-short" /><span>3</span><Skeleton className="skeleton-medium" /></div>
-                  </div>
-                ) : <EmptyState title="Welcome to your workspace" description="Your project is ready. Add a slide or open a source file to begin." />}
-                <div className="preview-placeholder">
-                  <div className="pane-label"><span><BookOpen size={14} /> BUILT OUTPUT</span><Badge>Read-only preview</Badge></div>
-                  <div className="preview-frame">
-                    {activeSlide ? <div className="preview-slide"><span className="preview-kicker">SLIDE {String(activeIndex + 1).padStart(2, '0')}</span><h2>{activeSlide.title}</h2><p>Build this slide to see its rendered output.</p><span className="preview-equation">E = − dΦ / dt</span></div> : <EmptyState title="No output yet" description="Built slides appear here without exposing source in presentation mode." />}
-                  </div>
-                </div>
-              </section>
-              <div className="console">
-                <Tabs label="Workspace console" value={consoleTab} onChange={setConsoleTab} tabs={[{ value: 'build', label: 'Build log' }, { value: 'problems', label: 'Problems' }, { value: 'jobs', label: 'Jobs' }, { value: 'toolchain', label: 'Toolchain' }]} />
-                <div className="console-content">
-                  {consoleTab === 'toolchain' ? <><TerminalSquare size={15} /><span>Toolchain details load from the backend.</span><Badge tone={apiClient.mode === 'mock' ? 'warning' : 'success'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge></> :
-                    consoleTab === 'problems' ? <><Check size={15} /><span>No problems reported.</span></> :
-                      consoleTab === 'jobs' ? <><Activity size={15} /><span>No active jobs.</span></> :
-                        <><span className="console-time">Ready</span><span>Workspace loaded · {project.slides.length} slides</span></>}
+              <div className="editor-tabs" role="tablist" aria-label="Open files">
+                {openFiles.map((file) => (
+                  <span key={file.path} className={`editor-tab ${file.path === activeFilePath ? 'active' : ''}`}>
+                    <button type="button" role="tab" aria-selected={file.path === activeFilePath} onClick={() => setActiveFile(file.path)}>
+                      <FileCode2 size={14} /> {file.path.split('/').pop()}
+                    </button>
+                    <span className={file.dirty ? 'tab-dirty' : 'tab-clean'} aria-label={file.dirty ? 'Unsaved changes' : 'Saved'} />
+                    <IconButton label={`Close ${file.path}`} onClick={() => closeFile(file.path)}><X size={12} /></IconButton>
+                  </span>
+                ))}
+                <div className="editor-tab-actions">
+                  <Button variant="ghost" onClick={() => setToast('Split view selected.')}>Split</Button>
+                  <Button variant="ghost" onClick={() => setToast('Code-only preset selected.')}>Code only</Button>
+                  <Button variant="ghost" onClick={() => setToast('Preview-only preset selected.')}>Preview only</Button>
                 </div>
               </div>
+              <section className="source-preview-row">
+                <section className="source-pane" aria-label="Source editor">
+                  <div className="pane-label">
+                    <span><FileCode2 size={14} /> SOURCE EDITOR</span>
+                    <span>{activeFilePath ?? 'No file open'}</span>
+                  </div>
+                  {activeFile ? (
+                    activeFile.loading ? (
+                      <div className="editor-skeleton" aria-label="Loading file"><Spinner label="Loading file" /></div>
+                    ) : activeFile.error ? (
+                      <EmptyState title="File could not be loaded" description={activeFile.error} />
+                    ) : (
+                      <Suspense fallback={<div className="editor-skeleton" aria-label="Loading editor"><Spinner label="Loading editor" /></div>}>
+                        <CodeEditor
+                          path={activeFile.path}
+                          value={activeFile.content}
+                          language={pathLanguage(activeFile.path)}
+                          diagnostics={diagnostics.filter((diagnostic) => activeFile.path.endsWith(diagnostic.file ?? '\0'))}
+                          jumpToLine={jumpTarget?.path === activeFile.path ? jumpTarget : undefined}
+                          onJumpHandled={clearJump}
+                          onChange={(content) => updateFileContent(activeFile.path, content)}
+                        />
+                      </Suspense>
+                    )
+                  ) : (
+                    <EmptyState title="Welcome to your workspace" description="Select a slide or open a file from the Files tab to begin editing." />
+                  )}
+                </section>
+                <PreviewPane slide={activeSlide ?? null} />
+              </section>
+              <Console
+                tab={consoleTab}
+                onTabChange={setConsoleTab}
+                logLines={logLines}
+                diagnostics={diagnostics}
+                jobs={jobs}
+                health={health}
+                onJumpToDiagnostic={handleJumpToDiagnostic}
+                onCancelJob={(id) => void handleCancelJob(id)}
+              />
             </section>
           }
         />
       </main>
       <footer className="statusbar"><span><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API connected' : 'Backend connected'}</span><span>{project.manifest.settings.aspectRatio} <span className="status-separator">·</span> Source-first workspace</span><button onClick={() => setPaletteOpen(true)}><Search size={13} /> Find command <Kbd>⌘K</Kbd></button></footer>
+      <Dialog open={!!conflict} title="File changed on disk" onClose={dismissConflict}>
+        <p className="dialog-copy">
+          This file was modified outside your editor since it was last read. Reload the latest version to discard
+          your local changes, or overwrite with your current edits.
+        </p>
+        <div className="component-row">
+          <Button variant="primary" onClick={() => { if (conflict) void reloadFile(conflict.path); }}>Reload latest</Button>
+          <Button variant="danger" onClick={() => {
+            if (!conflict) return;
+            const file = openFiles.find((entry) => entry.path === conflict.path);
+            dismissConflict();
+            if (file) void apiClient.writeFile(file.path, file.content).then(() => reloadFile(file.path));
+          }}>Overwrite anyway</Button>
+        </div>
+      </Dialog>
       <Dialog open={paletteOpen} title="Command palette" onClose={() => setPaletteOpen(false)}>
         <div className="command-search"><Search size={16} /><input autoFocus aria-label="Search commands" placeholder="Search commands…" /><Kbd>ESC</Kbd></div>
         <div className="command-list" role="listbox" aria-label="Available commands">
