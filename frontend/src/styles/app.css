@@ -61,3 +61,23 @@
   .inspector { display: none; }
   .field-grid, .token-grid { grid-template-columns: repeat(2, minmax(0, 1fr)); }
 }
+.error-banner { padding: 10px 20px; border-bottom: 1px solid var(--color-danger); background: color-mix(in srgb, var(--color-danger) 12%, var(--color-surface)); color: var(--color-danger); font-size: 13px; }
+.slide-items { list-style: none; margin: 0; padding: 0; }
+.slide-item { margin-bottom: 8px; border: 1px solid transparent; border-radius: var(--radius-medium); }
+.slide-item.active { border-color: var(--color-primary); background: var(--color-surface-raised); }
+.slide-actions { display: flex; flex-wrap: wrap; gap: 4px; padding: 0 8px 8px; }
+.add-slide { margin-top: 18px; padding-top: 16px; border-top: 1px solid var(--color-border); }
+.editor-panel { grid-template-rows: 52px 1fr; place-items: stretch; }
+.editor { display: grid; gap: 14px; align-content: start; }
+.editor-field textarea { width: 100%; min-height: 200px; resize: vertical; border: 1px solid var(--color-border); border-radius: var(--radius-small); background: var(--color-canvas); color: var(--color-text); padding: 12px; font: 13px/1.5 var(--font-mono); }
+.editor-actions { display: flex; flex-wrap: wrap; gap: 10px; }
+.editor .slide-canvas { width: min(100%, 560px); }
+.button:disabled { opacity: 0.5; cursor: not-allowed; }
+.empty { color: var(--color-muted); font-size: 12px; margin: 0 0 16px; }
+.diagnostics, .jobs { list-style: none; margin: 0 0 18px; padding: 0; display: grid; gap: 8px; }
+.diagnostic, .job { border: 1px solid var(--color-border); border-radius: var(--radius-small); padding: 8px; font-size: 12px; display: grid; gap: 4px; }
+.diagnostic-error { border-color: var(--color-danger); }
+.diagnostic code { color: var(--color-muted); }
+.job progress { width: 100%; }
+.editor .slide-canvas h1 { font-size: clamp(24px, 3vw, 40px); }
+.slide-row small .badge { white-space: nowrap; display: inline-block; }
