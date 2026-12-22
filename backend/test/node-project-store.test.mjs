@@ -1,7 +1,9 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, readdir, rm, symlink, writeFile } from 'node:fs/promises';
+import { spawn } from 'node:child_process';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import test from 'node:test';
 import { ProjectError } from '../.build/core/errors.js';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
@@ -30,6 +32,33 @@ test('Node project store performs atomic writes and safely lists project files',
     'slides/001-title/slide.tex',
     'template/preamble.tex',
   ]);
+});
+
+test('process crash after temp write and before rename leaves the previous file intact', async (t) => {
+  const root = path.join(await temporaryDirectory(t), 'project');
+  const store = await NodeProjectStore.open(root, { createIfMissing: true });
+  await store.writeTextAtomic('slides/001-title/slide.tex', 'original');
+  const storeModule = new URL('../.build/core/node-project-store.mjs', import.meta.url).href;
+  const source = [
+    `import { NodeProjectStore } from ${JSON.stringify(storeModule)};`,
+    `const store = await NodeProjectStore.open(${JSON.stringify(root)}, {`,
+    `  beforeAtomicRename: async () => process.exit(77),`,
+    `});`,
+    `await store.writeTextAtomic('slides/001-title/slide.tex', 'replacement');`,
+  ].join('\n');
+  const child = spawn(process.execPath, ['--input-type=module', '-e', source], {
+    stdio: 'ignore',
+    windowsHide: true,
+  });
+  const exitCode = await new Promise((resolve, reject) => {
+    child.once('error', reject);
+    child.once('close', resolve);
+  });
+  assert.equal(exitCode, 77);
+  assert.equal(await store.readText('slides/001-title/slide.tex'), 'original');
+  const files = await readdir(path.join(root, 'slides/001-title'));
+  assert.ok(files.includes('slide.tex'));
+  assert.ok(files.some((name) => name.startsWith('.slideforge-') && name.endsWith('.tmp')));
 });
 
 test('Node project store refuses traversal and removal outside allowed project subdirectories', async (t) => {

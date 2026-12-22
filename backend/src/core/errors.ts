@@ -7,6 +7,8 @@ export type ProjectErrorCode =
   | 'JOB_NOT_FOUND'
   | 'VIDEO_NOT_VERIFIED'
   | 'NOT_RENDERED'
+  | 'stale_render'
+  | 'not_verified'
   | 'CONFLICT'
   | 'WRITE_FORBIDDEN'
   | 'BINARY_FILE'

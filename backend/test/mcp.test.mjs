@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
@@ -75,6 +75,7 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.builderMode, 'mock');
+  assert.match(health.structuredContent?.builderModeReason, /Mock builder mode was explicitly requested/);
 
   const slides = await client.callTool({ name: 'list_slides', arguments: {} });
   assert.equal(slides.isError, false);
@@ -84,6 +85,58 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
     name: 'read_file',
     arguments: { path: 'slides/001-title/slide.tex' },
   });
+
+  test('MCP file tools reject project symlinks and concurrent writes stay atomic', async (t) => {
+    const fixture = await mkdtemp(path.join(os.tmpdir(), 'slideforge-mcp-files-'));
+    await cp(path.join(repositoryRoot, 'fixtures/demo-lecture'), fixture, { recursive: true });
+    t.after(() => rm(fixture, { recursive: true, force: true }));
+    const external = path.join(path.dirname(fixture), `${path.basename(fixture)}-outside.txt`);
+    await writeFile(external, 'private');
+    t.after(() => rm(external, { force: true }));
+    try {
+      await symlink(external, path.join(fixture, 'slides/001-title/private.txt'));
+    } catch (error) {
+      if (['EPERM', 'EACCES', 'ENOSYS', 'EINVAL'].includes(error?.code)) {
+        t.skip(`The OS did not permit creating the symlink fixture (${error.code}).`);
+        return;
+      }
+      throw error;
+    }
+    const client = await createClient(t, fixture);
+
+    const read = await client.callTool({
+      name: 'read_file',
+      arguments: { path: 'slides/001-title/private.txt' },
+    });
+    assert.equal(read.isError, true);
+    assert.equal(read.structuredContent?.error.code, 'INVALID_PATH');
+    const write = await client.callTool({
+      name: 'write_file',
+      arguments: { path: 'slides/001-title/private.txt', content: 'overwrite' },
+    });
+    assert.equal(write.isError, true);
+    assert.equal(write.structuredContent?.error.code, 'INVALID_PATH');
+    assert.equal(await readFile(external, 'utf8'), 'private');
+
+    const first = 'first complete source content\n'.repeat(100);
+    const second = 'second complete source content\n'.repeat(100);
+    const writes = await Promise.all([
+      client.callTool({
+        name: 'write_file',
+        arguments: { path: 'slides/001-title/concurrent.txt', content: first },
+      }),
+      client.callTool({
+        name: 'write_file',
+        arguments: { path: 'slides/001-title/concurrent.txt', content: second },
+      }),
+    ]);
+    assert.ok(writes.every((result) => result.isError === false));
+    const finalContent = await readFile(
+      path.join(fixture, 'slides/001-title/concurrent.txt'),
+      'utf8',
+    );
+    assert.ok(finalContent === first || finalContent === second);
+  });
   assert.equal(read.isError, false);
   assert.equal(typeof read.structuredContent?.content, 'string');
 
@@ -92,7 +145,7 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
     arguments: { slideId: '004-coil-demo', quality: 'high', waitSeconds: 0 },
   });
   assert.equal(before.isError, true);
-  assert.equal(before.structuredContent?.error.code, 'VIDEO_NOT_VERIFIED');
+  assert.equal(before.structuredContent?.error.code, 'not_verified');
 
   const low = await client.callTool({
     name: 'render_video',
@@ -100,6 +153,11 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
   });
   assert.equal(low.isError, false);
   assert.equal(low.structuredContent?.job.status, 'succeeded');
+  const buildMetadata = JSON.parse(await readFile(
+    path.join(fixture, 'slides/004-coil-demo/build/meta.json'),
+    'utf8',
+  ));
+  assert.match(buildMetadata.lowRenderSourceHash, /^[a-f0-9]{64}$/);
 
   const verify = await client.callTool({
     name: 'mark_video_verified',

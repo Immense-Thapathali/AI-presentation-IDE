@@ -36,6 +36,7 @@ paths:
                 $ref: '#/components/schemas/Health'
               example:
                 builderMode: mock
+                builderModeReason: Auto mode uses mock until real builders are implemented.
                 tools:
                   latex: { found: false, version: null, path: null }
                   python: { found: true, version: 'Python 3.12.1', path: python }
@@ -730,11 +731,14 @@ components:
     Health:
       type: object
       additionalProperties: false
-      required: [builderMode, tools]
+      required: [builderMode, builderModeReason, tools]
       properties:
         builderMode:
           type: string
           enum: [real, mock]
+        builderModeReason:
+          type: string
+          minLength: 1
         tools:
           type: object
           additionalProperties: false
@@ -827,6 +831,12 @@ components:
         quality:
           type: string
           enum: [low, high]
+        sceneSourceHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+        lowRenderSourceHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
     Job:
       type: object
       additionalProperties: false
@@ -859,6 +869,9 @@ components:
         finishedAt:
           type: [string, 'null']
           format: date-time
+        errorCode:
+          type: string
+          minLength: 1
     Diagnostic:
       type: object
       additionalProperties: false

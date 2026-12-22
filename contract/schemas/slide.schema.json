@@ -56,6 +56,11 @@
     },
     "verified": {
       "type": "boolean"
+    },
+    "verifiedSourceHash": {
+      "description": "SHA-256 of the current video scene source and class when verified.",
+      "type": ["string", "null"],
+      "pattern": "^[a-f0-9]{64}$"
     }
   },
   "allOf": [

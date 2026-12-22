@@ -95,7 +95,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   ];
   const allowedKeys = value.type === 'text'
     ? [...commonKeys, 'source', 'override']
-    : [...commonKeys, 'scene', 'sceneClass', 'caption', 'verified'];
+    : [...commonKeys, 'scene', 'sceneClass', 'caption', 'verified', 'verifiedSourceHash'];
   if (!hasOnlyKeys(value, allowedKeys)) {
     throw new ProjectError('INVALID_SLIDE', `Slide ${expectedId} contains unsupported fields.`);
   }
@@ -148,7 +148,10 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
     typeof value.sceneClass === 'string' &&
     /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.sceneClass) &&
     typeof value.caption === 'string' &&
-    typeof value.verified === 'boolean'
+    typeof value.verified === 'boolean' &&
+    (value.verifiedSourceHash === undefined ||
+      value.verifiedSourceHash === null ||
+      typeof value.verifiedSourceHash === 'string' && /^[a-f0-9]{64}$/.test(value.verifiedSourceHash))
   ) {
     return {
       ...base,
@@ -157,6 +160,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       sceneClass: value.sceneClass,
       caption: value.caption,
       verified: value.verified,
+      verifiedSourceHash: value.verifiedSourceHash ?? null,
     };
   }
 

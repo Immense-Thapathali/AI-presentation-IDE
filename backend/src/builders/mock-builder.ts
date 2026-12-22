@@ -1,13 +1,17 @@
 import { spawn } from 'node:child_process';
-import { mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { createRequire } from 'node:module';
-import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import { deflateSync } from 'node:zlib';
 import { PDFDocument, StandardFonts, rgb } from 'pdf-lib';
 import type { JobExecutionContext } from '../core/job-queue.js';
 import type { JobQuality, TextSlide, VideoSlide } from '../core/model.js';
 import type { ProjectStore } from '../core/project-store.js';
+import {
+  createTemporaryDirectory,
+  readTemporaryFile,
+  removeTemporaryDirectory,
+  writeTemporaryFile,
+} from '../core/node-file-system.js';
 import { TemplateService } from '../core/template-service.js';
 
 export interface BuildMetadata {
@@ -88,12 +92,12 @@ export class MockBuilder {
       ? { width: 1280, height: 720 }
       : { width: 640, height: 360 };
     const poster = createPoster(dimensions.width, dimensions.height);
-    const temporaryDirectory = await mkdtemp(join(tmpdir(), 'slideforge-mock-'));
+    const temporaryDirectory = await createTemporaryDirectory('slideforge-mock-');
     const posterPath = join(temporaryDirectory, 'poster.png');
     const videoPath = join(temporaryDirectory, `scene.${quality}.mp4`);
 
     try {
-      await writeFile(posterPath, poster, { flag: 'wx' });
+      await writeTemporaryFile(posterPath, poster);
       context.setProgress(0.2);
       await runFfmpeg(
         ffmpegPath,
@@ -135,12 +139,12 @@ export class MockBuilder {
       await this.store.writeBinaryAtomic(`slides/${slide.id}/build/poster.png`, poster);
       await this.store.writeBinaryAtomic(
         `slides/${slide.id}/build/scene.${quality}.mp4`,
-        await readFile(videoPath),
+        await readTemporaryFile(videoPath),
       );
       context.setProgress(1);
       return metadata;
     } finally {
-      await rm(temporaryDirectory, { recursive: true, force: true });
+      await removeTemporaryDirectory(temporaryDirectory);
     }
   }
 

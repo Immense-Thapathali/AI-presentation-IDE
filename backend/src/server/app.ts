@@ -20,6 +20,7 @@ import { EventHub, type EventName } from './event-hub.js';
 import {
   detectToolchain,
   selectBuilderMode,
+  type BuilderModeSelection,
   type ToolchainStatus,
 } from './toolchain.js';
 
@@ -93,6 +94,9 @@ function projectErrorStatus(error: ProjectError): number {
     case 'WRITE_FORBIDDEN':
     case 'BINARY_FILE':
       return error.code === 'NOT_RENDERED' ? 409 : 400;
+    case 'stale_render':
+    case 'not_verified':
+      return 409;
     case 'CONFLICT':
       return 409;
     case 'JOB_NOT_FOUND':
@@ -235,13 +239,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     toolchainPromise ??= detect();
     return toolchainPromise;
   };
-  const getBuilderMode = async (): Promise<'real' | 'mock'> =>
+  const getBuilderSelection = async (): Promise<BuilderModeSelection> =>
     {
       try {
-        return selectBuilderMode(
-          options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto',
-          await getToolchain(),
-        );
+        return selectBuilderMode(options.builderMode ?? process.env.SLIDEFORGE_BUILDER ?? 'auto');
       } catch (error) {
         throw new HttpError({
           statusCode: 500,
@@ -252,7 +253,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     };
   const queue = new JobQueue((event, data) => emit(events, event, data));
   let context: ProjectContext | null = options.projectPath
-    ? await createContext(options.projectPath, queue, await getBuilderMode(), events)
+    ? await createContext(options.projectPath, queue, (await getBuilderSelection()).mode, events)
     : null;
   app.addHook('onClose', async () => queue.close());
 
@@ -308,7 +309,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   async function activateProject(path: string, createIfMissing: boolean): Promise<ProjectContext> {
-    const opened = await createContext(path, queue, await getBuilderMode(), events, createIfMissing);
+    const opened = await createContext(path, queue, (await getBuilderSelection()).mode, events, createIfMissing);
     const snapshot = await opened.builds.projectSnapshot();
     context = opened;
     emit(events, 'project.reloaded', { project: snapshot });
@@ -317,8 +318,12 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.get('/api/health', async (_request, reply) => {
     const tools = await getToolchain();
-    const builderMode = await getBuilderMode();
-    return reply.send({ builderMode, tools });
+    const selection = await getBuilderSelection();
+    return reply.send({
+      builderMode: selection.mode,
+      builderModeReason: selection.reason,
+      tools,
+    });
   });
 
   app.get('/api/project', async (_request, reply) =>
@@ -340,7 +345,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
-    const opened = await createContext(body.path, queue, await getBuilderMode(), events, true);
+    const opened = await createContext(body.path, queue, (await getBuilderSelection()).mode, events, true);
     await opened.project.create(body.title);
     context = opened;
     const snapshot = await opened.builds.projectSnapshot();
@@ -417,9 +422,15 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     } else {
       await opened.store.writeTextAtomic(path, body.content);
     }
-    const sceneMatch = /^slides\/([^/]+)\/([^/]+)$/.exec(path);
-    if (sceneMatch && sceneMatch[2] === 'scene.py') {
-      await opened.slides.resetVerification(sceneMatch[1] ?? '');
+    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(path);
+    if (slideFileMatch) {
+      const slide = await opened.project.readSlide(slideFileMatch[1] ?? '');
+      if (
+        slide.type === 'video' &&
+        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
+      ) {
+        await opened.slides.resetVerification(slide.id);
+      }
     }
     await opened.builds.refreshStatuses();
     if (path === 'slideforge.json' || /^slides\/[^/]+\/slide\.json$/.test(path)) {

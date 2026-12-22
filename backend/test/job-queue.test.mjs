@@ -1,4 +1,6 @@
 import assert from 'node:assert/strict';
+import { spawn } from 'node:child_process';
+import process from 'node:process';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { JobQueue } from '../.build/core/job-queue.js';
@@ -105,6 +107,39 @@ test('running job cancellation reaches a terminal cancelled state', async (t) =>
       started = true;
       await new Promise((resolve) => signal.addEventListener('abort', resolve, { once: true }));
     },
+  });
+
+  test('cancelled process-backed job waits for its child process to exit', async (t) => {
+    const queue = new JobQueue(() => {});
+    t.after(() => queue.close());
+    let child;
+    const job = queue.enqueue({
+      kind: 'build-slide',
+      slideId: '001-title',
+      quality: null,
+      lane: 'latex',
+      run: async ({ signal }) => {
+        child = spawn(process.execPath, ['-e', 'setInterval(() => {}, 1000)'], {
+          stdio: 'ignore',
+          windowsHide: true,
+        });
+        await new Promise((resolve, reject) => {
+          const abort = () => child.kill();
+          const exit = () => {
+            signal.removeEventListener('abort', abort);
+            resolve();
+          };
+          signal.addEventListener('abort', abort, { once: true });
+          child.once('error', reject);
+          child.once('exit', exit);
+          if (signal.aborted) abort();
+        });
+      },
+    });
+    await waitFor(() => child?.pid, 'child process did not start');
+    queue.cancel(job.id);
+    await waitFor(() => queue.get(job.id).status === 'cancelled', 'job did not reach cancelled state');
+    assert.ok(child.exitCode !== null || child.signalCode !== null);
   });
   await waitFor(() => started, 'the job did not start');
   assert.equal(queue.cancel(job.id).status, 'running');

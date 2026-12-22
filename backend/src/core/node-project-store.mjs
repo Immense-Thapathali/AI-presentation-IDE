@@ -35,16 +35,18 @@ function isWithin(candidate, root) {
 export class NodeProjectStore {
   #rootPath;
   #rootRealPath;
+  #beforeAtomicRename;
 
-  constructor(rootPath, rootRealPath, constructionToken) {
+  constructor(rootPath, rootRealPath, constructionToken, beforeAtomicRename) {
     if (constructionToken !== STORE_TOKEN) {
       throw new ProjectError('INVALID_PROJECT', 'Use NodeProjectStore.open() to create a project store.');
     }
     this.#rootPath = rootPath;
     this.#rootRealPath = rootRealPath;
+    this.#beforeAtomicRename = beforeAtomicRename;
   }
 
-  static async open(rootDirectory, { createIfMissing = false } = {}) {
+  static async open(rootDirectory, { createIfMissing = false, beforeAtomicRename } = {}) {
     const rootPath = resolve(rootDirectory);
     if (createIfMissing) await mkdir(rootPath, { recursive: true });
     const rootRealPath = await realpath(rootPath);
@@ -52,7 +54,7 @@ export class NodeProjectStore {
     if (!stats.isDirectory()) {
       throw new ProjectError('INVALID_PROJECT', 'Project root must be a directory.');
     }
-    return new NodeProjectStore(rootPath, rootRealPath, STORE_TOKEN);
+    return new NodeProjectStore(rootPath, rootRealPath, STORE_TOKEN, beforeAtomicRename);
   }
 
   async readText(path) {
@@ -106,6 +108,7 @@ export class NodeProjectStore {
         ...(encoding ? { encoding } : {}),
         flag: 'wx',
       });
+      await this.#beforeAtomicRename?.(temp, target);
       await rename(temp, target);
     } catch (writeError) {
       try {
