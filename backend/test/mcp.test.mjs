@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import os from 'node:os';
@@ -139,6 +140,21 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
   });
   assert.equal(read.isError, false);
   assert.equal(typeof read.structuredContent?.content, 'string');
+  const expectedHash = createHash('sha256')
+    .update(read.structuredContent.content, 'utf8')
+    .digest('hex');
+  assert.equal(read.structuredContent?.hash, expectedHash);
+
+  const write = await client.callTool({
+    name: 'write_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      content: read.structuredContent.content,
+      expectedHash: read.structuredContent.hash,
+    },
+  });
+  assert.equal(write.isError, false);
+  assert.equal(write.structuredContent?.hash, expectedHash);
 
   const before = await client.callTool({
     name: 'render_video',

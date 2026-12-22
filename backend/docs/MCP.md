@@ -3,16 +3,30 @@
 ## Start
 
 ```sh
-cd backend
+# From the repository root, copy the demo before letting the server edit it.
+cp -R fixtures/demo-lecture .slideforge-demo-lecture
 npm install
-npm run build
-node .build/cli/main.js mcp /absolute/path/to/demo-lecture
+npm run build --workspace @slideforge/backend
+node backend/.build/cli/main.js mcp /absolute/path/to/.slideforge-demo-lecture
+```
+
+PowerShell:
+
+```powershell
+Copy-Item -Recurse fixtures/demo-lecture .slideforge-demo-lecture
+npm install
+npm run build --workspace @slideforge/backend
+node backend/.build/cli/main.js mcp "$PWD/.slideforge-demo-lecture"
 ```
 
 The stdio transport reserves stdout for MCP protocol messages; logs go to stderr.
 The project root is fixed at startup, and file tools cannot escape or access
 `.git`, `node_modules`, `.slideforge`, `build/`, absolute paths, symlinks,
 Windows drives or UNC paths.
+
+Mock builds produce placeholder output; they do not compile or validate LaTeX
+or Manim sources. Use a copy of `fixtures/demo-lecture` so MCP edits cannot
+change the checked-in demo.
 
 ## Client configuration
 
@@ -21,7 +35,7 @@ Windows drives or UNC paths.
   "mcpServers": {
     "slideforge": {
       "command": "node",
-      "args": ["/absolute/path/to/backend/.build/cli/main.js", "mcp", "/absolute/path/to/fixtures/demo-lecture"],
+      "args": ["/absolute/path/to/backend/.build/cli/main.js", "mcp", "/absolute/path/to/.slideforge-demo-lecture"],
       "env": {
         "SLIDEFORGE_BUILDER": "mock"
       }
@@ -37,7 +51,7 @@ Windows:
   "mcpServers": {
     "slideforge": {
       "command": "node.exe",
-      "args": ["C:\\slideforge\\backend\\.build\\cli\\main.js", "mcp", "C:\\slideforge\\fixtures\\demo-lecture"],
+      "args": ["C:\\slideforge\\backend\\.build\\cli\\main.js", "mcp", "C:\\slideforge\\.slideforge-demo-lecture"],
       "env": {
         "SLIDEFORGE_BUILDER": "mock"
       }
@@ -73,11 +87,38 @@ Windows:
 Every tool returns structured content and a short text summary. Failures return
 `isError: true`, a stable code and a readable message.
 
+## VS Code
+
+Copy the demo lecture as described above, then save this as
+`.vscode/mcp.json` (adjust the server path if the repository is elsewhere):
+
+```json
+{
+  "servers": {
+    "slideforge": {
+      "type": "stdio",
+      "command": "node",
+      "args": [
+        "${workspaceFolder}/backend/.build/cli/main.js",
+        "mcp",
+        "${workspaceFolder}/.slideforge-demo-lecture"
+      ],
+      "env": {
+        "SLIDEFORGE_BUILDER": "mock"
+      }
+    }
+  }
+}
+```
+
 ## Worked workflow
 
 1. Call `create_slide` with `type: "text"` and a title.
 2. Call `list_slides` to obtain the generated slide id.
-3. Call `write_file` with `path: "slides/<id>/slide.tex"` and Beamer body content.
-4. Call `build_slide` with `slideId`, `force: true`, and `waitSeconds: 60`.
-5. If the build failed, call `get_diagnostics` with `slideId`.
-6. Fix the exact source location with `write_file`, then call `build_slide` again.
+3. Call `read_file` with `path: "slides/<id>/slide.tex"` and save its `hash`.
+4. Call `write_file` with `path: "slides/<id>/slide.tex"`, Beamer body
+   `content`, and `expectedHash` set to the hash from `read_file`.
+5. Call `build_slide` with `slideId`, `force: true`, and `waitSeconds: 60`.
+6. If the build failed, call `get_diagnostics` with `slideId`.
+7. Re-read the source to get its current hash before another edit, then call
+   `write_file` with that hash as `expectedHash` and build again.
