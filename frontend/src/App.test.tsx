@@ -73,5 +73,25 @@ describe('workspace shell', () => {
       expect(screen.getAllByRole('tab').some((tab) => tab.textContent?.includes('slide.tex'))).toBe(true);
     });
   });
+
+  it('opens the pre-flight dialog from the Present button, F5 and the command palette', async () => {
+    const user = userEvent.setup();
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(new Response(JSON.stringify(demoProject), { status: 200 })));
+    render(<App />);
+    expect(await screen.findByText('Electromagnetic Induction', { selector: '.project-title strong' })).toBeInTheDocument();
+
+    await user.click(screen.getByRole('button', { name: /Present/ }));
+    expect(await screen.findByRole('dialog', { name: 'Pre-flight check' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close dialog' }));
+    await waitFor(() => expect(screen.queryByRole('dialog', { name: 'Pre-flight check' })).not.toBeInTheDocument());
+
+    await user.keyboard('{F5}');
+    expect(await screen.findByRole('dialog', { name: 'Pre-flight check' })).toBeInTheDocument();
+    await user.click(screen.getByRole('button', { name: 'Close dialog' }));
+
+    await user.keyboard('{Meta>}k{/Meta}');
+    await user.click(screen.getByRole('option', { name: /Present/ }));
+    expect(await screen.findByRole('dialog', { name: 'Pre-flight check' })).toBeInTheDocument();
+  });
 });
 

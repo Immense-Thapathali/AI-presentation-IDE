@@ -5,7 +5,7 @@ import {
   X,
 } from 'lucide-react';
 import { apiClient } from './api/client';
-import type { Diagnostic, FileNode, Health, Job, Project } from './api/types';
+import type { Diagnostic, FileNode, Health, Job, Project, SlideDepth } from './api/types';
 import { useStudioStore, type ThemePreference } from './state/studio';
 import { useWorkspaceStore } from './state/workspace';
 import {
@@ -17,6 +17,10 @@ import { FileTree } from './panels/FileTree';
 import { SlideList } from './panels/SlideList';
 import { PreviewPane } from './panels/PreviewPane';
 import { Console } from './panels/Console';
+import { ALL_DEPTHS } from './presenter/depthFilter';
+import { PresentRoute } from './presenter/PresentRoute';
+import { PresenterViewRoute } from './presenter/PresenterViewRoute';
+import { PreflightDialog } from './presenter/PreflightDialog';
 
 const CodeEditor = lazy(() => import('./editor/CodeEditor'));
 
@@ -63,6 +67,9 @@ function App() {
   const [sidebarTab, setSidebarTab] = useState('slides');
   const [consoleTab, setConsoleTab] = useState('build');
   const [route, setRoute] = useState(window.location.pathname);
+  const [preflightOpen, setPreflightOpen] = useState(false);
+  const [presenterDepths, setPresenterDepths] = useState<Set<SlideDepth>>(new Set(ALL_DEPTHS));
+  const presenterWindowRef = useRef<Window | null>(null);
   const openSlideIds = useRef(new Set<string>());
 
   const loadProject = useCallback(async (
@@ -171,6 +178,10 @@ function App() {
         event.preventDefault();
         if (activeFilePath) void saveFile(activeFilePath);
       }
+      if (event.key === 'F5' || ((event.metaKey || event.ctrlKey) && event.shiftKey && event.key === 'Enter')) {
+        event.preventDefault();
+        if (project) setPreflightOpen(true);
+      }
       if (event.key === 'Escape') setPaletteOpen(false);
     };
     const handlePopState = () => setRoute(window.location.pathname);
@@ -180,7 +191,7 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [activeFilePath, handleBuild, saveFile]);
+  }, [activeFilePath, handleBuild, saveFile, project]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === 'system' ? initialSystemTheme() : theme;
@@ -200,6 +211,20 @@ function App() {
     setRoute('/');
   };
   const stepTheme = () => setTheme(themeCycle[(themeCycle.indexOf(theme) + 1) % themeCycle.length]);
+  const resolvedTheme = theme === 'system' ? initialSystemTheme() : theme;
+
+  const handleStartPresenting = (depths: Set<SlideDepth>) => {
+    setPreflightOpen(false);
+    setPresenterDepths(depths);
+    window.history.pushState({}, '', '/present');
+    setRoute('/present');
+    presenterWindowRef.current = window.open('/presenter-view', 'slideforge-presenter-view', 'width=960,height=640');
+  };
+  const handleExitPresent = () => {
+    presenterWindowRef.current?.close();
+    presenterWindowRef.current = null;
+    goToWorkspace();
+  };
 
   const welcomeScreen = (
     <WelcomeScreen
@@ -219,7 +244,13 @@ function App() {
     window.history.pushState({}, '', '/');
     setRoute('/');
   }} />;
+  if (route === '/presenter-view') return <PresenterViewRoute theme={resolvedTheme} />;
   if (route === '/welcome') return <>{welcomeScreen}<Toast message={toast} onDismiss={() => setToast('')} /></>;
+  if (route === '/present') {
+    return project
+      ? <PresentRoute project={project} initialDepths={presenterDepths} theme={resolvedTheme} onExit={handleExitPresent} />
+      : <LoadingScreen />;
+  }
   if (loading && !project) return <LoadingScreen />;
   if (!project) {
     return (
@@ -249,7 +280,7 @@ function App() {
           <Button variant="ghost" onClick={() => void handleBuild('all')}><Activity size={15} /> Build all</Button>
           <Button variant="primary" onClick={() => void handleBuild('slide')} disabled={!activeSlideId}><Play size={14} /> Build slide <Kbd>⌘↵</Kbd></Button>
           <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
-          <Button variant="ghost" onClick={() => setToast('Presenter is coming soon.')}>Present</Button>
+          <Button variant="ghost" onClick={() => setPreflightOpen(true)}><Play size={14} /> Present <Kbd>F5</Kbd></Button>
           <IconButton label={`Theme: ${theme}. Change theme`} onClick={stepTheme}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton>
           <Menu label="More"><button role="menuitem" onClick={goToWelcome}>Welcome screen</button><button role="menuitem" onClick={goToKitchenSink}>Kitchen sink</button></Menu>
         </div>
@@ -362,16 +393,25 @@ function App() {
         <div className="command-search"><Search size={16} /><input autoFocus aria-label="Search commands" placeholder="Search commands…" /><Kbd>ESC</Kbd></div>
         <div className="command-list" role="listbox" aria-label="Available commands">
           {[
-            ['Build current slide', '⌘ ↵'], ['Build all slides', ''], ['Open project…', ''], ['Toggle theme', ''], ['Show keyboard shortcuts', '?'],
+            ['Build current slide', '⌘ ↵'], ['Build all slides', ''], ['Present', 'F5'], ['Open project…', ''], ['Toggle theme', ''], ['Show keyboard shortcuts', '?'],
           ].map(([label, shortcut]) => <button key={label} role="option" aria-selected="false" onClick={() => {
             setPaletteOpen(false);
             if (label === 'Toggle theme') stepTheme();
             else if (label === 'Open project…') setToast('Use the welcome screen to open a project path.');
+            else if (label === 'Present') setPreflightOpen(true);
+            else if (label === 'Build current slide') void handleBuild('slide');
+            else if (label === 'Build all slides') void handleBuild('all');
             else setToast(`${label} is coming in a later milestone.`);
           }}><span>{label}</span>{shortcut && <Kbd>{shortcut}</Kbd>}</button>)}
         </div>
         <div className="palette-footer"><Command size={13} /> Navigate with ↑ ↓ <span>Enter to select</span></div>
       </Dialog>
+      <PreflightDialog
+        open={preflightOpen}
+        slides={project.slides}
+        onClose={() => setPreflightOpen(false)}
+        onStart={handleStartPresenting}
+      />
       <Toast message={toast} onDismiss={() => setToast('')} />
     </div>
   );
