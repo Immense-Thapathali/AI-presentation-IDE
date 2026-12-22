@@ -1,0 +1,13 @@
+{
+  "id": "004-coil-demo",
+  "type": "video",
+  "title": "Coil Demonstration",
+  "notes": "Explain the relationship between motion and induced current.",
+  "depth": "deep-dive",
+  "durationSec": 45,
+  "video": null,
+  "scene": "scene.py",
+  "sceneClass": "CoilDemonstration",
+  "caption": "A magnet moves through a conducting coil.",
+  "verified": false
+}

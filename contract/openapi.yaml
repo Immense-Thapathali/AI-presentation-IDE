@@ -1,0 +1,897 @@
+openapi: 3.1.0
+info:
+  title: SlideForge API
+  version: 1.0.0
+  description: |
+    Local-first API for source-authored STEM presentations. Project file paths
+    are relative to the opened project root. Implementations must reject paths
+    that escape that root. Source files and generated build artifacts are distinct.
+servers:
+  - url: http://127.0.0.1:4317
+    description: Default local backend
+tags:
+  - name: System
+  - name: Project
+  - name: Files
+  - name: Slides
+  - name: Builds
+  - name: Videos
+  - name: Jobs
+  - name: Diagnostics
+  - name: Export
+  - name: Events
+  - name: Artifacts
+paths:
+  /api/health:
+    get:
+      tags: [System]
+      operationId: getHealth
+      summary: Report toolchain availability and builder mode
+      responses:
+        '200':
+          description: Toolchain status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Health'
+              example:
+                builderMode: mock
+                tools:
+                  latex: { found: false, version: null, path: null }
+                  python: { found: true, version: 'Python 3.12.1', path: python }
+                  manim: { found: false, version: null, path: null }
+                  ffmpeg: { found: false, version: null, path: null }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/project:
+    get:
+      tags: [Project]
+      operationId: getProject
+      summary: Read the currently opened project and ordered slide summaries
+      responses:
+        '200':
+          description: Current project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+              example:
+                manifest:
+                  version: 1
+                  title: Electromagnetic Induction
+                  author: STEM Lecturer
+                  slides: [001-title, 002-magnetic-flux]
+                  settings:
+                    aspectRatio: '16:9'
+                    previewVideoQuality: low
+                    finalVideoQuality: high
+                slides:
+                  - id: 001-title
+                    type: text
+                    title: Electromagnetic Induction
+                    depth: core
+                    status: ready
+                    pageCount: 1
+                    verified: null
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/project/open:
+    post:
+      tags: [Project]
+      operationId: openProject
+      summary: Open an existing project directory
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path]
+              properties:
+                path:
+                  type: string
+                  minLength: 1
+                  description: Local project directory path selected by the user.
+            example:
+              path: ./demo-lecture
+      responses:
+        '200':
+          description: Opened project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/project/create:
+    post:
+      tags: [Project]
+      operationId: createProject
+      summary: Create a project directory with a default template
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [path, title]
+              properties:
+                path:
+                  type: string
+                  minLength: 1
+                title:
+                  type: string
+                  minLength: 1
+            example:
+              path: ./my-lecture
+              title: My STEM Lecture
+      responses:
+        '201':
+          description: Created and opened project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/files/tree:
+    get:
+      tags: [Files]
+      operationId: getFileTree
+      summary: Get the opened project's nested file tree
+      responses:
+        '200':
+          description: Project file tree
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [tree]
+                properties:
+                  tree:
+                    $ref: '#/components/schemas/FileNode'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/files:
+    get:
+      tags: [Files]
+      operationId: readFile
+      summary: Read UTF-8 project file content
+      parameters:
+        - name: path
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+          description: Project-relative file path; paths outside the project are rejected.
+      responses:
+        '200':
+          description: File content
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileContent'
+        default:
+          $ref: '#/components/responses/Error'
+    put:
+      tags: [Files]
+      operationId: writeFile
+      summary: Atomically write UTF-8 project file content
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/FileContent'
+            example:
+              path: slides/001-title/slide.tex
+              content: "\\begin{frame}\\titlepage\\end{frame}\n"
+      responses:
+        '200':
+          description: File written
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [path, written]
+                properties:
+                  path: { type: string }
+                  written: { type: boolean, const: true }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides:
+    post:
+      tags: [Slides]
+      operationId: createSlide
+      summary: Create an ordered text or video slide
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [type, title]
+              properties:
+                type:
+                  $ref: '#/components/schemas/SlideType'
+                title:
+                  type: string
+                  minLength: 1
+                afterId:
+                  type: [string, 'null']
+            example:
+              type: text
+              title: New concept
+              afterId: 001-title
+      responses:
+        '201':
+          description: Created slide summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/duplicate:
+    post:
+      tags: [Slides]
+      operationId: duplicateSlide
+      summary: Duplicate a slide and its source files
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      responses:
+        '201':
+          description: Duplicated slide summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}:
+    patch:
+      tags: [Slides]
+      operationId: patchSlide
+      summary: Update slide metadata
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              minProperties: 1
+              additionalProperties: false
+              properties:
+                title: { type: string, minLength: 1 }
+                notes: { type: string }
+                depth:
+                  $ref: '#/components/schemas/SlideDepth'
+                caption: { type: string }
+                sceneClass: { type: string }
+            example:
+              title: Faraday's law
+              notes: Emphasize the changing flux.
+              depth: core
+      responses:
+        '200':
+          description: Updated slide summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [Slides]
+      operationId: deleteSlide
+      summary: Delete a slide and its source files
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      responses:
+        '204':
+          description: Slide deleted
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/order:
+    put:
+      tags: [Slides]
+      operationId: reorderSlides
+      summary: Replace slide order
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  items:
+                    $ref: '#/components/schemas/SlideId'
+            example:
+              ids: [001-title, 002-magnetic-flux]
+      responses:
+        '200':
+          description: Updated ordered slide summaries
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [slides]
+                properties:
+                  slides:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/builds:
+    post:
+      tags: [Builds]
+      operationId: createBuild
+      summary: Build one slide or the entire project
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [scope]
+              properties:
+                scope:
+                  type: string
+                  enum: [slide, all]
+                slideId:
+                  oneOf:
+                    - $ref: '#/components/schemas/SlideId'
+                    - type: 'null'
+                force:
+                  type: boolean
+                  default: false
+              allOf:
+                - if:
+                    properties: { scope: { const: slide } }
+                    required: [scope]
+                  then:
+                    required: [slideId]
+                - if:
+                    properties: { scope: { const: all } }
+                    required: [scope]
+                  then:
+                    properties:
+                      slideId: { type: 'null' }
+            example:
+              scope: slide
+              slideId: 003-faradays-law
+              force: false
+      responses:
+        '202':
+          description: Build job accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/videos/{id}/render:
+    post:
+      tags: [Videos]
+      operationId: renderVideo
+      summary: Render a video slide at the requested quality
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [quality]
+              properties:
+                quality:
+                  type: string
+                  enum: [low, high]
+      responses:
+        '202':
+          description: Video render job accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/videos/{id}/verify:
+    post:
+      tags: [Videos]
+      operationId: verifyVideo
+      summary: Mark a video render verified or unverified
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [verified]
+              properties:
+                verified: { type: boolean }
+      responses:
+        '200':
+          description: Updated video slide summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/jobs:
+    get:
+      tags: [Jobs]
+      operationId: listJobs
+      summary: List known jobs, newest first
+      responses:
+        '200':
+          description: Job list
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [jobs]
+                properties:
+                  jobs:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/jobs/{id}:
+    get:
+      tags: [Jobs]
+      operationId: getJob
+      summary: Get job state
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Job state
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/jobs/{id}/cancel:
+    post:
+      tags: [Jobs]
+      operationId: cancelJob
+      summary: Request cancellation of a queued or running job
+      parameters:
+        - $ref: '#/components/parameters/JobId'
+      responses:
+        '200':
+          description: Current job state after cancellation request
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/diagnostics:
+    get:
+      tags: [Diagnostics]
+      operationId: listDiagnostics
+      summary: Get project or slide diagnostics
+      parameters:
+        - name: slideId
+          in: query
+          required: false
+          schema:
+            $ref: '#/components/schemas/SlideId'
+      responses:
+        '200':
+          description: Diagnostics
+          content:
+            application/json:
+              schema:
+                type: object
+                required: [diagnostics]
+                properties:
+                  diagnostics:
+                    type: array
+                    items:
+                      $ref: '#/components/schemas/Diagnostic'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/export/pdf:
+    post:
+      tags: [Export]
+      operationId: exportPdf
+      summary: Queue a PDF handout export
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [depthFilter, videoSlides]
+              properties:
+                depthFilter:
+                  type: string
+                  enum: [full, core, skip-appendix]
+                videoSlides:
+                  type: string
+                  enum: [skip, placeholder]
+      responses:
+        '202':
+          description: Export job accepted
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Job'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/export/latest.pdf:
+    get:
+      tags: [Export]
+      operationId: getLatestExport
+      summary: Download the most recently completed PDF export
+      responses:
+        '200':
+          description: PDF handout
+          content:
+            application/pdf:
+              schema:
+                type: string
+                format: binary
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/events:
+    get:
+      tags: [Events]
+      operationId: subscribeEvents
+      summary: Subscribe to project, job, build, and file-change events
+      responses:
+        '200':
+          description: Server-Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+                description: |
+                  Each message uses a named SSE event and JSON-encoded data.
+                  Event names and their data payload schemas are listed in
+                  EventName and the event payload schemas below.
+              example: |
+                event: job.updated
+                data: {"job":{"id":"job-01JEXAMPLE","kind":"build-slide","slideId":"003-faradays-law","quality":null,"status":"running","progress":0.5,"startedAt":"2026-01-01T12:00:00Z","finishedAt":null}}
+        default:
+          $ref: '#/components/responses/Error'
+
+  /artifacts/{slideId}/build/{filePath}:
+    get:
+      tags: [Artifacts]
+      operationId: getBuildArtifact
+      summary: Serve a generated slide artifact; video responses support byte ranges
+      parameters:
+        - name: slideId
+          in: path
+          required: true
+          schema:
+            $ref: '#/components/schemas/SlideId'
+        - name: filePath
+          in: path
+          required: true
+          allowReserved: true
+          schema:
+            type: string
+            minLength: 1
+          description: |
+            Project-relative build artifact path (for example slide.pdf,
+            meta.json, scene.low.mp4, poster.png, or figures/flux.png).
+            Implementations must reject path traversal and symlinks escaping the project.
+        - name: Range
+          in: header
+          required: false
+          schema:
+            type: string
+          description: Standard HTTP byte range; supported for video artifacts.
+      responses:
+        '200':
+          description: Artifact contents
+          content:
+            application/pdf:
+              schema: { type: string, format: binary }
+            application/json:
+              schema: { type: string }
+            image/png:
+              schema: { type: string, format: binary }
+            video/mp4:
+              schema: { type: string, format: binary }
+        '206':
+          description: Requested video byte range
+          headers:
+            Content-Range:
+              schema: { type: string }
+            Accept-Ranges:
+              schema: { type: string, const: bytes }
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+        '416':
+          description: Invalid or unsatisfiable byte range
+        default:
+          $ref: '#/components/responses/Error'
+
+components:
+  parameters:
+    SlideId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SlideId'
+    JobId:
+      name: id
+      in: path
+      required: true
+      schema:
+        type: string
+        minLength: 1
+  responses:
+    Error:
+      description: Structured API error
+      content:
+        application/json:
+          schema:
+            $ref: '#/components/schemas/Error'
+          example:
+            error:
+              code: PROJECT_NOT_OPEN
+              message: No project is currently open.
+              details: {}
+  schemas:
+    Error:
+      type: object
+      additionalProperties: false
+      required: [error]
+      properties:
+        error:
+          type: object
+          additionalProperties: false
+          required: [code, message]
+          properties:
+            code: { type: string, minLength: 1 }
+            message: { type: string, minLength: 1 }
+            details:
+              type: object
+              additionalProperties: true
+    ToolStatus:
+      type: object
+      additionalProperties: false
+      required: [found, version, path]
+      properties:
+        found: { type: boolean }
+        version:
+          type: [string, 'null']
+        path:
+          type: [string, 'null']
+    Health:
+      type: object
+      additionalProperties: false
+      required: [builderMode, tools]
+      properties:
+        builderMode:
+          type: string
+          enum: [real, mock]
+        tools:
+          type: object
+          additionalProperties: false
+          required: [latex, python, manim, ffmpeg]
+          properties:
+            latex: { $ref: '#/components/schemas/ToolStatus' }
+            python: { $ref: '#/components/schemas/ToolStatus' }
+            manim: { $ref: '#/components/schemas/ToolStatus' }
+            ffmpeg: { $ref: '#/components/schemas/ToolStatus' }
+    SlideId:
+      type: string
+      pattern: '^[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*$'
+    SlideType:
+      type: string
+      enum: [text, video]
+    SlideDepth:
+      type: string
+      enum: [core, deep-dive, appendix]
+    SlideStatus:
+      type: string
+      enum: [never-built, stale, building, ready, failed]
+    SlideSummary:
+      type: object
+      additionalProperties: false
+      required: [id, type, title, depth, status, pageCount, verified]
+      properties:
+        id: { $ref: '#/components/schemas/SlideId' }
+        type: { $ref: '#/components/schemas/SlideType' }
+        title: { type: string }
+        depth: { $ref: '#/components/schemas/SlideDepth' }
+        status: { $ref: '#/components/schemas/SlideStatus' }
+        pageCount:
+          type: [integer, 'null']
+          minimum: 0
+        verified:
+          type: [boolean, 'null']
+    Project:
+      type: object
+      additionalProperties: false
+      required: [manifest, slides]
+      properties:
+        manifest:
+          $ref: './schemas/slideforge.schema.json'
+        slides:
+          type: array
+          items:
+            $ref: '#/components/schemas/SlideSummary'
+    FileNode:
+      type: object
+      additionalProperties: false
+      required: [name, path, type]
+      properties:
+        name: { type: string }
+        path: { type: string }
+        type:
+          type: string
+          enum: [file, directory]
+        children:
+          type: array
+          items:
+            $ref: '#/components/schemas/FileNode'
+    FileContent:
+      type: object
+      additionalProperties: false
+      required: [path, content]
+      properties:
+        path: { type: string, minLength: 1 }
+        content: { type: string }
+    Job:
+      type: object
+      additionalProperties: false
+      required:
+        [id, kind, slideId, quality, status, progress, startedAt, finishedAt]
+      properties:
+        id: { type: string, minLength: 1 }
+        kind:
+          type: string
+          enum: [build-slide, build-all, render-video, export-pdf]
+        slideId:
+          oneOf:
+            - $ref: '#/components/schemas/SlideId'
+            - type: 'null'
+        quality:
+          oneOf:
+            - type: string
+              enum: [low, high]
+            - type: 'null'
+        status:
+          type: string
+          enum: [queued, running, succeeded, failed, cancelled]
+        progress:
+          type: number
+          minimum: 0
+          maximum: 1
+        startedAt:
+          type: [string, 'null']
+          format: date-time
+        finishedAt:
+          type: [string, 'null']
+          format: date-time
+    Diagnostic:
+      type: object
+      additionalProperties: false
+      required: [id, severity, source, message]
+      properties:
+        id: { type: string, minLength: 1 }
+        slideId:
+          oneOf:
+            - $ref: '#/components/schemas/SlideId'
+            - type: 'null'
+        severity:
+          type: string
+          enum: [error, warning, info]
+        source:
+          type: string
+          enum: [latex, python, manim, toolchain, project]
+        message: { type: string }
+        file: { type: string }
+        line: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1 }
+        raw: { type: string }
+    EventName:
+      type: string
+      enum:
+        - job.created
+        - job.updated
+        - job.log
+        - slide.status
+        - diagnostics.updated
+        - file.changed
+        - project.reloaded
+    JobEventData:
+      type: object
+      additionalProperties: false
+      required: [job]
+      properties:
+        job:
+          $ref: '#/components/schemas/Job'
+    JobLogEventData:
+      type: object
+      additionalProperties: false
+      required: [jobId, stream, line]
+      properties:
+        jobId: { type: string }
+        stream:
+          type: string
+          enum: [stdout, stderr]
+        line: { type: string }
+    SlideStatusEventData:
+      type: object
+      additionalProperties: false
+      required: [slideId, status]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        status: { $ref: '#/components/schemas/SlideStatus' }
+    DiagnosticsUpdatedEventData:
+      type: object
+      additionalProperties: false
+      required: [slideId, diagnostics]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        diagnostics:
+          type: array
+          items: { $ref: '#/components/schemas/Diagnostic' }
+    FileChangedEventData:
+      type: object
+      additionalProperties: false
+      required: [path, origin]
+      properties:
+        path: { type: string }
+        origin:
+          type: string
+          enum: [app, external]
+    ProjectReloadedEventData:
+      type: object
+      additionalProperties: false
+      required: [project]
+      properties:
+        project: { $ref: '#/components/schemas/Project' }

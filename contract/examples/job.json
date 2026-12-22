@@ -1,0 +1,10 @@
+{
+  "id": "job-01JEXAMPLE",
+  "kind": "build-slide",
+  "slideId": "003-faradays-law",
+  "quality": null,
+  "status": "queued",
+  "progress": 0,
+  "startedAt": null,
+  "finishedAt": null
+}

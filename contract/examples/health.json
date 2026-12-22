@@ -1,0 +1,9 @@
+{
+  "builderMode": "mock",
+  "tools": {
+    "latex": { "found": false, "version": null, "path": null },
+    "python": { "found": true, "version": "Python 3.12.1", "path": "python" },
+    "manim": { "found": false, "version": null, "path": null },
+    "ffmpeg": { "found": false, "version": null, "path": null }
+  }
+}
