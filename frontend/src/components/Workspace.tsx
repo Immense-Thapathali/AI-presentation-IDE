@@ -177,6 +177,16 @@ export function Workspace() {
           }
         />
       </main>
+      <footer className="instrument-statusbar" aria-label="Workspace status">
+        <span>{health?.builderMode === 'mock' ? 'Mock API' : 'Live API'}</span>
+        <span>{project?.slides.length ?? 0} slides</span>
+        <span>{loadedPath ?? 'No project'}</span>
+        <span className="status-spacer" />
+        <span>
+          {selected ? `${selected.type} · ${selected.status}` : 'No selection'}
+        </span>
+        <span>Mock · no render</span>
+      </footer>
     </div>
   )
 }

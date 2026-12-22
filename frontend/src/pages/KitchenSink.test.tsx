@@ -3,13 +3,13 @@ import { describe, expect, it } from 'vitest'
 import { KitchenSink } from './KitchenSink'
 
 describe('KitchenSink', () => {
-  it('renders the primitive catalogue in dark and light themes', () => {
+  it('renders the primitive catalogue in dark and paper themes', () => {
     render(<KitchenSink />)
     expect(
-      screen.getByRole('heading', { name: 'dark theme' }),
+      screen.getByRole('heading', { name: 'graphite theme' }),
     ).toBeInTheDocument()
     expect(
-      screen.getByRole('heading', { name: 'light theme' }),
+      screen.getByRole('heading', { name: 'paper theme' }),
     ).toBeInTheDocument()
     expect(screen.getAllByRole('button', { name: 'Open dialog' })).toHaveLength(
       2,

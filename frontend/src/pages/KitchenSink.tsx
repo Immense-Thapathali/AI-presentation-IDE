@@ -17,7 +17,7 @@ import {
   Tooltip,
 } from '../ui'
 
-function Examples({ theme }: { theme: 'dark' | 'light' }) {
+function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
   const [enabled, setEnabled] = useState(false)
   const [tab, setTab] = useState('one')
   const [dialog, setDialog] = useState(false)
@@ -105,10 +105,12 @@ function Examples({ theme }: { theme: 'dark' | 'light' }) {
       <section className="kitchen-section">
         <h3>Badges, loading, empty state, split pane</h3>
         <div className="preview-row">
-          <Badge tone="ready">Ready</Badge>
+          <Badge tone="recorded">Ready</Badge>
           <Badge tone="stale">Stale</Badge>
-          <Badge tone="building">Building</Badge>
+          <Badge tone="available">Building</Badge>
           <Badge tone="failed">Failed</Badge>
+          <Badge tone="complete">Completed</Badge>
+          <Badge tone="verified">Verified</Badge>
           <Spinner label={`${theme} loading`} />
           <Skeleton />
         </div>
@@ -146,8 +148,8 @@ export function KitchenSink() {
         All primitives are shown in both supported themes.
       </p>
       <div className="theme-grid">
-        <Examples theme="dark" />
-        <Examples theme="light" />
+        <Examples theme="graphite" />
+        <Examples theme="paper" />
       </div>
     </div>
   )

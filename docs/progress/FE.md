@@ -9,7 +9,8 @@ This branch corrects the frontend to the attached `SlideForge: Two-Agent Build P
 ## F0 — completed
 
 - React 18 + strict TypeScript + Vite with Tailwind CSS, Zustand, CodeMirror 6 packages, pdfjs-dist, Lucide, resizable panels, ESLint, Prettier, Vitest, Testing Library, and Playwright.
-- Self-hosted Inter and JetBrains Mono; CSS-variable color/spacing/radius/shadow/motion tokens; dark/light themes with system preference on first launch and `prefers-reduced-motion` support.
+- PaperOS "Instrument" design direction: Paper/Graphite themes with ink-blue interaction states, verified-only green, amber review states, red failures, neutral successful-but-unverified states, sentence case, 4 px rhythm, 1 px borders, restrained elevation, and `prefers-reduced-motion` support.
+- Self-hosted Inter and JetBrains Mono with tabular readouts and WCAG-AA contrast tokens from the PaperOS design system.
 - Accessible primitives in `src/ui`: Button, IconButton, Tabs, Tooltip, Dialog, Menu, Toast, Badge, Kbd, Spinner, Skeleton, EmptyState, and SplitPane.
 - `/kitchen-sink` renders the complete primitive catalogue in both themes.
 - Mock mode is visibly labelled. Bundled mock PDF, MP4, and poster assets are each under 200 KB.
@@ -22,6 +23,7 @@ This branch corrects the frontend to the attached `SlideForge: Two-Agent Build P
 - Zustand workspace store for loading and mock event updates.
 - Welcome screen with recent projects, open-by-path, open-demo, and create-project flows.
 - Workspace app shell with keyboard-resizable Slides, center, and Project/toolchain panels. Project loading, selection, toolchain status, loading/empty/error/retry states, and mock-only labels are present.
+- Instrument-style status bar shows API mode, project path, slide count, selected slide state, and the explicit mock/no-render condition. Preview output stays on a light paper bench in Graphite mode so figures and future PDF output are never color-inverted.
 - Same-tab SPA navigation preserves a just-opened or created mock project without putting project content in local storage.
 
 ## Verification

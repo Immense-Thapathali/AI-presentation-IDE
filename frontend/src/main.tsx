@@ -8,14 +8,16 @@ import './styles/tokens.css'
 import './styles/app.css'
 
 const savedTheme = localStorage.getItem('slideforge.theme')
-if (savedTheme === 'light' || savedTheme === 'dark')
-  document.documentElement.dataset.theme = savedTheme
-else
-  document.documentElement.dataset.theme = matchMedia(
-    '(prefers-color-scheme: light)',
-  ).matches
-    ? 'light'
-    : 'dark'
+document.documentElement.dataset.theme =
+  savedTheme === 'paper' || savedTheme === 'graphite'
+    ? savedTheme
+    : savedTheme === 'light'
+      ? 'paper'
+      : savedTheme === 'dark'
+        ? 'graphite'
+        : matchMedia('(prefers-color-scheme: light)').matches
+          ? 'paper'
+          : 'graphite'
 import App from './App.tsx'
 
 createRoot(document.getElementById('root')!).render(

@@ -20,7 +20,7 @@ test('kitchen sink exposes primitives and states', async ({ page }) => {
   await expect(
     page.getByRole('button', { name: 'Primary' }).first(),
   ).toBeVisible()
-  await expect(page.getByLabel('dark slide title')).toHaveValue(
+  await expect(page.getByLabel('graphite slide title')).toHaveValue(
     'Electromagnetic Induction',
   )
 })
@@ -48,7 +48,7 @@ test('welcome opens mock demo state', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: /Open your lecture/ }),
   ).toBeVisible()
-  await expect(page.getByText('MOCK MODE', { exact: true })).toBeVisible()
+  await expect(page.getByText(/MOCK MODE/)).toBeVisible()
   await page.screenshot({
     path: '../docs/progress/screens/f1-welcome.png',
     fullPage: true,

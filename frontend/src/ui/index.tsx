@@ -154,7 +154,29 @@ export function Badge({
   children: ReactNode
   tone?: string
 }) {
-  return <span className={`badge badge-${tone}`}>{children}</span>
+  const glyphs: Record<string, string> = {
+    recorded: '○',
+    ready: '○',
+    muted: '○',
+    complete: '✓',
+    verified: '●✓',
+    available: '◐',
+    building: '◐',
+    stale: '◇',
+    warning: '◇',
+    incomplete: '◔',
+    unknown: '?',
+    failed: '×',
+    danger: '×',
+  }
+  return (
+    <span className={`badge badge-${tone}`}>
+      <span className="status-glyph" aria-hidden="true">
+        {glyphs[tone] ?? '○'}
+      </span>
+      {children}
+    </span>
+  )
 }
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>
