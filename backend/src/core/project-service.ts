@@ -1,4 +1,5 @@
 import { asStorageError, ProjectError } from './errors.js';
+import { DEFAULT_BEAMER_PREAMBLE } from './beamer-theme.js';
 import type { ProjectManifest, ProjectSnapshot, SlideMetadata, SlideSummary } from './model.js';
 import { parseManifest, parseSlideMetadata, defaultManifest } from './manifest.js';
 import { normalizeProjectPath, validateSlideId } from './path-safety.js';
@@ -6,14 +7,7 @@ import type { ProjectStore } from './project-store.js';
 import { videoSceneSourceHash } from './video-verification.js';
 
 const manifestPath = 'slideforge.json';
-const defaultPreamble = [
-  '\\usetheme{default}',
-  '\\usepackage{tikz}',
-  '\\usepackage{pgfplots}',
-  '\\usepackage{xcolor}',
-  '\\usepackage{amsmath}',
-  '',
-].join('\n');
+const defaultPreamble = DEFAULT_BEAMER_PREAMBLE;
 
 export class ProjectService {
   constructor(private readonly store: ProjectStore) {}

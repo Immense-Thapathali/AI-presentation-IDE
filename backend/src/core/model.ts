@@ -75,7 +75,7 @@ export interface Job {
 }
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
-export type DiagnosticSource = 'latex' | 'python' | 'manim' | 'toolchain' | 'project';
+export type DiagnosticSource = 'latex' | 'python' | 'manim' | 'toolchain' | 'project' | 'lint';
 
 export interface Diagnostic {
   id: string;

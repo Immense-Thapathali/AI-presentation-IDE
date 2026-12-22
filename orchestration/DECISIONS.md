@@ -86,3 +86,55 @@ Append-only log of implementation decisions made without stopping to ask, per th
   between elapsed/countdown; countdown always restarts at a fixed 20-minute default
   (`COUNTDOWN_DEFAULT_SECONDS` in `src/state/presenter.ts`). A custom duration input
   was left out as a scope simplification — revisit if lecturers need other lengths.
+## Backend Milestone 5 (real builder mode) — integration-m5
+
+- **New host dependency: `texlive-latex-extra`.** The chosen TikZ figure-build
+  strategy wraps each `slides/<id>/figures/*.tex` body in
+  `\documentclass[tikz]{standalone}` so every figure compiles to a tightly
+  cropped single-page PDF independent of the parent slide's preamble. This
+  requires `standalone.cls` (and `preview.sty`), which ship in
+  `texlive-latex-extra` — not part of the base `texlive-{base,latex-base,
+  latex-recommended,pictures,science,fonts-recommended}` set already present
+  on this machine. Installed via
+  `apt-get install -y --no-install-recommends texlive-latex-extra`. Any other
+  environment (CI, other dev boxes) running the real-mode figure builder or
+  `test/real-builder.test.mjs` needs the same package; the backend's health
+  check only verifies `pdflatex`/`latexmk` are present, so a box with
+  `pdflatex` but not `texlive-latex-extra` will not skip the real-compile
+  integration test — it will instead fail with a real, file/line diagnostic
+  ("Missing file: standalone.cls"), which is graceful-but-not-skipped.
+  Flagging as a follow-up: either document this as a required tool for `real`
+  mode in `backend/docs/MCP.md`/deployment notes, or switch the figure
+  builder to a dependency-light `article`-class crop fallback.
+- **Builder mode selection stays project-wide, not literally per slide type,
+  for M5.** `selectBuilderMode('auto', toolchain)` now picks `real` globally
+  once `pdflatex` is found (the only real builder implemented this
+  milestone is the Beamer text-slide builder). When the resolved mode is
+  `real` and a video slide is built, `BuildService` throws a clear
+  `BUILDER_NOT_IMPLEMENTED` `ProjectError` rather than silently falling back
+  to mock — manim support is explicitly deferred to M6. A true per-slide-type
+  mode would need a larger `BuildService`/metadata refactor; left out of
+  scope for this milestone and noted here for M6 planning.
+- **Two pre-existing tests in `backend/test/server.test.mjs` were rewritten,
+  not skipped or weakened**, because they encoded the pre-M5 "auto mode
+  always mocks, even with every tool present" stub behavior, which M5's brief
+  explicitly supersedes: `'auto builder mode stays mock even when every tool
+  is detected'` → `'auto builder mode selects real once pdflatex is
+  detected'` (now asserts `builderMode: 'real'`), and the base health test's
+  expected `reason` string was updated to match the new wording. All other
+  original 43 tests are unchanged and still pass.
+- **Shared default Beamer theme** lives in `backend/src/core/beamer-theme.ts`
+  (`DEFAULT_BEAMER_PREAMBLE`) and is now used by `project-service.ts` for new
+  projects; `fixtures/demo-lecture/template/preamble.tex` already matched
+  this content exactly, so the fixture itself needed no edit.
+- **Lint is always run and reported separately from compile status**: both
+  the pure-TS structural lint (brace/environment balance, missing
+  `\includegraphics`/`\input` targets) and, when available, `chktex`
+  (LaTeX) and `ruff` (figure `.py` scripts) emit `Diagnostic`s tagged
+  `source: 'lint'`, distinct from `source: 'latex'`/`'python'` compile
+  diagnostics, so a clean compile with lint warnings is never reported as an
+  unconditionally clean build.
+- **`pdftoppm`/ghostscript not installed in this environment** — PNG slide
+  thumbnail generation is skipped gracefully (`RealBuilder.writeThumbnails`
+  no-ops when `toolchain.pdftoppmPath` is null); this path is therefore only
+  exercised by code review, not by an automated test, in this environment.

@@ -20,7 +20,11 @@ const root = fileURLToPath(new URL('../../', import.meta.url));
 
 const noTools = {
   latex: { found: false, version: null, path: null },
+  latexmk: { found: false, version: null, path: null },
+  chktex: { found: false, version: null, path: null },
   python: { found: false, version: null, path: null },
+  ruff: { found: false, version: null, path: null },
+  pdftoppm: { found: false, version: null, path: null },
   manim: { found: false, version: null, path: null },
   ffmpeg: { found: false, version: null, path: null },
 };
