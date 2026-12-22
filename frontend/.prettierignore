@@ -1,0 +1,7 @@
+node_modules
+dist
+playwright-report
+test-results
+src/api/generated
+src/assets/mock
+package-lock.json

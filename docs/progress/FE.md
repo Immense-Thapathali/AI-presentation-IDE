@@ -2,53 +2,58 @@
 
 ## Current milestone
 
-**F1 — Mock-API workspace** (builds on F0)
+**F1 — Welcome, app shell, resizable layout, MockApiClient, project loading**
 
-## Completed
+This branch corrects the frontend to the attached `SlideForge: Two-Agent Build Pack` and keeps work inside `frontend/`, `docs/progress/FE.md`, and `docs/progress/screens/`.
 
-- Added an isolated `frontend/` Vite, React, and TypeScript workspace without changing the legacy root app.
-- Added contract-shaped TypeScript types and an in-memory mock API for health and project data.
-- Added design tokens and accessible button, field, select, checkbox, badge, status, and keyboard-focus primitives.
-- Added workspace and `/kitchen-sink` routes.
-- Added Playwright browser tests and a `frontend/check` script.
-- Mock mode is visibly labeled in the workspace and kitchen-sink route.
+## F0 — completed
+
+- React 18 + strict TypeScript + Vite with Tailwind CSS, Zustand, CodeMirror 6 packages, pdfjs-dist, Lucide, resizable panels, ESLint, Prettier, Vitest, Testing Library, and Playwright.
+- Self-hosted Inter and JetBrains Mono; CSS-variable color/spacing/radius/shadow/motion tokens; dark/light themes with system preference on first launch and `prefers-reduced-motion` support.
+- Accessible primitives in `src/ui`: Button, IconButton, Tabs, Tooltip, Dialog, Menu, Toast, Badge, Kbd, Spinner, Skeleton, EmptyState, and SplitPane.
+- `/kitchen-sink` renders the complete primitive catalogue in both themes.
+- Mock mode is visibly labelled. Bundled mock PDF, MP4, and poster assets are each under 200 KB.
+- Contract types are generated from `contract/openapi.yaml` with `npm run generate:api`.
+
+## F1 — completed
+
+- One `ApiClient` contract with `MockApiClient` and `HttpApiClient` implementations; default selection is `VITE_API_MODE=mock`, and the live client can be selected with `VITE_API_MODE=live` later.
+- In-memory mock health, project open/create, file and slide API shapes, jobs, progress, cancellation, diagnostics, and SSE-style events.
+- Zustand workspace store for loading and mock event updates.
+- Welcome screen with recent projects, open-by-path, open-demo, and create-project flows.
+- Workspace app shell with keyboard-resizable Slides, center, and Project/toolchain panels. Project loading, selection, toolchain status, loading/empty/error/retry states, and mock-only labels are present.
+- Same-tab SPA navigation preserves a just-opened or created mock project without putting project content in local storage.
 
 ## Verification
 
-F0 passed (see F1 below for the latest run):
+`npm run check` in `frontend/` passed with:
 
-- `npm run lint` — passed.
-- `npm run build` — passed; Vite built 21 modules and emitted `dist/`.
-- `npm run test` — passed: 3 Playwright Chromium tests.
-- `npm run check` — passed end-to-end (lint, build, 3 browser tests).
-- F0 screenshots:
-  - `docs/progress/screens/f0-workspace.png`
-  - `docs/progress/screens/f0-kitchen-sink.png`
+- TypeScript strict check — passed.
+- ESLint — passed.
+- Prettier check — passed.
+- Vitest + Testing Library — 3 files, 6 tests passed.
+- Vite production build — passed.
+- Playwright Chromium — 9 tests passed.
 
-Initial Playwright verification required installing Chromium with
-`npx playwright install chromium`; the installed-browser rerun passed.
+Screenshots:
 
-## Unverified
+- `docs/progress/screens/f0-kitchen-sink.png`
+- `docs/progress/screens/f0-workspace.png`
+- `docs/progress/screens/f1-welcome.png`
+- `docs/progress/screens/f1-workspace.png`
 
-- Live backend API behavior and SSE integration.
-- Real LaTeX, Python, Manim, FFmpeg, artifact, export, or render behavior.
+## Not verified
 
-## F1 — Mock-API workspace
+- No live backend request or SSE stream has been exercised. F6 is the intended live-API milestone.
+- No LaTeX, Python, Manim, FFmpeg, PDF rendering, video rendering, or artifact serving path is implemented or claimed by the frontend.
+- CodeMirror and pdfjs dependencies are installed for their planned F2/F3 use but are not yet mounted in the UI.
+- HTTP client response-shape behavior is based on the B0 OpenAPI contract and remains unverified against a running server.
 
-### Completed
+## Known risks for local debugging
 
-- Contract-shaped types for `Job`, `Diagnostic`, and SSE events (`job.*`, `slide.status`, `diagnostics.updated`, `file.changed`, `project.reloaded`).
-- In-memory mock API (`src/services/api.ts`): create, duplicate, delete, and reorder slides; read/write slide source; simulated build jobs with progress and cancel; mock diagnostics; `subscribe()` event stream.
-- Workspace UI: slide list actions (two-step delete), source editor, build/cancel, jobs panel, diagnostics panel, structured error banner.
-- Mock builds only scan for a `MOCK_ERROR` marker. No LaTeX, Manim, or rendering runs, and all output is labelled mock.
-
-### Verification
-
-- `npm run check` in `frontend/` — lint clean, build passed, 9/9 Playwright tests passed.
-- Screenshot: `docs/progress/screens/f1-workspace.png`.
-
-### Unverified / not done
-
-- Live HTTP/SSE client against the backend (waits for the B0 contract to merge and the backend to exist).
-- Drag-and-drop reorder (buttons only), PDF/video views, artifact serving.
-- Mock event timing is simulated and does not reflect real build behaviour.
+- The original branch carried experimental slide-edit/build controls that belonged to later milestones; this correction keeps the visible F1 shell aligned to the Build Pack and leaves those later milestones unfinished.
+- Root setup remains user-owned. `contract/requests/fe-001-root-setup.md` requests `/AGENTS.md`, npm workspaces, and root SlideForge scripts; until then, run commands inside `frontend/` rather than at the repository root.
+- Vite proxy/live mode assumes the backend listens at `127.0.0.1:4317`; Windows firewall, localhost IPv4/IPv6 behavior, and the future backend process have not been tested.
+- The UI is designed down to 1100 px. Smaller screens require horizontal overflow for the resizable studio and remain outside the stated quality target.
+- Native file dialogs are unavailable in a browser-only build; F1 uses a path field. The later desktop wrapper may replace it.
+- The mock MP4/PDF/poster are deliberately tiny placeholders and should not be used to infer real player or renderer compatibility.

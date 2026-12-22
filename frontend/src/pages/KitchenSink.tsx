@@ -1,36 +1,90 @@
 import { useState } from 'react'
-import { Button } from '../components/Button'
+import { Bell, Copy, Settings } from 'lucide-react'
 import { Field } from '../components/Field'
+import {
+  Badge,
+  Button,
+  Dialog,
+  EmptyState,
+  IconButton,
+  Kbd,
+  Menu,
+  Skeleton,
+  SplitPaneDemo,
+  Spinner,
+  Tabs,
+  Toast,
+  Tooltip,
+} from '../ui'
 
-export function KitchenSink() {
+function Examples({ theme }: { theme: 'dark' | 'light' }) {
   const [enabled, setEnabled] = useState(false)
+  const [tab, setTab] = useState('one')
+  const [dialog, setDialog] = useState(false)
   return (
-    <div className="kitchen-page">
-      <header className="kitchen-header">
-        <div>
-          <p className="eyebrow">SlideForge F0</p>
-          <h1>Kitchen sink</h1>
-        </div>
-        <a className="button button-secondary" href="/">Back to workspace</a>
-      </header>
-      <aside className="mock-banner" role="status">MOCK MODE · No backend or rendering is connected</aside>
-
-      <section className="kitchen-section" aria-labelledby="buttons-heading">
-        <h2 id="buttons-heading">Buttons</h2>
+    <div className="theme-example" data-theme={theme}>
+      <h2>{theme} theme</h2>
+      <section className="kitchen-section" aria-labelledby={`${theme}-buttons`}>
+        <h3 id={`${theme}-buttons`}>
+          Buttons, icon buttons, tooltips, keyboard
+        </h3>
         <div className="preview-row">
-          <Button tone="primary">Primary action</Button>
-          <Button>Secondary action</Button>
-          <Button tone="danger">Danger action</Button>
-          <Button size="small">Small</Button>
+          <Button tone="primary">Primary</Button>
+          <Button>Secondary</Button>
+          <Button tone="danger">Danger</Button>
+          <Tooltip label="Copy selected item">
+            <IconButton label="Copy">
+              <Copy size={16} />
+            </IconButton>
+          </Tooltip>
+          <Kbd>Ctrl</Kbd>
+          <Kbd>Enter</Kbd>
         </div>
       </section>
-
-      <section className="kitchen-section" aria-labelledby="fields-heading">
-        <h2 id="fields-heading">Fields</h2>
+      <section className="kitchen-section">
+        <h3>Tabs, menu, dialog</h3>
+        <div className="preview-row">
+          <Tabs
+            value={tab}
+            onChange={setTab}
+            items={[
+              { value: 'one', label: 'One' },
+              { value: 'two', label: 'Two' },
+            ]}
+          />
+          <Menu label="More">
+            <Button>
+              <Settings size={15} />
+              Settings
+            </Button>
+            <Button>
+              <Bell size={15} />
+              Notifications
+            </Button>
+          </Menu>
+          <Button onClick={() => setDialog(true)}>Open dialog</Button>
+          <Dialog
+            open={dialog}
+            title={`${theme} dialog`}
+            onClose={() => setDialog(false)}
+          >
+            <p>
+              This dialog is keyboard discoverable and has a visible close
+              action.
+            </p>
+          </Dialog>
+        </div>
+      </section>
+      <section className="kitchen-section">
+        <h3>Fields and states</h3>
         <div className="field-grid">
-          <Field label="Slide title" defaultValue="Electromagnetic Induction" hint="Contract title, 1 character minimum." />
+          <Field
+            label={`${theme} slide title`}
+            defaultValue="Electromagnetic Induction"
+            hint="Required title."
+          />
           <label className="field">
-            <span>Slide depth</span>
+            <span>Depth</span>
             <select defaultValue="core">
               <option value="core">Core</option>
               <option value="deep-dive">Deep dive</option>
@@ -38,34 +92,63 @@ export function KitchenSink() {
             </select>
           </label>
           <label className="field">
-            <span>Enabled</span>
-            <input type="checkbox" checked={enabled} onChange={(event) => setEnabled(event.target.checked)} />
-            <small>{enabled ? 'Enabled' : 'Disabled'} (accessible native control)</small>
+            <span>Autosave</span>
+            <input
+              type="checkbox"
+              checked={enabled}
+              onChange={(event) => setEnabled(event.target.checked)}
+            />
+            <small>{enabled ? 'Enabled' : 'Disabled'}</small>
           </label>
         </div>
       </section>
-
-      <section className="kitchen-section" aria-labelledby="states-heading">
-        <h2 id="states-heading">States</h2>
+      <section className="kitchen-section">
+        <h3>Badges, loading, empty state, split pane</h3>
         <div className="preview-row">
-          <span className="badge badge-ready">Ready</span>
-          <span className="badge badge-stale">Stale</span>
-          <span className="badge badge-building">Building</span>
-          <span className="badge badge-failed">Failed</span>
+          <Badge tone="ready">Ready</Badge>
+          <Badge tone="stale">Stale</Badge>
+          <Badge tone="building">Building</Badge>
+          <Badge tone="failed">Failed</Badge>
+          <Spinner label={`${theme} loading`} />
+          <Skeleton />
         </div>
+        <EmptyState
+          title="No slides"
+          detail="Create a text or video slide to continue."
+          action={<Button tone="primary">New slide</Button>}
+        />
+        <SplitPaneDemo />
       </section>
+      <section className="kitchen-section">
+        <h3>Toast</h3>
+        <Toast message={`${theme} theme toast: source saved`} />
+      </section>
+    </div>
+  )
+}
 
-      <section className="kitchen-section" aria-labelledby="tokens-heading">
-        <h2 id="tokens-heading">Color tokens</h2>
-        <div className="token-grid">
-          {['canvas', 'surface', 'surface-raised', 'primary', 'success', 'warning', 'danger', 'text'].map((token) => (
-            <div className="token" key={token}>
-              <span className={`swatch swatch-${token}`} />
-              <code>--color-{token}</code>
-            </div>
-          ))}
+export function KitchenSink() {
+  return (
+    <div className="kitchen-page">
+      <header className="kitchen-header">
+        <div>
+          <p className="eyebrow">SlideForge F0</p>
+          <h1>Kitchen sink</h1>
         </div>
-      </section>
+        <a className="button button-secondary" href="/">
+          Welcome
+        </a>
+      </header>
+      <aside className="mock-banner" role="status">
+        MOCK MODE · No backend or rendering is connected
+      </aside>
+      <p className="kitchen-intro">
+        All primitives are shown in both supported themes.
+      </p>
+      <div className="theme-grid">
+        <Examples theme="dark" />
+        <Examples theme="light" />
+      </div>
     </div>
   )
 }
