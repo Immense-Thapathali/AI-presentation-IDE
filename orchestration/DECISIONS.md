@@ -49,3 +49,40 @@ Append-only log of implementation decisions made without stopping to ask, per th
   spec's `SplitPane` requirement applies to the outer sidebar/workspace split (already
   wired); the inner source/preview 50/50 grid and the 160px console height are static for
   now, a scope simplification — revisit if users need to resize them.
+
+## Frontend milestone F4 (presenter, presenter view, pre-flight)
+
+- **Speaker notes are read from `slides/{id}/slide.json` via the existing file API,
+  not a dedicated endpoint.** The `SlideSummary` the project list returns has no
+  `notes` field in `contract/openapi.yaml` (only `patchSlide`'s request body accepts
+  `notes`, and its response is still a plain `SlideSummary`). Rather than requesting a
+  backend contract change, `src/presenter/notes.ts` reads and JSON-parses the slide's
+  own metadata file, matching how the editor already opens per-slide source files.
+- **`PresenterChannel` wraps `BroadcastChannel` with a `localStorage`-event fallback.**
+  Modern browsers/Node all ship `BroadcastChannel`, but the spec calls for a graceful
+  fallback (mirroring the Fullscreen API requirement), so `src/presenter/channel.ts`
+  detects `BroadcastChannel` at construction time and otherwise writes JSON to
+  `localStorage` under a channel-scoped key; the native `storage` event only fires in
+  *other* windows, which is the same same-window exclusion `BroadcastChannel` itself has.
+- **Present shortcut is F5 (and Ctrl/Cmd+Shift+Enter), not Ctrl/Cmd+Enter.**
+  Ctrl/Cmd+Enter is already bound to "Build slide" from F2/F3. Overloading it for
+  Present would make the two conflict depending on focus, so Present got its own
+  binding (F5, the universal "start presenting" key in PowerPoint/Keynote/Google
+  Slides) plus a chorded alternative, while Ctrl/Cmd+Enter keeps building.
+- **Overlay "steps" are PDF pages rendered with pdfjs, not separate PNG-per-page
+  artifacts.** The mock/real LaTeX builder only ever writes a single `slide.pdf`
+  (see `backend/src/builders/mock-builder.ts`); there is no per-page PNG artifact to
+  request. `BuiltOutputStage` renders the requested page of the cached `pdfjs`
+  document instead, reusing the same approach `PreviewPane` already uses in the
+  editor, and shares one `PDFDocumentProxy` cache across the main and preload calls.
+- **The presenter-view window mirrors the pointer as a single dot, not full pen
+  strokes.** Streaming a vector path (or the whole canvas) over `BroadcastChannel`
+  for every mouse move was out of scope for this milestone; the audience window
+  only needs to see where the presenter is pointing, so only normalized point
+  coordinates are broadcast and redrawn as a laser-style dot regardless of whether
+  the presenter is in pen or laser mode. Pen strokes remain fully drawn on the
+  presenter's own screen.
+- **Countdown timer defaults to 20 minutes with no numeric entry UI.** `T` toggles
+  between elapsed/countdown; countdown always restarts at a fixed 20-minute default
+  (`COUNTDOWN_DEFAULT_SECONDS` in `src/state/presenter.ts`). A custom duration input
+  was left out as a scope simplification — revisit if lecturers need other lengths.
