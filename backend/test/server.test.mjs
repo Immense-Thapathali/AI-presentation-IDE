@@ -1,5 +1,5 @@
 import assert from 'node:assert/strict';
-import { mkdtemp, mkdir, readFile, rm, writeFile } from 'node:fs/promises';
+import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
@@ -160,7 +160,21 @@ test('health reports toolchain and selects mock mode when tools are missing', as
   const app = await makeApp(t);
   const response = await app.inject({ method: 'GET', url: '/api/health' });
   assert.equal(response.statusCode, 200);
-  assert.deepEqual(response.json(), { builderMode: 'mock', tools: noTools });
+  assert.deepEqual(response.json(), {
+    builderMode: 'mock',
+    builderModeReason: 'Auto mode uses mock until real builders are implemented.',
+    tools: noTools,
+  });
+});
+
+test('auto builder mode stays mock even when every tool is detected', async (t) => {
+  const allTools = Object.fromEntries(
+    Object.keys(noTools).map((name) => [name, { found: true, version: 'test', path: name }]),
+  );
+  const app = await makeApp(t, { detectTools: async () => allTools });
+  const response = await app.inject({ method: 'GET', url: '/api/health' });
+  assert.equal(response.json().builderMode, 'mock');
+  assert.match(response.json().builderModeReason, /until real builders are implemented/);
 });
 
 test('project, file, and slide routes preserve the contract shapes and reject traversal', async (t) => {
@@ -178,6 +192,45 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
     url: '/api/files',
     headers: { 'content-type': 'application/json' },
     payload: '{',
+  });
+
+  test('REST file routes reject symlink targets inside a project', async (t) => {
+    const app = await makeApp(t);
+    const directory = await temporaryDirectory(t);
+    const projectPath = path.join(directory, 'lecture');
+    await createProject(app, projectPath);
+    const created = await app.inject({
+      method: 'POST',
+      url: '/api/slides',
+      payload: { type: 'text', title: 'Symlink test' },
+    });
+    const slideId = created.json().id;
+    const outside = path.join(directory, 'outside.txt');
+    await writeFile(outside, 'private');
+    try {
+      await symlink(outside, path.join(projectPath, 'slides', slideId, 'private.txt'));
+    } catch (error) {
+      if (error?.code === 'EPERM' || error?.code === 'EACCES' || error?.code === 'ENOSYS' || error?.code === 'EINVAL') {
+        t.skip(`The OS did not permit creating the symlink fixture (${error.code}).`);
+        return;
+      }
+      throw error;
+    }
+
+    const read = await app.inject({
+      method: 'GET',
+      url: `/api/files?path=${encodeURIComponent(`slides/${slideId}/private.txt`)}`,
+    });
+    assert.equal(read.statusCode, 400);
+    assert.equal(read.json().error.code, 'INVALID_PATH');
+    const write = await app.inject({
+      method: 'PUT',
+      url: '/api/files',
+      payload: { path: `slides/${slideId}/private.txt`, content: 'overwrite' },
+    });
+    assert.equal(write.statusCode, 400);
+    assert.equal(write.json().error.code, 'INVALID_PATH');
+    assert.equal(await readFile(outside, 'utf8'), 'private');
   });
   assert.equal(malformedJson.statusCode, 400);
 
@@ -387,7 +440,7 @@ test('video verification gates high rendering and source writes reset verificati
     payload: { quality: 'high' },
   });
   assert.equal(highBefore.statusCode, 409);
-  assert.equal(highBefore.json().error.code, 'VIDEO_NOT_VERIFIED');
+  assert.equal(highBefore.json().error.code, 'not_verified');
 
   const low = await app.inject({
     method: 'POST',
@@ -397,6 +450,29 @@ test('video verification gates high rendering and source writes reset verificati
   assert.equal(low.statusCode, 202);
   assert.equal((await waitForJob(app, low.json().id)).status, 'succeeded');
 
+  const staleSource = await app.inject({
+    method: 'PUT',
+    url: '/api/files',
+    payload: {
+      path: `slides/${slideId}/scene.py`,
+      content: 'class ChangedBeforeVerify: pass\n',
+    },
+  });
+  assert.equal(staleSource.statusCode, 200);
+  const staleVerify = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/verify`,
+    payload: { verified: true },
+  });
+  assert.equal(staleVerify.statusCode, 409);
+  assert.equal(staleVerify.json().error.code, 'stale_render');
+
+  const freshLow = await app.inject({
+    method: 'POST',
+    url: `/api/videos/${slideId}/render`,
+    payload: { quality: 'low' },
+  });
+  assert.equal((await waitForJob(app, freshLow.json().id)).status, 'succeeded');
   const verified = await app.inject({
     method: 'POST',
     url: `/api/videos/${slideId}/verify`,

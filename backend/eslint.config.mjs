@@ -12,4 +12,16 @@ export default tseslint.config(
       globals: globals.node,
     },
   },
+  {
+    files: ['src/**/*.ts'],
+    ignores: ['src/core/node-file-system.ts'],
+    rules: {
+      'no-restricted-imports': ['error', {
+        patterns: [{
+          group: ['node:fs', 'node:fs/**', 'fs', 'fs/**'],
+          message: 'Import filesystem APIs only from the core storage module.',
+        }],
+      }],
+    },
+  },
 );

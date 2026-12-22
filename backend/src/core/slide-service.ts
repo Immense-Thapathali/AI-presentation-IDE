@@ -13,6 +13,7 @@ import { parseSlideMetadata } from './manifest.js';
 import { normalizeProjectPath, validateSlideFilename, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
 import { ProjectService } from './project-service.js';
+import { videoBuildMetadata, videoSceneSourceHash } from './video-verification.js';
 
 const DEPTHS = new Set<SlideDepth>(['core', 'deep-dive', 'appendix']);
 
@@ -59,6 +60,7 @@ function createMetadata(id: string, title: string, type: SlideType): SlideMetada
     sceneClass: 'Scene',
     caption: '',
     verified: false,
+    verifiedSourceHash: null,
   };
 }
 
@@ -177,7 +179,7 @@ export class SlideService {
       (typeof (patch as { scene?: unknown }).scene === 'string' ||
         typeof (patch as { sceneClass?: unknown }).sceneClass === 'string');
     const next: SlideMetadata = sourceChanged
-      ? { ...slide, ...patch, verified: false }
+      ? { ...slide, ...patch, verified: false, verifiedSourceHash: null }
       : { ...slide, ...patch };
     if (typeof patch.title === 'string') {
       next.title = patch.title.trim();
@@ -199,24 +201,40 @@ export class SlideService {
     if (typeof verified !== 'boolean') {
       throw new ProjectError('INVALID_SLIDE', 'verified must be a boolean.');
     }
-    if (verified && !(await this.store.exists(`slides/${slide.id}/build/scene.low.mp4`))) {
-      throw new ProjectError(
-        'NOT_RENDERED',
-        'A low-quality render must exist before the video can be verified.',
-        { details: { slideId: slide.id, quality: 'low' } },
-      );
+    const sourceHash = await videoSceneSourceHash(slide, this.store);
+    if (verified) {
+      const metadata = await videoBuildMetadata(slide.id, this.store);
+      if (!(await this.store.exists(`slides/${slide.id}/build/scene.low.mp4`))) {
+        throw new ProjectError(
+          'NOT_RENDERED',
+          'A low-quality render must exist before the video can be verified.',
+          { details: { slideId: slide.id, quality: 'low' } },
+        );
+      }
+      if (metadata?.lowRenderSourceHash !== sourceHash) {
+        throw new ProjectError(
+          'stale_render',
+          'The low-quality render was built from different video source. Render low again before verifying.',
+          { details: { slideId: slide.id, quality: 'low' } },
+        );
+      }
     }
-    const next: VideoSlide = { ...slide, verified };
+    const next: VideoSlide = {
+      ...slide,
+      verified,
+      verifiedSourceHash: verified ? sourceHash : null,
+    };
     await this.store.writeTextAtomic(`slides/${slide.id}/slide.json`, serialize(next));
     return summary(next);
   }
 
   async resetVerification(id: string): Promise<void> {
     const slide = await this.project.readSlide(id);
-    if (slide.type === 'video' && slide.verified) {
+    if (slide.type === 'video' && slide.verifiedSourceHash !== null &&
+      slide.verifiedSourceHash !== await videoSceneSourceHash(slide, this.store)) {
       await this.store.writeTextAtomic(
         `slides/${slide.id}/slide.json`,
-        serialize({ ...slide, verified: false }),
+        serialize({ ...slide, verified: false, verifiedSourceHash: null }),
       );
     }
   }

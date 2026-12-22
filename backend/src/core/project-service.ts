@@ -3,6 +3,7 @@ import type { ProjectManifest, ProjectSnapshot, SlideMetadata, SlideSummary } fr
 import { parseManifest, parseSlideMetadata, defaultManifest } from './manifest.js';
 import { normalizeProjectPath, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
+import { videoSceneSourceHash } from './video-verification.js';
 
 const manifestPath = 'slideforge.json';
 const defaultPreamble = [
@@ -62,6 +63,16 @@ export class ProjectService {
         if (!(await this.store.exists(`slides/${safeId}/${filename}`))) {
           throw new ProjectError('INVALID_SLIDE', `Slide ${safeId} source file is missing: ${filename}`);
         }
+      }
+      if (metadata.type === 'video' && metadata.verified) {
+        if (metadata.verifiedSourceHash === null) {
+          return { ...metadata, verified: false };
+        }
+        const sourceHash = await videoSceneSourceHash(metadata, this.store);
+        return {
+          ...metadata,
+          verified: metadata.verifiedSourceHash === sourceHash,
+        };
       }
       return metadata;
     } catch (error) {

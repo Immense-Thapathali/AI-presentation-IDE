@@ -16,6 +16,11 @@ export interface ToolchainStatus {
   ffmpeg: ToolStatus;
 }
 
+export interface BuilderModeSelection {
+  mode: 'real' | 'mock';
+  reason: string;
+}
+
 const TOOL_COMMANDS = {
   latex: ['pdflatex'],
   python: process.platform === 'win32' ? ['python'] : ['python3', 'python'],
@@ -76,11 +81,21 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
 
 export function selectBuilderMode(
   configured: string | undefined,
-  tools: ToolchainStatus,
-): 'real' | 'mock' {
-  if (configured === 'real' || configured === 'mock') return configured;
+): BuilderModeSelection {
+  if (configured === 'real') {
+    return {
+      mode: 'real',
+      reason: 'Real builder mode was explicitly requested; real builders are not implemented yet.',
+    };
+  }
+  if (configured === 'mock') {
+    return { mode: 'mock', reason: 'Mock builder mode was explicitly requested.' };
+  }
   if (configured !== undefined && configured !== 'auto') {
     throw new Error('SLIDEFORGE_BUILDER must be auto, real, or mock.');
   }
-  return Object.values(tools).every((tool) => tool.found) ? 'real' : 'mock';
+  return {
+    mode: 'mock',
+    reason: 'Auto mode uses mock until real builders are implemented.',
+  };
 }

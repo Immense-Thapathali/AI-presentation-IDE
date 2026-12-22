@@ -38,6 +38,7 @@ export interface VideoSlide extends SlideBase {
   sceneClass: string;
   caption: string;
   verified: boolean;
+  verifiedSourceHash: string | null;
 }
 
 export type SlideMetadata = TextSlide | VideoSlide;
@@ -70,6 +71,7 @@ export interface Job {
   progress: number;
   startedAt: string | null;
   finishedAt: string | null;
+  errorCode?: string;
 }
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';

@@ -1,6 +1,5 @@
 import { createHash } from 'node:crypto';
-import { readdir, readFile, realpath, stat } from 'node:fs/promises';
-import { join, resolve } from 'node:path';
+import { resolve } from 'node:path';
 import type { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import type { CallToolResult } from '@modelcontextprotocol/sdk/types.js';
 import { z } from 'zod';
@@ -35,6 +34,7 @@ interface ToolContext {
   queue: JobQueue;
   toolchain: ToolchainStatus;
   builderMode: 'real' | 'mock';
+  builderModeReason: string;
 }
 
 function textResult(structuredContent: unknown, summary: string, isError = false): CallToolResult {
@@ -86,13 +86,16 @@ export async function createMcpContext(
 ): Promise<McpContext> {
   const absolute = resolve(projectPath);
   const store = await NodeProjectStore.open(absolute) as unknown as ProjectStore;
-  const rootRealPath = await realpath(absolute);
+  const rootRealPath = absolute;
   const project = new ProjectService(store);
   const slides = new SlideService(project, store);
   const queue = new JobQueue(() => undefined);
   const diagnostics = new DiagnosticStore();
   const toolchain = await (options.detectTools ?? detectToolchain)();
-  const builderMode = options.builderMode ?? selectBuilderMode(process.env.SLIDEFORGE_BUILDER, toolchain);
+  const selection = options.builderMode
+    ? selectBuilderMode(options.builderMode)
+    : selectBuilderMode(process.env.SLIDEFORGE_BUILDER);
+  const builderMode = selection.mode;
   const events = new EventHub();
   const builds = new BuildService(
     project,
@@ -114,6 +117,7 @@ export async function createMcpContext(
     queue,
     toolchain,
     builderMode,
+    builderModeReason: selection.reason,
   };
 
   const register = <Args extends z.ZodObject<z.ZodRawShape>>(
@@ -156,6 +160,7 @@ export async function createMcpContext(
       projectName: snapshot.manifest.title,
       slideCount: snapshot.slides.length,
       builderMode: context.builderMode,
+      builderModeReason: context.builderModeReason,
       toolchain: sanitizedTools,
       serverVersion: '1.0.3',
       summary: `Project ${snapshot.manifest.title} has ${snapshot.slides.length} slides.`,
@@ -182,25 +187,35 @@ export async function createMcpContext(
 
   register('list_files', 'List the project source tree without .git, node_modules, .slideforge or generated build directories. Use depth and limit to cap traversal. Returns relative paths, sizes and types. Errors: INVALID_PATH or STORAGE_ERROR.', schemas.listFilesSchema, async ({ depth = 6, limit = 2_000 }) => {
     const entries: Array<{ name: string; path: string; type: 'file' | 'directory'; size: number }> = [];
-    const visit = async (absolute: string, relativePath: string, currentDepth: number) => {
-      if (entries.length >= limit || currentDepth > depth) return;
-      const names = await readdir(absolute, { withFileTypes: true });
-      for (const entry of names) {
-        if (entries.length >= limit) break;
-        if (entry.name === '.git' || entry.name === 'node_modules' || entry.name === '.slideforge' || entry.name === 'build') continue;
-        const childAbsolute = join(absolute, entry.name);
-        const childRelative = relativePath ? `${relativePath}/${entry.name}` : entry.name;
-        if (entry.isSymbolicLink()) continue;
-        if (entry.isDirectory()) {
-          entries.push({ name: entry.name, path: childRelative, type: 'directory', size: 0 });
-          await visit(childAbsolute, childRelative, currentDepth + 1);
-        } else if (entry.isFile()) {
-          const info = await stat(childAbsolute);
-          entries.push({ name: entry.name, path: childRelative, type: 'file', size: info.size });
-        }
+    const paths = await context.store.listFiles();
+    const directories = new Set<string>();
+    for (const filePath of paths) {
+      if (reservedPath(filePath)) continue;
+      const segments = filePath.split('/');
+      if (segments.length > depth) continue;
+      for (let index = 1; index < segments.length; index += 1) {
+        directories.add(segments.slice(0, index).join('/'));
       }
-    };
-    await visit(context.rootRealPath, '', 1);
+      if (entries.length >= limit) break;
+      const content = await context.store.readBinary(filePath);
+      entries.push({
+        name: segments.at(-1) ?? filePath,
+        path: filePath,
+        type: 'file',
+        size: content.byteLength,
+      });
+    }
+    for (const directory of [...directories].sort()) {
+      if (directory.split('/').length > depth) continue;
+      if (entries.length >= limit) break;
+      entries.push({
+        name: directory.split('/').at(-1) ?? directory,
+        path: directory,
+        type: 'directory',
+        size: 0,
+      });
+    }
+    entries.sort((left, right) => left.path.localeCompare(right.path));
     return { entries, truncated: entries.length >= limit, summary: `Listed ${entries.length} project entries.` };
   });
 
@@ -208,7 +223,7 @@ export async function createMcpContext(
     const safe = normalizeProjectPath(path);
     if (reservedPath(safe)) throw new ProjectError('INVALID_PATH', 'This project area is not accessible through file tools.');
     if (safe.includes('\0')) throw new ProjectError('INVALID_PATH', 'Path contains invalid characters.');
-    const buffer = await readFile(join(context.rootRealPath, ...safe.split('/')));
+    const buffer = Buffer.from(await context.store.readBinary(safe));
     if (buffer.length > 1024 * 1024) throw new ProjectError('STORAGE_ERROR', 'File exceeds the 1 MB read limit.');
     if (buffer.includes(0)) throw new ProjectError('BINARY_FILE', 'Binary files cannot be read as UTF-8 text.');
     const content = buffer.toString('utf8');
@@ -235,8 +250,15 @@ export async function createMcpContext(
       throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
     }
     await context.store.writeTextAtomic(safe, content);
-    if (/^slides\/[^/]+\/scene\.py$/.test(safe)) {
-      await context.slides.resetVerification(safe.split('/')[1] ?? '');
+    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
+    if (slideFileMatch) {
+      const slide = await context.project.readSlide(slideFileMatch[1] ?? '');
+      if (
+        slide.type === 'video' &&
+        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
+      ) {
+        await context.slides.resetVerification(slide.id);
+      }
     }
     const hash = createHash('sha256').update(content, 'utf8').digest('hex');
     return { path: safe, written: true, hash, summary: `Wrote ${safe}.` };
@@ -271,7 +293,7 @@ export async function createMcpContext(
     return { deleted: true, slideId, summary: `Deleted slide ${slideId}.` };
   });
 
-  register('mark_video_verified', 'Mark a video slide verified after a low-quality render exists. Use only after human or agent review. Returns the slide summary. Errors: INVALID_SLIDE or NOT_RENDERED.', schemas.markVerifiedSchema, async ({ slideId, verified }) => {
+  register('mark_video_verified', 'Mark a video slide verified only when a low-quality render was built from the current named scene file and class. Use only after human or agent review. Returns the slide summary. Errors: INVALID_SLIDE, NOT_RENDERED or stale_render.', schemas.markVerifiedSchema, async ({ slideId, verified }) => {
     const slide = await context.slides.markVideoVerified(validateSlideId(slideId), verified);
     await context.builds.refreshStatuses();
     return { slide, summary: `Video slide ${slide.id} verified=${verified}.` };
@@ -289,7 +311,7 @@ export async function createMcpContext(
     return { job: final, summary: `Build-all job ${final.id} is ${final.status}.` };
   });
 
-  register('render_video', 'Render low or high quality for a video slide. High quality is rejected until verification. Returns a job immediately; waitSeconds 0-60 optionally waits. Errors: VIDEO_NOT_VERIFIED, INVALID_SLIDE or NOT_RENDERED.', schemas.renderVideoSchema, async ({ slideId, quality, waitSeconds = 0 }) => {
+  register('render_video', 'Render low or high quality for a video slide. High quality is rejected until current source verification. Returns a job immediately; waitSeconds 0-60 optionally waits. Errors: not_verified, INVALID_SLIDE or NOT_RENDERED.', schemas.renderVideoSchema, async ({ slideId, quality, waitSeconds = 0 }) => {
     const job = await context.builds.renderVideo(validateSlideId(slideId), quality);
     const final = await waitForJob(context.queue, job, waitSeconds);
     return { job: final, summary: `Video render job ${final.id} is ${final.status}.` };

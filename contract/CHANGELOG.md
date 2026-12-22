@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.0.4 — source-bound video verification
+
+- Add optional `verifiedSourceHash` to video slide metadata.
+- Record scene source hashes for low-quality video renders and preserve the
+  low-render hash when writing high-quality build metadata.
+- Include an optional error code on failed jobs and a reason for active builder
+  mode in health responses.
+
 ## 1.0.3 — video verification and MCP completion
 
 - Added the video verification state transition and low-render verification

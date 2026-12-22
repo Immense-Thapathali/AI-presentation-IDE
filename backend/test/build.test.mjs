@@ -9,6 +9,12 @@ import test from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { createServer } from '../.build/server/app.js';
 import { EventHub } from '../.build/server/event-hub.js';
+import { DiagnosticStore } from '../.build/core/diagnostic-store.js';
+import { BuildService } from '../.build/core/build-service.js';
+import { JobQueue } from '../.build/core/job-queue.js';
+import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
+import { ProjectService } from '../.build/core/project-service.js';
+import { SlideService } from '../.build/core/slide-service.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -51,6 +57,102 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
     events,
     logger: false,
   });
+
+  test('verification is bound to the named scene path and scene class', async (t) => {
+    const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-video-hash-'));
+    t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
+    const projectPath = path.join(temporaryDirectory, 'demo-lecture');
+    await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+    const store = await NodeProjectStore.open(projectPath);
+    const project = new ProjectService(store);
+    const slides = new SlideService(project, store);
+    const queue = new JobQueue(() => {});
+    const builds = new BuildService(project, store, queue, new DiagnosticStore(), projectPath, 'mock', () => {});
+    t.after(() => queue.close());
+
+    const low = await builds.renderVideo('004-coil-demo', 'low');
+    await waitForQueue(queue, low.id);
+    let slide = await slides.markVideoVerified('004-coil-demo', true);
+    assert.equal(slide.verified, true);
+
+    const metadataPath = 'slides/004-coil-demo/slide.json';
+    const metadata = JSON.parse(await store.readText(metadataPath));
+    const scene = await store.readText(`slides/004-coil-demo/${metadata.scene}`);
+    await store.writeTextAtomic('slides/004-coil-demo/renamed-scene.py', scene);
+    metadata.scene = 'renamed-scene.py';
+    await store.writeTextAtomic(metadataPath, JSON.stringify(metadata, null, 2));
+    slide = await project.readSlide('004-coil-demo');
+    assert.equal(slide.verified, false);
+    await assert.rejects(
+      () => slides.markVideoVerified('004-coil-demo', true),
+      (error) => error.code === 'stale_render',
+    );
+
+    const newLow = await builds.renderVideo('004-coil-demo', 'low');
+    await waitForQueue(queue, newLow.id);
+    slide = await slides.markVideoVerified('004-coil-demo', true);
+    assert.equal(slide.verified, true);
+    slide = await slides.patch('004-coil-demo', { sceneClass: 'UpdatedScene' });
+    assert.equal(slide.verified, false);
+  });
+
+  test('queued high video render rechecks verification at job start', async (t) => {
+    const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-video-queued-'));
+    t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
+    const projectPath = path.join(temporaryDirectory, 'demo-lecture');
+    await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+    const store = await NodeProjectStore.open(projectPath);
+    const project = new ProjectService(store);
+    const slides = new SlideService(project, store);
+    const queue = new JobQueue(() => {});
+    const builds = new BuildService(project, store, queue, new DiagnosticStore(), projectPath, 'mock', () => {});
+    t.after(() => queue.close());
+
+    const low = await builds.renderVideo('004-coil-demo', 'low');
+    await waitForQueue(queue, low.id);
+    await slides.markVideoVerified('004-coil-demo', true);
+
+    let releaseBlocker;
+    const blocker = queue.enqueue({
+      kind: 'render-video',
+      slideId: '005-blocker',
+      quality: 'low',
+      lane: 'manim',
+      run: () => new Promise((resolve) => { releaseBlocker = resolve; }),
+    });
+    await waitFor(
+      () => queue.get(blocker.id).status === 'running' && releaseBlocker,
+      'Manim lane blocker did not start',
+    );
+    const high = await builds.renderVideo('004-coil-demo', 'high');
+    assert.equal(queue.get(high.id).status, 'queued');
+    await store.writeTextAtomic('slides/004-coil-demo/scene.py', 'class ChangedAfterQueue: pass\n');
+    releaseBlocker();
+
+    const finished = await waitForQueue(queue, high.id);
+    assert.equal(finished.status, 'failed');
+    assert.equal(finished.errorCode, 'not_verified');
+    assert.equal(await store.exists('slides/004-coil-demo/build/scene.high.mp4'), false);
+  });
+
+  async function waitForQueue(queue, id) {
+    const deadline = Date.now() + 20_000;
+    while (Date.now() < deadline) {
+      const job = queue.get(id);
+      if (['succeeded', 'failed', 'cancelled'].includes(job.status)) return job;
+      await setTimeout(25);
+    }
+    assert.fail(`Job ${id} did not finish in time.`);
+  }
+
+  async function waitFor(predicate, message) {
+    const deadline = Date.now() + 5_000;
+    while (Date.now() < deadline) {
+      if (predicate()) return;
+      await setTimeout(10);
+    }
+    assert.fail(message);
+  }
   t.after(() => app.close());
 
   const diagnostics = await app.inject({ method: 'GET', url: '/api/diagnostics' });

@@ -13,6 +13,7 @@ import type {
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
 import { MockBuilder } from '../builders/mock-builder.js';
+import { videoSceneSourceHash } from './video-verification.js';
 
 type BuildEventName = 'slide.status' | 'diagnostics.updated';
 type EventPublisher = (event: BuildEventName, data: unknown) => void;
@@ -24,6 +25,8 @@ interface StoredBuildMetadata {
   builtAt: string;
   pageCount: number | null;
   quality?: JobQuality;
+  sceneSourceHash?: string;
+  lowRenderSourceHash?: string;
 }
 
 interface SlideBuildStatus {
@@ -85,16 +88,21 @@ export class BuildService {
     if (slide.type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
     }
-    if (quality === 'high' && !slide.verified) {
-      throw new ProjectError('VIDEO_NOT_VERIFIED', 'A video must be verified before high-quality rendering.');
-    }
+    if (quality === 'high') await this.requireVerifiedVideo(slide.id);
     return this.queue.enqueue({
       kind: 'render-video',
       slideId,
       quality,
       lane: 'manim',
       scopeId: this.scopeId,
-      run: (context) => this.buildOne(slide, false, context, quality),
+      run: async (context) => {
+        const currentSlide = await this.project.readSlide(slide.id);
+        if (quality === 'high') await this.requireVerifiedVideo(slide.id);
+        if (currentSlide.type !== 'video') {
+          throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
+        }
+        await this.buildOne(currentSlide, false, context, quality);
+      },
     });
   }
 
@@ -156,6 +164,9 @@ export class BuildService {
 
     let inputHash: string | null = null;
     try {
+      const sceneSourceHash = slide.type === 'video'
+        ? await videoSceneSourceHash(slide, this.store)
+        : undefined;
       inputHash = await this.inputHash(slide);
       if (!force && await this.canUseCache(slide, inputHash, quality)) {
         context.log('stdout', `Build cache hit for ${slideId}.`);
@@ -177,9 +188,23 @@ export class BuildService {
       const metadata = slide.type === 'text'
         ? await this.mockBuilder.buildText(slide, inputHash, context)
         : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
+      const previousMetadata = slide.type === 'video' && quality === 'high'
+        ? await this.readMetadata(slide.id)
+        : null;
+      const completeMetadata: StoredBuildMetadata = {
+        ...metadata,
+        ...(sceneSourceHash ? {
+          sceneSourceHash,
+          ...(quality === 'low'
+            ? { lowRenderSourceHash: sceneSourceHash }
+            : previousMetadata?.lowRenderSourceHash
+              ? { lowRenderSourceHash: previousMetadata.lowRenderSourceHash }
+              : {}),
+        } : {}),
+      };
       await this.store.writeTextAtomic(
         `slides/${slideId}/build/meta.json`,
-        JSON.stringify(metadata, null, 2),
+        JSON.stringify(completeMetadata, null, 2),
       );
       this.statusOverrides.delete(slideId);
       this.failedInputHashes.delete(slideId);
@@ -260,6 +285,10 @@ export class BuildService {
       (record.pageCount !== null &&
         (!Number.isInteger(record.pageCount) || (record.pageCount as number) < 0)) ||
       (record.quality !== undefined && record.quality !== 'low' && record.quality !== 'high')
+      || (record.sceneSourceHash !== undefined &&
+        (typeof record.sceneSourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(record.sceneSourceHash)))
+      || (record.lowRenderSourceHash !== undefined &&
+        (typeof record.lowRenderSourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(record.lowRenderSourceHash)))
     ) {
       throw new ProjectError('INVALID_PROJECT', `Build metadata for ${slideId} has an invalid shape.`);
     }
@@ -315,6 +344,26 @@ export class BuildService {
       }
     }
     return hashInputs(files);
+  }
+
+  private async requireVerifiedVideo(slideId: string): Promise<void> {
+    const slide = await this.project.readSlide(slideId);
+    if (slide.type !== 'video') {
+      throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
+    }
+    const currentHash = await videoSceneSourceHash(slide, this.store);
+    const metadata = await this.readMetadata(slide.id);
+    if (
+      !slide.verified ||
+      slide.verifiedSourceHash !== currentHash ||
+      metadata?.lowRenderSourceHash !== currentHash ||
+      !(await this.store.exists(`slides/${slide.id}/build/scene.low.mp4`))
+    ) {
+      throw new ProjectError(
+        'not_verified',
+        'The current video source has not been verified. Render low quality and verify it first.',
+      );
+    }
   }
 
   private progressContext(

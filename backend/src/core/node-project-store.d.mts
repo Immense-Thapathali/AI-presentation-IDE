@@ -5,7 +5,10 @@ export class NodeProjectStore implements ProjectStore {
 
   static open(
     rootDirectory: string,
-    options?: { createIfMissing?: boolean },
+    options?: {
+      createIfMissing?: boolean;
+      beforeAtomicRename?: (temporaryPath: string, targetPath: string) => Promise<void>;
+    },
   ): Promise<NodeProjectStore>;
 
   readText(path: string): Promise<string>;

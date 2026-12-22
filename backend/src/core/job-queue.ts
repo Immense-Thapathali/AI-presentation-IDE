@@ -5,6 +5,7 @@ import type {
   JobQuality,
   JobStatus,
 } from './model.js';
+import { ProjectError } from './errors.js';
 
 export type JobLane = 'latex' | 'manim' | 'exclusive';
 export type JobLogStream = 'stdout' | 'stderr';
@@ -197,6 +198,7 @@ export class JobQueue {
         status = 'cancelled';
       } else {
         status = 'failed';
+        task.job.errorCode = error instanceof ProjectError ? error.code : 'JOB_FAILED';
         const message = error instanceof Error ? error.message : 'Job failed.';
         context.log('stderr', message);
       }
