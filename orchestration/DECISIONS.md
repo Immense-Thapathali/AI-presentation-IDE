@@ -1,0 +1,51 @@
+# Decisions log
+
+Append-only log of implementation decisions made without stopping to ask, per the
+"no questions, decide and continue" working agreement. Newest entries at the bottom.
+
+## 2024 — Frontend milestones F2/F3 (slide workspace: editor, preview, console)
+
+- **Kept one frontend architecture; did not port old PR branches.** `fe/f1-build-pack`,
+  `fe/f6-live-build`, and `fe/f7-polish` use a fundamentally different layout
+  (`src/pages`/`src/store`, separate tsconfigs, 17k+ line diffs vs. `main`) that is
+  incompatible with the current single-tree `frontend/src` foundation (F0/F1). Rather than
+  merging two architectures, extended the existing `App.tsx` + Zustand (`state/studio.ts`)
+  + `ApiClient` foundation in place. No code was copied wholesale from the old branches;
+  their PRs were left open/untouched as instructed.
+- **Hash is computed client-side.** The backend's `GET /api/files` response has no hash
+  field (only `{path, content}`), even though `FileContent` in the OpenAPI contract allows
+  an optional one. The frontend computes `sha256Hex(content)` via `crypto.subtle.digest`
+  (see `src/api/hash.ts`) and sends it as `expectedHash` on `PUT /api/files`, matching the
+  backend's own `sha256` hex digest of UTF-8 content. A mismatch (or writing when the file
+  no longer exists) surfaces as `ConflictError` with `details.currentHash`, handled by a
+  conflict dialog (Reload latest / Overwrite anyway).
+- **Thumbnails**: video slides show the `poster.png` build artifact (with an icon
+  fallback on 404/error); text slides show a simple document icon rather than rendering a
+  PDF thumbnail per sidebar row, since rasterizing every slide's PDF just for a small
+  sidebar icon would be wasteful. The full first page is rendered on-demand in the
+  preview pane instead.
+- **One global save/build shortcut handler.** Removed CodeMirror's internal `Mod-s`
+  keymap in favor of a single `window` `keydown` listener in `App.tsx` for both
+  Ctrl/Cmd+S (save active file) and Ctrl/Cmd+Enter (build active slide), to avoid
+  double-save/double-build and keep shortcut handling in one place.
+- **CodeMirror and pdfjs-dist are code-split.** `CodeEditor` is loaded via
+  `React.lazy()` + `Suspense` (only pulled in once a file is opened) and `pdfjs-dist` is
+  loaded via a dynamic `import()` inside `PreviewPane` (only once a text/PDF slide is
+  previewed), keeping the initial bundle small per `FRONTEND_SPEC.md`'s guidance to
+  lazy-load both.
+- **LaTeX highlighting uses the CodeMirror 6 legacy STeX stream-mode**
+  (`@codemirror/legacy-modes/mode/stex`) since there is no official first-class CM6 LaTeX
+  language package; this is the standard community workaround.
+- **Problem-jump is covered by an integration test, not e2e, because mock-mode never
+  produces real diagnostics.** The mock LaTeX/Manim builders (`backend/src/builders/mock-builder.ts`)
+  intentionally do not validate source content — by design, so there is no way to make a
+  live mock build actually fail/produce a diagnostic through normal file edits. The
+  "click a problem → opens file → jumps to line" behavior is instead verified in
+  `src/App.test.tsx` by seeding `useWorkspaceStore` with a synthetic diagnostic and
+  asserting the resulting file/line navigation. The Playwright e2e suite covers the
+  parts that *are* exercisable against the live backend: open demo → edit a file → save
+  (hash-checked write) → trigger a build → see the job appear in the Jobs console tab.
+- **Inner editor/preview split and console height are fixed CSS, not resizable.** The
+  spec's `SplitPane` requirement applies to the outer sidebar/workspace split (already
+  wired); the inner source/preview 50/50 grid and the 160px console height are static for
+  now, a scope simplification — revisit if users need to resize them.

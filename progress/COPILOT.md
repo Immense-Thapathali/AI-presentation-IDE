@@ -126,3 +126,46 @@
   workflows are reserved for later milestones.
 - Windows process shutdown, filesystem path handling and symlink behavior still
   require the P2 Windows CI run and user testing.
+
+### 2026-12-22 — Frontend milestones F2/F3: slide sidebar, file tree, editor, preview, build console
+
+- Extended the F0/F1 frontend foundation (not a rewrite) with: `SlideList`/`FileTree`
+  sidebar panels, a lazy-loaded CodeMirror 6 `CodeEditor` (Python/LaTeX highlighting,
+  lint markers, Ctrl/Cmd+S save), a lazy-loaded `PreviewPane` (pdfjs-dist PDF render for
+  text slides, `<video>`+poster for video slides, stale/failed banners), and a `Console`
+  panel (build log via SSE, Problems list with jump-to-line, Jobs list with cancel,
+  Toolchain status).
+- Added `api/hash.ts` (client-side SHA-256 via Web Crypto) and extended `ApiClient`
+  (`api/client.ts`) with file tree/read/write, build/render/verify, jobs, diagnostics,
+  artifact URLs and an SSE `subscribeEvents` method; write-conflict (409 `CONFLICT`)
+  surfaces as a `ConflictError` handled by a Reload/Overwrite dialog.
+- Added a new Zustand `state/workspace.ts` store for open files, diagnostics, jobs, log
+  lines, jump targets and conflict state, decoupled from the existing `state/studio.ts`.
+- Reviewed old PR branches `fe/f1-build-pack`/`fe/f6-live-build`/`fe/f7-polish`; decided
+  not to port (incompatible architecture) — see `orchestration/DECISIONS.md`. PRs left open.
+- Added Vitest unit/integration tests (`hash.test.ts`, `client.test.ts` conflict case,
+  `state/workspace.test.ts` save/conflict flow, `panels/SlideList.test.tsx`, and an
+  `App.test.tsx` case covering "click a problem → opens file → jumps to line").
+- Extended Playwright e2e (`e2e/workspace.spec.ts`) with a live-backend flow: open demo →
+  edit a slide's `.tex` source → save (hash-checked write) → trigger a build → see the job
+  in the Jobs console tab. Captured 2 new screenshots (`editor-source.png`,
+  `console-jobs.png`), both under 200 KB.
+
+#### Verification
+
+- `npm run check` (root): backend typecheck/lint/build/43 tests green; frontend
+  typecheck/17 Vitest tests/production build green.
+- `npm run test:e2e --workspace @slideforge/frontend`: 3 Playwright specs green against
+  the live mock-mode backend (`npm run dev`).
+- Production build chunk sizes improved after lazy-loading CodeMirror: main bundle
+  ~198 KB gzip ~62 KB (previously ~680 KB/~224 KB); CodeMirror (~482 KB) and pdfjs
+  (~501 KB + 2.2 MB worker) now load only once a file/preview is actually opened.
+
+#### Not verified and why
+
+- No manual cross-browser/Windows QA; CI (when approved) is the required Windows check.
+- Mock-mode builders intentionally never fail/produce diagnostics from source content, so
+  the "problem jump" behavior is verified via an integration test (synthetic diagnostic),
+  not through a live build failure in e2e.
+- Slide CRUD (new/duplicate/delete/reorder) is out of this session's scope; the sidebar's
+  "New slide" button currently shows a "coming soon" toast.
