@@ -18,8 +18,10 @@ import { SlideThumbnail } from './SlideThumbnail'
 import { useSourceWorkspace } from './useSourceWorkspace'
 import './source.css'
 
+type ExplorerTab = 'slides' | 'files'
+
 export interface SourceExplorerProps {
-  defaultTab?: 'slides' | 'files'
+  defaultTab?: ExplorerTab
   className?: string
   creating: SlideType | null
   onCreateChange: (type: SlideType | null) => void
@@ -86,12 +88,27 @@ const statusLabel: Record<SlideSummary['status'], string> = {
   failed: 'Failed',
 }
 
+function hasVisibleEntry(
+  entries: TreeEntry[],
+  expanded: Set<string>,
+  path: string | null,
+): boolean {
+  return entries.some(
+    (entry) =>
+      entry.path === path ||
+      (expanded.has(entry.path) &&
+        hasVisibleEntry(entry.children, expanded, path)),
+  )
+}
+
 function TreeRows({
   entries,
   depth,
   expanded,
   toggle,
   activePath,
+  focusPath,
+  setFocusPath,
   open,
 }: {
   entries: TreeEntry[]
@@ -99,6 +116,8 @@ function TreeRows({
   expanded: Set<string>
   toggle: (path: string) => void
   activePath: string | null
+  focusPath: string
+  setFocusPath: (path: string) => void
   open: (path: string) => void
 }) {
   return (
@@ -136,7 +155,9 @@ function TreeRows({
                   if (item?.getAttribute('aria-expanded') === 'false')
                     current.click()
                   else
-                    next = item?.querySelector('.source-tree .source-tree-row')
+                    next = item?.querySelector(
+                      ':scope > [role="group"] > [role="treeitem"] > .source-tree-row',
+                    )
                   break
                 case 'ArrowLeft':
                   if (item?.getAttribute('aria-expanded') === 'true')
@@ -144,7 +165,7 @@ function TreeRows({
                   else
                     next = item?.parentElement
                       ?.closest('[role="treeitem"]')
-                      ?.querySelector('.source-tree-row')
+                      ?.querySelector(':scope > .source-tree-row')
                   break
                 default:
                   return
@@ -169,9 +190,13 @@ function TreeRows({
               className="source-tree-row"
               style={{ paddingLeft: 8 + depth * 12 }}
               data-active={entry.path === activePath}
-              onClick={() =>
-                entry.directory ? toggle(entry.path) : open(entry.path)
-              }
+              tabIndex={entry.path === focusPath ? 0 : -1}
+              onFocus={() => setFocusPath(entry.path)}
+              onClick={() => {
+                setFocusPath(entry.path)
+                if (entry.directory) toggle(entry.path)
+                else open(entry.path)
+              }}
             >
               {entry.directory ? (
                 isOpen ? (
@@ -191,6 +216,8 @@ function TreeRows({
                 expanded={expanded}
                 toggle={toggle}
                 activePath={activePath}
+                focusPath={focusPath}
+                setFocusPath={setFocusPath}
                 open={open}
               />
             )}
@@ -219,7 +246,9 @@ export function SourceExplorer({
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(['slides']),
   )
+  const [treeFocus, setTreeFocus] = useState<string | null>(null)
   const rows = useRef(new Map<string, HTMLElement>())
+  const explorer = useRef<HTMLElement>(null)
 
   const entries = useMemo(() => normalise(ws.tree), [ws.tree])
   const selectedIndex = slides.findIndex((slide) => slide.id === selectedId)
@@ -272,169 +301,201 @@ export function SourceExplorer({
     await ws.createSlide(type, clean, selectedId)
   }
 
+  const submitDelete = async () => {
+    if (!deleting) return
+    setDeleting(null)
+    await ws.deleteSlide(deleting.id)
+    requestAnimationFrame(() => {
+      if (document.activeElement !== document.body) return
+      const next =
+        explorer.current?.querySelector<HTMLElement>(
+          '.source-slide[aria-current]',
+        ) ??
+        explorer.current?.querySelector<HTMLElement>(
+          '[role="tab"][aria-selected="true"]',
+        )
+      next?.focus()
+    })
+  }
+
   return (
-    <aside className={`source-explorer ${className}`} aria-label="Explorer">
-      <Tabs
+    <aside
+      ref={explorer}
+      className={`source-explorer ${className}`}
+      aria-label="Explorer"
+    >
+      <Tabs<ExplorerTab>
         label="Explorer sections"
         value={tab}
-        onChange={(value) => setTab(value as 'slides' | 'files')}
+        onChange={setTab}
         items={[
           { value: 'slides', label: 'Slides' },
           { value: 'files', label: 'Files' },
         ]}
-      />
-      {tab === 'slides' ? (
-        <div className="source-panel">
-          <div
-            className="source-toolbar"
-            role="toolbar"
-            aria-label="Slide actions"
-          >
-            <Button size="small" onClick={() => setCreating('text')}>
-              <Plus size={12} aria-hidden="true" /> Text
-            </Button>
-            <Button size="small" onClick={() => setCreating('video')}>
-              <Plus size={12} aria-hidden="true" /> Video
-            </Button>
-            <IconButton
-              label="Duplicate slide"
-              disabled={!selected}
-              onClick={() => selected && void ws.duplicateSlide(selected.id)}
+        panelClassName="source-panel"
+        focusPanel={tab === 'files' && entries.length === 0}
+      >
+        {tab === 'slides' ? (
+          <>
+            <div
+              className="source-toolbar"
+              role="toolbar"
+              aria-label="Slide actions"
             >
-              <Copy size={14} aria-hidden="true" />
-            </IconButton>
-            <IconButton
-              label="Move slide up"
-              disabled={selectedIndex <= 0}
-              onClick={() => selected && void ws.moveSlide(selected.id, -1)}
-            >
-              <ChevronUp size={14} aria-hidden="true" />
-            </IconButton>
-            <IconButton
-              label="Move slide down"
-              disabled={!selected || selectedIndex >= slides.length - 1}
-              onClick={() => selected && void ws.moveSlide(selected.id, 1)}
-            >
-              <ChevronDown size={14} aria-hidden="true" />
-            </IconButton>
-            <IconButton
-              label="Delete slide"
-              disabled={!selected}
-              onClick={() => setDeleting(selected)}
-            >
-              <Trash2 size={14} aria-hidden="true" />
-            </IconButton>
-          </div>
-          {slides.length === 0 ? (
-            <EmptyState
-              title="No slides"
-              detail="Create a text or video slide to begin."
-            />
-          ) : (
-            <ol className="source-slides" aria-label="Slides">
-              {slides.map((slide, index) => {
-                const buildId = jobs.find(
-                  (job) =>
-                    job.status === 'succeeded' &&
-                    (job.slideId === slide.id || job.kind === 'build-all'),
-                )?.id
-                return (
-                  <li
-                    key={slide.id}
-                    data-active={slide.id === selectedId}
-                    data-over={overId === slide.id && dragId !== slide.id}
-                    data-dragging={dragId === slide.id}
-                    draggable
-                    onDragStart={(e) => {
-                      setDragId(slide.id)
-                      e.dataTransfer.effectAllowed = 'move'
-                      e.dataTransfer.setData('text/plain', slide.id)
-                    }}
-                    onDragOver={(e) => {
-                      if (!dragId) return
-                      e.preventDefault()
-                      setOverId(slide.id)
-                    }}
-                    onDrop={(e) => {
-                      e.preventDefault()
-                      drop(slide.id)
-                    }}
-                    onDragEnd={() => {
-                      setDragId(null)
-                      setOverId(null)
-                    }}
-                  >
-                    <GripVertical
-                      size={12}
-                      className="source-grip"
-                      aria-hidden="true"
-                    />
-                    <button
-                      type="button"
-                      className="source-slide"
-                      ref={(el) => {
-                        if (el) rows.current.set(slide.id, el)
-                        else rows.current.delete(slide.id)
+              <Button size="small" onClick={() => setCreating('text')}>
+                <Plus size={12} aria-hidden="true" /> Text
+              </Button>
+              <Button size="small" onClick={() => setCreating('video')}>
+                <Plus size={12} aria-hidden="true" /> Video
+              </Button>
+              <IconButton
+                label="Duplicate slide"
+                disabled={!selected}
+                onClick={() => selected && void ws.duplicateSlide(selected.id)}
+              >
+                <Copy size={14} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label="Move slide up"
+                disabled={selectedIndex <= 0}
+                onClick={() => selected && void ws.moveSlide(selected.id, -1)}
+              >
+                <ChevronUp size={14} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label="Move slide down"
+                disabled={!selected || selectedIndex >= slides.length - 1}
+                onClick={() => selected && void ws.moveSlide(selected.id, 1)}
+              >
+                <ChevronDown size={14} aria-hidden="true" />
+              </IconButton>
+              <IconButton
+                label="Delete slide"
+                disabled={!selected}
+                onClick={() => setDeleting(selected)}
+              >
+                <Trash2 size={14} aria-hidden="true" />
+              </IconButton>
+            </div>
+            {slides.length === 0 ? (
+              <EmptyState
+                title="No slides"
+                detail="Create a text or video slide to begin."
+              />
+            ) : (
+              <ol className="source-slides" aria-label="Slides">
+                {slides.map((slide, index) => {
+                  const buildId = jobs.find(
+                    (job) =>
+                      job.status === 'succeeded' &&
+                      (job.slideId === slide.id || job.kind === 'build-all'),
+                  )?.id
+                  return (
+                    <li
+                      key={slide.id}
+                      data-active={slide.id === selectedId}
+                      data-over={overId === slide.id && dragId !== slide.id}
+                      data-dragging={dragId === slide.id}
+                      draggable
+                      onDragStart={(e) => {
+                        setDragId(slide.id)
+                        e.dataTransfer.effectAllowed = 'move'
+                        e.dataTransfer.setData('text/plain', slide.id)
                       }}
-                      aria-current={
-                        slide.id === selectedId ? 'true' : undefined
-                      }
-                      aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                      onClick={() => ws.selectSlide(slide.id)}
-                      onKeyDown={(e) => onRowKey(e, slide, index)}
+                      onDragOver={(e) => {
+                        if (!dragId) return
+                        e.preventDefault()
+                        setOverId(slide.id)
+                      }}
+                      onDrop={(e) => {
+                        e.preventDefault()
+                        drop(slide.id)
+                      }}
+                      onDragEnd={() => {
+                        setDragId(null)
+                        setOverId(null)
+                      }}
                     >
-                      <span className="source-slide-index">{index + 1}</span>
-                      {slide.type === 'video' ? (
-                        <Film size={14} aria-label="Video slide" />
-                      ) : (
-                        <FileText size={14} aria-label="Text slide" />
-                      )}
-                      <SlideThumbnail
-                        key={buildId ?? slide.id}
-                        slide={slide}
-                        buildId={buildId}
+                      <GripVertical
+                        size={12}
+                        className="source-grip"
+                        aria-hidden="true"
                       />
-                      <span className="source-slide-title">{slide.title}</span>
-                      <span
-                        className={`source-status source-status-${slide.status}`}
-                        role="img"
-                        aria-label={statusLabel[slide.status]}
-                        title={statusLabel[slide.status]}
-                      />
-                      {slide.depth !== 'core' && (
-                        <Badge tone="muted">{slide.depth}</Badge>
-                      )}
-                    </button>
-                  </li>
-                )
-              })}
-            </ol>
-          )}
-        </div>
-      ) : (
-        <div className="source-panel">
-          {ws.treeLoading && !ws.tree ? (
-            <p className="source-hint">Loading files…</p>
-          ) : entries.length === 0 ? (
-            <EmptyState title="No files" detail="The project has no files." />
-          ) : (
-            <TreeRows
-              entries={entries}
-              depth={0}
-              expanded={expanded}
-              toggle={(path) =>
-                setExpanded((prev) => {
-                  const next = new Set(prev)
-                  if (!next.delete(path)) next.add(path)
-                  return next
-                })
-              }
-              activePath={ws.activePath}
-              open={(path) => void ws.openFile({ path })}
-            />
-          )}
-        </div>
-      )}
+                      <button
+                        type="button"
+                        className="source-slide"
+                        ref={(el) => {
+                          if (el) rows.current.set(slide.id, el)
+                          else rows.current.delete(slide.id)
+                        }}
+                        aria-current={
+                          slide.id === selectedId ? 'true' : undefined
+                        }
+                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+                        onClick={() => ws.selectSlide(slide.id)}
+                        onKeyDown={(e) => onRowKey(e, slide, index)}
+                      >
+                        <span className="source-slide-index">{index + 1}</span>
+                        {slide.type === 'video' ? (
+                          <Film size={14} aria-label="Video slide" />
+                        ) : (
+                          <FileText size={14} aria-label="Text slide" />
+                        )}
+                        <SlideThumbnail
+                          key={buildId ?? slide.id}
+                          slide={slide}
+                          buildId={buildId}
+                        />
+                        <span className="source-slide-title">
+                          {slide.title}
+                        </span>
+                        <span
+                          className={`source-status source-status-${slide.status}`}
+                          role="img"
+                          aria-label={statusLabel[slide.status]}
+                          title={statusLabel[slide.status]}
+                        />
+                        {slide.depth !== 'core' && (
+                          <Badge tone="muted">{slide.depth}</Badge>
+                        )}
+                      </button>
+                    </li>
+                  )
+                })}
+              </ol>
+            )}
+          </>
+        ) : (
+          <>
+            {ws.treeLoading && !ws.tree ? (
+              <p className="source-hint">Loading files…</p>
+            ) : entries.length === 0 ? (
+              <EmptyState title="No files" detail="The project has no files." />
+            ) : (
+              <TreeRows
+                entries={entries}
+                depth={0}
+                expanded={expanded}
+                toggle={(path) =>
+                  setExpanded((prev) => {
+                    const next = new Set(prev)
+                    if (!next.delete(path)) next.add(path)
+                    return next
+                  })
+                }
+                activePath={ws.activePath}
+                focusPath={
+                  treeFocus && hasVisibleEntry(entries, expanded, treeFocus)
+                    ? treeFocus
+                    : entries[0].path
+                }
+                setFocusPath={setTreeFocus}
+                open={(path) => void ws.openFile({ path })}
+              />
+            )}
+          </>
+        )}
+      </Tabs>
       <Dialog
         open={creating !== null}
         title={creating === 'video' ? 'New video slide' : 'New text slide'}
@@ -450,7 +511,7 @@ export function SourceExplorer({
           <label>
             Title
             <input
-              autoFocus
+              data-dialog-initial-focus
               value={title}
               onChange={(e) => setTitle(e.target.value)}
             />
@@ -467,16 +528,10 @@ export function SourceExplorer({
       >
         <p>Delete “{deleting?.title}” and its files? This cannot be undone.</p>
         <div className="source-form-actions">
-          <Button onClick={() => setDeleting(null)}>Cancel</Button>
-          <Button
-            tone="danger"
-            autoFocus
-            onClick={() => {
-              const id = deleting?.id
-              setDeleting(null)
-              if (id) void ws.deleteSlide(id)
-            }}
-          >
+          <Button data-dialog-initial-focus onClick={() => setDeleting(null)}>
+            Cancel
+          </Button>
+          <Button tone="danger" onClick={() => void submitDelete()}>
             Delete
           </Button>
         </div>

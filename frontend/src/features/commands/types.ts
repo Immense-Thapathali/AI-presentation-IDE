@@ -5,6 +5,7 @@ export interface UiSettings {
   editorFontSize: number
   autosave: boolean
   apiBaseUrl: string
+  view: ViewPreset
 }
 
 export type DepthFilter = 'full' | 'core' | 'skip-appendix'
@@ -39,8 +40,6 @@ export interface WorkspaceActions {
   deleteSlide?: () => void
   setView?: (view: ViewPreset) => void
   present?: () => void
-  togglePen?: () => void
-  toggleLaser?: () => void
 }
 
 export interface WorkspaceCommand {

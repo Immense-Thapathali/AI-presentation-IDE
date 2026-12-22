@@ -520,7 +520,8 @@
   border-radius: var(--radius-small);
   background: var(--color-canvas);
 }
-.tabs button {
+.tabs button,
+.log-level-filter > span {
   border: 0;
   border-radius: 4px;
   padding: 6px 10px;
@@ -528,9 +529,18 @@
   color: var(--color-muted);
   cursor: pointer;
 }
-.tabs button[aria-selected='true'] {
+.tabs button[aria-selected='true'],
+.log-level-filter input:checked + span {
   background: var(--color-surface-raised);
   color: var(--color-primary);
+  box-shadow: inset 0 -2px var(--accent);
+}
+.log-level-filter > span {
+  display: block;
+}
+.log-level-filter input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
 }
 .tooltip-wrap {
   position: relative;
@@ -551,26 +561,30 @@
   color: var(--color-canvas);
   font-size: 11px;
 }
-.tooltip-wrap:hover .tooltip,
-.tooltip-wrap:focus-within .tooltip {
+.tooltip[data-visible] {
   visibility: visible;
 }
-.dialog-backdrop {
-  position: fixed;
-  inset: 0;
-  z-index: 50;
-  display: grid;
-  place-items: center;
-  padding: 24px;
-  background: rgba(0, 0, 0, 0.5);
+.tooltip::after {
+  position: absolute;
+  inset: 100% 0 auto;
+  height: 8px;
+  content: '';
 }
 .dialog {
-  width: min(520px, 100%);
+  position: fixed;
+  inset: 0;
+  width: min(520px, calc(100% - 48px));
+  max-height: calc(100% - 48px);
+  margin: auto;
   border: 1px solid var(--color-border);
   border-radius: var(--radius-large);
   background: var(--color-surface);
+  color: var(--text-1);
   padding: 20px;
   box-shadow: var(--shadow-float);
+}
+.dialog::backdrop {
+  background: rgba(0, 0, 0, 0.5);
 }
 .dialog-heading {
   display: flex;
@@ -771,6 +785,10 @@ kbd {
 .theme-example .field-grid {
   grid-template-columns: 1fr;
 }
+.kitchen-tab-panel {
+  padding: var(--space-2);
+  color: var(--text-2);
+}
 .theme-example .toast {
   margin-top: 6px;
 }
@@ -897,9 +915,10 @@ kbd {
 .resize-separator {
   width: 1px;
   flex-basis: 1px;
-  background: var(--border-hairline);
+  background: var(--border-strong);
 }
 .resize-separator:hover,
+.resize-separator:focus-visible,
 .resize-separator[data-active] {
   background: var(--accent);
 }
@@ -1165,8 +1184,15 @@ kbd {
 }
 .field input,
 .field select,
-.field textarea {
+.field textarea,
+.console-job-filter {
   border-color: var(--border-strong);
+}
+.console-job-filter {
+  border-style: solid;
+  border-width: 1px;
+  border-radius: var(--radius-small);
+  background: var(--bg-editor);
 }
 .status-glyph {
   width: auto;

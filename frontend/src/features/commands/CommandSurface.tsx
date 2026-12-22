@@ -26,6 +26,7 @@ export interface CommandSurfaceProps {
   exportStatus?: ExportStatus
   settingsStore?: SettingsStore
   apiMode?: 'live' | 'mock'
+  shortcutsBlocked?: boolean
   latestExportUrl?: string
   onReload?: () => void
   onSettingsChange?: (settings: UiSettings) => void
@@ -50,6 +51,7 @@ export function CommandSurface({
   exportStatus,
   settingsStore,
   apiMode,
+  shortcutsBlocked = false,
   latestExportUrl,
   onReload,
   onSettingsChange,
@@ -72,8 +74,9 @@ export function CommandSurface({
   }, [settingsStore, onSettingsChange])
 
   useEffect(() => {
+    if (shortcutsBlocked) return
     const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented) return
+      if (e.defaultPrevented || e.repeat) return
       if (
         (e.ctrlKey || e.metaKey) &&
         !e.altKey &&
@@ -95,7 +98,7 @@ export function CommandSurface({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dialog, setDialog])
+  }, [dialog, setDialog, shortcutsBlocked])
 
   const commands = useMemo(
     () =>

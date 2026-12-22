@@ -9,6 +9,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   editorFontSize: 13,
   autosave: true,
   apiBaseUrl: '',
+  view: 'split',
 }
 
 export type SettingsListener = (settings: UiSettings) => void
@@ -57,6 +58,7 @@ export function sanitizeSettings(input: unknown): UiSettings {
       typeof o.apiBaseUrl === 'string' && !validateApiBaseUrl(o.apiBaseUrl)
         ? o.apiBaseUrl.trim()
         : DEFAULT_SETTINGS.apiBaseUrl,
+    view: o.view === 'code' || o.view === 'preview' ? o.view : 'split',
   }
 }
 
@@ -69,10 +71,10 @@ export interface SettingsStore {
 
 /** Persists UI preferences only. Storage failures leave in-memory state intact. */
 export function createSettingsStore(
-  storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof localStorage ===
+  storage: Pick<Storage, 'getItem' | 'setItem'> | null = typeof window ===
   'undefined'
     ? null
-    : localStorage,
+    : window.localStorage,
   key = SETTINGS_STORAGE_KEY,
 ): SettingsStore {
   const listeners = new Set<SettingsListener>()

@@ -33,9 +33,11 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
           <Button>Secondary</Button>
           <Button tone="danger">Danger</Button>
           <Tooltip label="Copy selected item">
-            <IconButton label="Copy">
-              <Copy size={16} />
-            </IconButton>
+            {(description) => (
+              <IconButton label="Copy" title="" {...description}>
+                <Copy size={16} aria-hidden="true" />
+              </IconButton>
+            )}
           </Tooltip>
           <Kbd>Ctrl</Kbd>
           <Kbd>Enter</Kbd>
@@ -43,15 +45,20 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
       </section>
       <section className="kitchen-section">
         <h3>Tabs, menu, dialog</h3>
+        <Tabs
+          label={`${theme} examples`}
+          value={tab}
+          onChange={setTab}
+          items={[
+            { value: 'one', label: 'One' },
+            { value: 'two', label: 'Two' },
+          ]}
+          focusPanel
+          panelClassName="kitchen-tab-panel"
+        >
+          {tab === 'one' ? 'First example panel.' : 'Second example panel.'}
+        </Tabs>
         <div className="preview-row">
-          <Tabs
-            value={tab}
-            onChange={setTab}
-            items={[
-              { value: 'one', label: 'One' },
-              { value: 'two', label: 'Two' },
-            ]}
-          />
           <Menu label="More">
             <Button>
               <Settings size={15} />

@@ -77,6 +77,11 @@ export function Welcome() {
               : 'Open a project on the connected SlideForge backend.'}
           </p>
         </div>
+        {error && (
+          <div className="error-banner" role="alert">
+            {error}
+          </div>
+        )}
         <div className="welcome-grid">
           <section className="welcome-card">
             <FolderOpen aria-hidden="true" />
@@ -161,11 +166,6 @@ export function Welcome() {
             />
           )}
         </section>
-        {error && (
-          <div className="error-banner" role="alert">
-            {error}
-          </div>
-        )}
       </main>
     </div>
   )
