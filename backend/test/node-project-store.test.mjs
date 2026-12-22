@@ -13,12 +13,14 @@ async function temporaryDirectory(t) {
   return directory;
 }
 
-test('Node project store performs atomic text writes and safely lists source files', async (t) => {
+test('Node project store performs atomic writes and safely lists project files', async (t) => {
   const root = path.join(await temporaryDirectory(t), 'project');
   const store = await NodeProjectStore.open(root, { createIfMissing: true });
   await store.writeTextAtomic('slides/001-title/slide.tex', 'frame source');
   assert.equal(await store.readText('slides/001-title/slide.tex'), 'frame source');
+  await store.writeTextAtomic('template/preamble.tex', 'theme');
   assert.deepEqual(await store.listFiles('slides/001-title'), ['slide.tex']);
+  assert.deepEqual(await store.listFiles(), ['slides/001-title/slide.tex', 'template/preamble.tex']);
 });
 
 test('Node project store refuses traversal and removal outside allowed project subdirectories', async (t) => {

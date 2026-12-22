@@ -64,6 +64,15 @@ export class NodeProjectStore {
     return readFile(target, 'utf8');
   }
 
+  async readBinary(path) {
+    const target = await this.#existingPath(path);
+    const stats = await lstat(target);
+    if (!stats.isFile()) {
+      throw new ProjectError('INVALID_PATH', 'Only regular project files can be read.');
+    }
+    return readFile(target);
+  }
+
   async writeTextAtomic(path, contents) {
     const normalized = normalizeProjectPath(path);
     const target = this.#resolve(normalized);
@@ -110,8 +119,8 @@ export class NodeProjectStore {
     }
   }
 
-  async listFiles(directory) {
-    const base = await this.#existingPath(directory);
+  async listFiles(directory = '') {
+    const base = directory === '' ? this.#rootRealPath : await this.#existingPath(directory);
     if (!(await lstat(base)).isDirectory()) {
       throw new ProjectError('INVALID_PATH', 'Only project directories can be listed.');
     }
