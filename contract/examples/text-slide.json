@@ -1,0 +1,11 @@
+{
+  "id": "003-faradays-law",
+  "type": "text",
+  "title": "Faraday's Law",
+  "notes": "Connect the induced emf to the rate of change of magnetic flux.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "source": "slide.tex",
+  "override": null
+}

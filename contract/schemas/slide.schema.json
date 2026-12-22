@@ -1,0 +1,104 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://slideforge.local/contract/schemas/slide.schema.json",
+  "title": "SlideForge slide metadata",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["id", "type", "title", "notes", "depth", "durationSec", "video"],
+  "properties": {
+    "id": {
+      "$ref": "#/$defs/slideId"
+    },
+    "type": {
+      "type": "string",
+      "enum": ["text", "video"]
+    },
+    "title": {
+      "type": "string",
+      "minLength": 1
+    },
+    "notes": {
+      "type": "string"
+    },
+    "depth": {
+      "type": "string",
+      "enum": ["core", "deep-dive", "appendix"]
+    },
+    "durationSec": {
+      "type": ["number", "null"],
+      "exclusiveMinimum": 0
+    },
+    "video": {
+      "description": "Reserved for the phase-2 video-overlay feature. Unused in phase 1.",
+      "type": ["string", "null"]
+    },
+    "source": {
+      "description": "Text slide source filename, normally slide.tex.",
+      "type": "string",
+      "minLength": 1
+    },
+    "override": {
+      "description": "Optional per-slide TeX override filename, normally override.tex.",
+      "type": ["string", "null"]
+    },
+    "scene": {
+      "description": "Video slide Manim source filename, normally scene.py.",
+      "type": "string",
+      "minLength": 1
+    },
+    "sceneClass": {
+      "type": "string",
+      "minLength": 1
+    },
+    "caption": {
+      "type": "string"
+    },
+    "verified": {
+      "type": "boolean"
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "type": { "const": "text" }
+        },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["source", "override"],
+        "not": {
+          "anyOf": [
+            { "required": ["scene"] },
+            { "required": ["sceneClass"] },
+            { "required": ["caption"] },
+            { "required": ["verified"] }
+          ]
+        }
+      }
+    },
+    {
+      "if": {
+        "properties": {
+          "type": { "const": "video" }
+        },
+        "required": ["type"]
+      },
+      "then": {
+        "required": ["scene", "sceneClass", "caption", "verified"],
+        "not": {
+          "anyOf": [
+            { "required": ["source"] },
+            { "required": ["override"] }
+          ]
+        }
+      }
+    }
+  ],
+  "$defs": {
+    "slideId": {
+      "type": "string",
+      "pattern": "^[0-9]{3}-[a-z0-9]+(?:-[a-z0-9]+)*$"
+    }
+  }
+}

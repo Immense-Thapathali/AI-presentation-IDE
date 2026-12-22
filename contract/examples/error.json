@@ -1,0 +1,9 @@
+{
+  "error": {
+    "code": "PATH_OUTSIDE_PROJECT",
+    "message": "The requested path must stay inside the open project.",
+    "details": {
+      "path": "../private.txt"
+    }
+  }
+}
