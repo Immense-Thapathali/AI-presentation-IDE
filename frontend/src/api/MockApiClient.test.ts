@@ -1,0 +1,108 @@
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { MockApiClient, mockControls } from './MockApiClient'
+
+const client = new MockApiClient()
+
+beforeEach(() => {
+  mockControls.reset()
+  mockControls.setStepMs(10)
+  vi.useFakeTimers()
+})
+afterEach(() => vi.useRealTimers())
+
+describe('MockApiClient', () => {
+  it('returns contract-shaped project and health data', async () => {
+    const health = await client.health()
+    const project = await client.project()
+    expect(health.builderMode).toBe('mock')
+    expect(project.manifest.settings.aspectRatio).toBe('16:9')
+    expect(project.slides).toHaveLength(3)
+  })
+
+  it('opens and creates in-memory projects', async () => {
+    await client.openProject({ path: 'C:\\Lectures\\Demo' })
+    const project = await client.createProject({
+      path: './new',
+      title: 'New lecture',
+    })
+    expect(project.manifest.title).toBe('New lecture')
+    expect(project.slides).toHaveLength(1)
+    await expect(
+      client.readFile('template/preamble.tex'),
+    ).resolves.toHaveProperty(
+      'content',
+      expect.stringContaining('Mock SlideForge default template'),
+    )
+  })
+
+  it('rejects invalid order without mutating slides', async () => {
+    await expect(
+      client.reorderSlides(['001-title', '001-title', '003-faradays-law']),
+    ).rejects.toMatchObject({ code: 'VALIDATION_ERROR' })
+    expect((await client.project()).slides.map((slide) => slide.id)).toEqual([
+      '001-title',
+      '002-magnetic-flux',
+      '003-faradays-law',
+    ])
+  })
+
+  it('keeps project edits isolated and cancels pending jobs on project switch', async () => {
+    const path = 'slides/001-title/slide.tex'
+    await client.writeFile({ path, content: 'Only in the demo project' })
+    const job = await client.buildSlide('001-title')
+    await client.createProject({ path: './other', title: 'Other lecture' })
+    await vi.advanceTimersByTimeAsync(30)
+    expect((await client.readFile(path)).content).not.toContain(
+      'Only in the demo project',
+    )
+    expect(await client.jobs()).toEqual([])
+    await client.openProject({ path: './demo-lecture' })
+    expect((await client.readFile(path)).content).toBe(
+      'Only in the demo project',
+    )
+    expect(await client.jobs()).toContainEqual(
+      expect.objectContaining({ id: job.id, status: 'cancelled' }),
+    )
+  })
+
+  it('duplicates and deletes a slide with its metadata and source', async () => {
+    const source = '003-faradays-law'
+    const copy = await client.duplicateSlide(source)
+    const data = await client.readFile(`slides/${copy.id}/slide.json`)
+    expect(JSON.parse(data.content)).toMatchObject({
+      id: copy.id,
+      type: 'video',
+      scene: 'scene.py',
+    })
+    expect(
+      (await client.readFile(`slides/${copy.id}/scene.py`)).content,
+    ).toContain('class Scene')
+    await client.deleteSlide(copy.id)
+    await expect(client.readFile(data.path)).rejects.toMatchObject({
+      code: 'FILE_NOT_FOUND',
+    })
+  })
+
+  it('publishes progress and a diagnostic for MOCK_ERROR', async () => {
+    const names: string[] = []
+    client.subscribe((event) => names.push(event.name))
+    await client.writeFile({
+      path: 'slides/001-title/slide.tex',
+      content: 'one\nMOCK_ERROR\n',
+    })
+    const job = await client.buildSlide('001-title')
+    await vi.advanceTimersByTimeAsync(30)
+    const finished = (await client.jobs()).find((item) => item.id === job.id)
+    expect(finished?.status).toBe('failed')
+    expect(names).toEqual(
+      expect.arrayContaining([
+        'job.created',
+        'job.updated',
+        'slide.status',
+        'diagnostics.updated',
+        'project.reloaded',
+      ]),
+    )
+    expect(await client.diagnostics('001-title')).toHaveLength(1)
+  })
+})

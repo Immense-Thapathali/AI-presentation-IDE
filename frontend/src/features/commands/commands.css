@@ -1,0 +1,211 @@
+.cmd-scrim {
+  position: fixed;
+  inset: 0;
+  z-index: 100;
+  display: flex;
+  justify-content: center;
+  background: rgba(10, 12, 10, 0.5);
+}
+.cmd-scrim-center {
+  align-items: center;
+}
+.cmd-scrim-top {
+  align-items: flex-start;
+  padding-top: 12vh;
+}
+.cmd-dialog {
+  width: min(480px, calc(100vw - var(--space-5)));
+  max-height: 80vh;
+  overflow: auto;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-large);
+  background: var(--bg-elevated);
+  color: var(--text-1);
+  box-shadow: var(--shadow-popover);
+  font-size: 13px;
+}
+.cmd-dialog:focus {
+  outline: none;
+}
+.cmd-dialog-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  padding: var(--space-3) var(--space-4);
+  border-bottom: 1px solid var(--border-hairline);
+}
+.cmd-dialog-header h2 {
+  margin: 0;
+  font-size: 13px;
+  font-weight: 600;
+}
+.cmd-body {
+  display: grid;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+.cmd-field {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0;
+  padding: 0;
+  border: 0;
+}
+.cmd-field legend,
+.cmd-group-title {
+  margin: 0 0 var(--space-2);
+  padding: 0;
+  color: var(--text-2);
+  font: 600 11px var(--font-mono);
+  text-transform: uppercase;
+}
+.cmd-choice {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-2);
+  padding: var(--space-1) 0;
+}
+.cmd-choice small {
+  color: var(--text-2);
+}
+.cmd-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+}
+.cmd-row input[type='text'],
+.cmd-row input[type='number'],
+.cmd-row select {
+  min-width: 200px;
+  padding: var(--space-1) var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-small);
+  background: var(--bg-editor);
+}
+.cmd-dialog :focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.cmd-footer {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.cmd-btn {
+  padding: var(--space-1) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  background: transparent;
+  cursor: pointer;
+  transition: background var(--motion-base) var(--easing-standard);
+}
+.cmd-btn:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.cmd-btn:disabled {
+  opacity: 0.5;
+  cursor: default;
+}
+.cmd-btn-primary {
+  border-color: var(--accent-solid);
+  background: var(--accent-solid);
+  color: #fff;
+}
+.cmd-btn-primary:hover:not(:disabled) {
+  background: var(--accent-solid-hover);
+}
+.cmd-btn-ghost {
+  border-color: transparent;
+  color: var(--text-2);
+  font: 11px var(--font-mono);
+}
+.cmd-status p {
+  margin: 0;
+  color: var(--text-2);
+}
+.cmd-status {
+  min-height: 18px;
+}
+.cmd-error {
+  margin: 0;
+  min-height: 0;
+  color: var(--error);
+}
+.cmd-warn {
+  color: var(--warn) !important;
+}
+.cmd-ok {
+  color: var(--verified) !important;
+}
+.cmd-palette {
+  width: min(560px, calc(100vw - var(--space-5)));
+}
+.cmd-search {
+  width: 100%;
+  padding: var(--space-3) var(--space-4);
+  border: 0;
+  border-bottom: 1px solid var(--border-hairline);
+  background: transparent;
+  outline: none;
+}
+.cmd-list {
+  margin: 0;
+  padding: var(--space-1);
+  list-style: none;
+  max-height: 50vh;
+  overflow: auto;
+}
+.cmd-option {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-small);
+  cursor: pointer;
+}
+.cmd-option.is-active {
+  background: var(--selection);
+}
+.cmd-option.is-disabled {
+  color: var(--text-3);
+  cursor: default;
+}
+.cmd-group {
+  width: 64px;
+  color: var(--text-3);
+  font: 11px var(--font-mono);
+}
+.cmd-title {
+  flex: 1;
+}
+.cmd-empty {
+  padding: var(--space-3);
+  color: var(--text-2);
+}
+.cmd-dialog kbd {
+  padding: 0 var(--space-1);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-small);
+  background: var(--bg-sunken);
+  color: var(--text-2);
+  font: 11px var(--font-mono);
+}
+.cmd-shortcuts {
+  display: grid;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-2);
+}
+.cmd-shortcuts div {
+  display: flex;
+  justify-content: space-between;
+}
+.cmd-shortcuts dt,
+.cmd-shortcuts dd {
+  margin: 0;
+}
+@media (prefers-reduced-motion: reduce) {
+  .cmd-btn {
+    transition: none;
+  }
+}

@@ -1,11 +1,81 @@
+import {
+  Component,
+  lazy,
+  Suspense,
+  useEffect,
+  useState,
+  type ReactNode,
+} from 'react'
 import { KitchenSink } from './pages/KitchenSink'
-import { Workspace } from './components/Workspace'
+import { Welcome } from './pages/Welcome'
+import { Button, Skeleton } from './ui'
+
+const Workspace = lazy(async () => ({
+  default: (await import('./components/Workspace')).Workspace,
+}))
+const Presenter = lazy(async () => ({
+  default: (await import('./features/presenter')).Presenter,
+}))
+const PresenterView = lazy(async () => ({
+  default: (await import('./features/presenter')).PresenterView,
+}))
+
+class ScreenBoundary extends Component<
+  { children: ReactNode },
+  { error: string | null }
+> {
+  state = { error: null }
+
+  static getDerivedStateFromError(error: Error) {
+    return { error: error.message || 'Unexpected error.' }
+  }
+
+  render() {
+    const { error } = this.state
+    return error ? (
+      <main className="error-banner" role="alert">
+        SlideForge could not open this screen: {error}
+        <Button onClick={() => window.location.reload()}>Reload</Button>
+        <a href="/">Return home</a>
+      </main>
+    ) : (
+      this.props.children
+    )
+  }
+}
 
 function App() {
-  if (window.location.pathname === '/kitchen-sink') {
-    return <KitchenSink />
-  }
-  return <Workspace />
+  const [path, setPath] = useState(window.location.pathname)
+  useEffect(() => {
+    const onPopState = () => setPath(window.location.pathname)
+    window.addEventListener('popstate', onPopState)
+    return () => window.removeEventListener('popstate', onPopState)
+  }, [])
+  const screen =
+    path === '/kitchen-sink' ? (
+      <KitchenSink />
+    ) : path === '/workspace' ? (
+      <Workspace />
+    ) : path === '/present' ? (
+      <Presenter />
+    ) : path === '/presenter-view' ? (
+      <PresenterView />
+    ) : (
+      <Welcome />
+    )
+  return (
+    <ScreenBoundary key={path}>
+      <Suspense
+        fallback={
+          <main aria-label="Loading screen">
+            <Skeleton />
+          </main>
+        }
+      >
+        {screen}
+      </Suspense>
+    </ScreenBoundary>
+  )
 }
 
 export default App

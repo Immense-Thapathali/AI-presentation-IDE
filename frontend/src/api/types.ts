@@ -1,0 +1,41 @@
+import type { components } from './generated/contract'
+
+export type Schemas = components['schemas']
+export type SlideId = Schemas['SlideId']
+export type SlideType = Schemas['SlideType']
+export type SlideStatus = Schemas['SlideStatus']
+export type SlideSummary = Schemas['SlideSummary']
+export type Health = Schemas['Health']
+export type Job = Schemas['Job']
+export type VideoQuality = NonNullable<Job['quality']>
+export type ExportOptions = {
+  depthFilter: 'full' | 'core' | 'skip-appendix'
+  videoSlides: 'skip' | 'placeholder'
+}
+export type JobLog = Schemas['JobLogEventData']
+export type Diagnostic = Schemas['Diagnostic']
+export type FileNode = Schemas['FileNode']
+export type FileContent = Schemas['FileContent']
+export type ProjectManifest = Omit<Schemas['slideforge.schema'], '$defs'>
+export type Project = Omit<Schemas['Project'], 'manifest'> & {
+  manifest: ProjectManifest
+}
+export type ApiError = Schemas['Error']
+export type ProjectOpenRequest = { path: string }
+export type ProjectCreateRequest = { path: string; title: string }
+export type CreateSlideRequest = {
+  type: SlideType
+  title: string
+  afterId?: SlideId | null
+}
+
+export type ApiEvent =
+  | { name: 'job.created' | 'job.updated'; data: Schemas['JobEventData'] }
+  | { name: 'job.log'; data: Schemas['JobLogEventData'] }
+  | { name: 'slide.status'; data: Schemas['SlideStatusEventData'] }
+  | {
+      name: 'diagnostics.updated'
+      data: Schemas['DiagnosticsUpdatedEventData']
+    }
+  | { name: 'file.changed'; data: Schemas['FileChangedEventData'] }
+  | { name: 'project.reloaded'; data: { project: Project } }
