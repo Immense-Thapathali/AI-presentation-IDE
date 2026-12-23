@@ -1,4 +1,4 @@
-import { useMemo, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useState, type CSSProperties } from 'react'
 import type { Diagnostic, Health, Job } from '../../api/types'
 import { Badge, Button, EmptyState, Tabs } from '../../ui'
 import { logLevel, type ConsoleLogLine, type LogLevel } from './logLevel'
@@ -38,6 +38,12 @@ const tabLabels: Record<ConsoleTab, string> = {
   jobs: 'Jobs',
   toolchain: 'Toolchain',
 }
+const logFilters = [
+  { value: 'all', label: 'All' },
+  { value: 'info', label: 'Info' },
+  { value: 'warn', label: 'Warn' },
+  { value: 'error', label: 'Error' },
+] as const
 const active = (j: Job) => j.status === 'queued' || j.status === 'running'
 
 export function BuildConsole({
@@ -54,9 +60,9 @@ export function BuildConsole({
   const [inner, setInner] = useState<ConsoleTab>('log')
   const [filter, setFilter] = useState<'all' | LogLevel>('all')
   const [jobFilter, setJobFilter] = useState('')
+  const logFilterName = useId()
   const current = tab ?? inner
-  const select = (v: string) => {
-    const next = v as ConsoleTab
+  const select = (next: ConsoleTab) => {
     if (tab === undefined) setInner(next)
     onTabChange?.(next)
   }
@@ -94,24 +100,34 @@ export function BuildConsole({
         background: 'var(--bg-panel)',
       }}
     >
-      <Tabs items={items} value={current} onChange={select} label="Console" />
-      <div role="tabpanel" style={{ flex: 1, minHeight: 0, overflow: 'auto' }}>
+      <Tabs
+        items={items}
+        value={current}
+        onChange={select}
+        label="Console"
+        focusPanel={current !== 'log'}
+        panelStyle={{ flex: 1, minHeight: 0, overflow: 'auto' }}
+      >
         {current === 'log' ? (
           <>
             <div style={row}>
-              <Tabs
-                label="Log level"
-                value={filter}
-                onChange={(v) => setFilter(v as 'all' | LogLevel)}
-                items={[
-                  { value: 'all', label: 'All' },
-                  { value: 'info', label: 'Info' },
-                  { value: 'warn', label: 'Warn' },
-                  { value: 'error', label: 'Error' },
-                ]}
-              />
+              <div className="tabs" role="radiogroup" aria-label="Log level">
+                {logFilters.map(({ value, label }) => (
+                  <label key={value} className="log-level-filter">
+                    <input
+                      className="sr-only"
+                      type="radio"
+                      name={logFilterName}
+                      checked={filter === value}
+                      onChange={() => setFilter(value)}
+                    />
+                    <span>{label}</span>
+                  </label>
+                ))}
+              </div>
               <select
                 aria-label="Filter by job"
+                className="console-job-filter"
                 value={jobFilter}
                 onChange={(e) => setJobFilter(e.target.value)}
               >
@@ -293,7 +309,7 @@ export function BuildConsole({
             </>
           )
         ) : null}
-      </div>
+      </Tabs>
     </section>
   )
 }

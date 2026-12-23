@@ -41,7 +41,7 @@ export function buildCommands({
       `${mod()}Enter`,
     ),
     host('build-all', 'Build all', 'Build', actions.buildAll),
-    host('new-slide', 'New slide', 'Slides', actions.newSlide),
+    host('new-slide', 'New text slide', 'Slides', actions.newSlide),
     host(
       'duplicate-slide',
       'Duplicate slide',
@@ -68,8 +68,6 @@ export function buildCommands({
       actions.setView && (() => actions.setView!('preview')),
     ),
     host('present', 'Present', 'Present', actions.present),
-    host('pen', 'Toggle pen', 'Present', actions.togglePen),
-    host('laser', 'Toggle laser pointer', 'Present', actions.toggleLaser),
     {
       id: 'export-pdf',
       title: 'Export PDF…',
@@ -104,6 +102,18 @@ export function buildShortcuts(extra: ShortcutEntry[] = []): ShortcutEntry[] {
     { group: 'Palette', label: 'Move selection', keys: '↑ ↓' },
     { group: 'Palette', label: 'Run command', keys: 'Enter' },
     { group: 'Build', label: 'Build slide', keys: `${mod()}Enter` },
+    { group: 'Source', label: 'Save the current file', keys: `${mod()}S` },
+    { group: 'Source', label: 'Reorder the selected slide', keys: 'Alt+↑ / ↓' },
+    { group: 'Presenter', label: 'Next step', keys: '→ / Space / Page Down' },
+    { group: 'Presenter', label: 'Previous step', keys: '← / Page Up' },
+    { group: 'Presenter', label: 'First / last step', keys: 'Home / End' },
+    { group: 'Presenter', label: 'Jump to slide', keys: 'G' },
+    { group: 'Presenter', label: 'Blackout', keys: 'B' },
+    { group: 'Presenter', label: 'Toggle fullscreen', keys: 'F' },
+    { group: 'Presenter', label: 'Show notes / timer', keys: 'N / T' },
+    { group: 'Presenter', label: 'Toggle pen / clear ink', keys: 'P / C' },
+    { group: 'Presenter', label: 'Laser pointer', keys: 'Hold L' },
+    { group: 'Presenter', label: 'Exit presentation', keys: 'Esc' },
     ...extra,
   ]
 }

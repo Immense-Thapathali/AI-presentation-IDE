@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react'
+import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
+import { Search } from 'lucide-react'
 import {
   api,
   apiMode,
@@ -6,16 +7,12 @@ import {
   type ExportOptions,
   type SlideSummary,
   type SlideType,
+  type VideoQuality,
 } from '../api'
 import { useWorkspace } from '../hooks/useWorkspace'
 import { navigate } from '../routing'
-import { Badge, Button, Skeleton, SplitPane, Toast } from '../ui'
-import {
-  SourceEditor,
-  SourceExplorer,
-  isDirty,
-  useSourceWorkspace,
-} from '../features/source'
+import { Badge, Button, IconButton, Skeleton, SplitPane, Toast } from '../ui'
+import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
 import { useBuildOutputs } from '../features/output/useBuildOutputs'
@@ -27,9 +24,14 @@ import {
   type CommandDialog,
   type ExportStatus,
   type ViewPreset,
+  type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
 import './workspace.css'
+
+const SourceEditor = lazy(async () => ({
+  default: (await import('../features/source/SourceEditor')).SourceEditor,
+}))
 
 function VideoCaption({ slide }: { slide: SlideSummary | null }) {
   const [caption, setCaption] = useState('')
@@ -91,16 +93,23 @@ export function Workspace() {
   useSourceSession()
   const { setAutosave } = source
   const { settings } = useSettings()
-  const [view, setView] = useState<ViewPreset>('split')
+  const view = settings.view
+  const setView = (view: ViewPreset) => settingsStore.update({ view })
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>('log')
   const [dialog, setDialog] = useState<CommandDialog>(null)
   const [preflight, setPreflight] = useState(false)
   const [creating, setCreating] = useState<SlideType | null>(null)
   const [deleting, setDeleting] = useState<SlideSummary | null>(null)
   const [notice, setNotice] = useState('')
+  const [previewStep, setPreviewStep] = useState<{
+    key: string
+    page: number
+  }>()
   const busy = jobs.some(
     (job) => job.status === 'queued' || job.status === 'running',
   )
+  const dirty = Object.values(source.buffers).some(isDirty)
+  const modalOpen = preflight || creating !== null || deleting !== null
   const actionPending = useRef(false)
   const selected =
     project?.slides.find((slide) => slide.id === selectedId) ?? null
@@ -110,6 +119,11 @@ export function Workspace() {
     jobs,
   )
   const output = selected ? (outputs.get(selected.id) ?? null) : null
+  const pdfOutput =
+    output && output !== 'unavailable' && output.type === 'text' ? output : null
+  const pdfKey = `${selectedId}:${pdfOutput?.version}`
+  const pdfPage = previewStep?.key === pdfKey ? previewStep.page : 1
+  const setPdfPage = (page: number) => setPreviewStep({ key: pdfKey, page })
   const latestExport = jobs.find((job) => job.kind === 'export-pdf')
   const exportStatus: ExportStatus | undefined = latestExport
     ? {
@@ -140,10 +154,17 @@ export function Workspace() {
     return () => window.clearTimeout(timer)
   }, [notice])
 
+  useEffect(() => {
+    if (!dirty) return
+    const warn = (event: BeforeUnloadEvent) => event.preventDefault()
+    window.addEventListener('beforeunload', warn)
+    return () => window.removeEventListener('beforeunload', warn)
+  }, [dirty])
+
   const build = useCallback(
     (id: string | null) => {
       if (busy || buildUnavailable || actionPending.current || !project) return
-      if (Object.values(source.buffers).some(isDirty)) {
+      if (dirty) {
         setNotice('Save your changes before building.')
         return
       }
@@ -153,7 +174,7 @@ export function Workspace() {
         actionPending.current = false
       })
     },
-    [buildUnavailable, busy, project, run, source.buffers],
+    [buildUnavailable, busy, dirty, project, run],
   )
   useEffect(() => {
     const handle = (event: KeyboardEvent) => {
@@ -165,7 +186,7 @@ export function Workspace() {
         (!event.ctrlKey && !event.metaKey) ||
         !selectedId ||
         dialog ||
-        preflight
+        modalOpen
       )
         return
       event.preventDefault()
@@ -174,7 +195,7 @@ export function Workspace() {
     }
     window.addEventListener('keydown', handle, true)
     return () => window.removeEventListener('keydown', handle, true)
-  }, [build, dialog, preflight, selectedId])
+  }, [build, dialog, modalOpen, selectedId])
 
   function jump(problem: Diagnostic) {
     if (!problem.file) return
@@ -190,36 +211,61 @@ export function Workspace() {
     return { jobId: job.id }
   }
 
-  const editor = <SourceEditor />
+  function toggleTheme() {
+    settingsStore.update({
+      theme: resolveTheme(settings.theme) === 'paper' ? 'graphite' : 'paper',
+    })
+  }
+
+  function openWelcome() {
+    if (!dirty || window.confirm('Leave the workspace with unsaved edits?'))
+      navigate('/')
+  }
+
+  function verifyVideo(id: string, verified: boolean) {
+    void run(async () => {
+      const result = await api.verifyVideo(id, verified)
+      setNotice(
+        result.verified
+          ? 'Video marked verified.'
+          : 'Video verification cleared.',
+      )
+    })
+  }
+
+  function renderVideo(id: string, quality: VideoQuality) {
+    if (dirty) {
+      setNotice('Save your changes before rendering.')
+      return
+    }
+    setConsoleTab('jobs')
+    void run(() => api.renderVideo(id, quality))
+  }
+
+  function cancelJob(id: string) {
+    void run(() => api.cancelJob(id))
+  }
+
+  const editor = (
+    <Suspense fallback={<Skeleton />}>
+      <SourceEditor />
+    </Suspense>
+  )
   const preview = (
     <div className="studio-preview">
       <PreviewPane
         slide={selected}
         output={output}
         checkingOutput={checking}
+        page={pdfPage}
+        onPageChange={setPdfPage}
         busy={busy || buildUnavailable}
         diagnosticCount={selectedId ? diagnostics[selectedId]?.length : 0}
         resolveArtifact={(id, file) => api.artifactUrl(id, file)}
         onShowDiagnostics={() => setConsoleTab('problems')}
         onBuild={(id) => build(id)}
-        onRenderVideo={(id, quality) => {
-          if (Object.values(source.buffers).some(isDirty)) {
-            setNotice('Save your changes before rendering.')
-            return
-          }
-          setConsoleTab('jobs')
-          void run(() => api.renderVideo(id, quality))
-        }}
-        onVerifyVideo={(id, verified) =>
-          void run(async () => {
-            const result = await api.verifyVideo(id, verified)
-            setNotice(
-              result.verified
-                ? 'Video marked verified.'
-                : 'Video verification cleared.',
-            )
-          })
-        }
+        onRenderVideo={renderVideo}
+        onVerifyVideo={verifyVideo}
       />
       {output && output !== 'unavailable' && output.type === 'video' && (
         <VideoCaption key={selectedId} slide={selected} />
@@ -227,13 +273,37 @@ export function Workspace() {
     </div>
   )
   const openPresentation = () => setPreflight(true)
-  const extras = [
+  const selectedIndex =
+    project?.slides.findIndex((slide) => slide.id === selectedId) ?? -1
+  const extras: WorkspaceCommand[] = [
+    {
+      id: 'welcome',
+      title: 'Open project from Welcome',
+      group: 'File',
+      run: openWelcome,
+    },
+    { id: 'theme', title: 'Toggle theme', group: 'View', run: toggleTheme },
+    {
+      id: 'autosave',
+      title: settings.autosave ? 'Disable autosave' : 'Enable autosave',
+      group: 'Source',
+      run: () => settingsStore.update({ autosave: !settings.autosave }),
+    },
     {
       id: 'new-video',
       title: 'New video slide',
       group: 'Slides',
       disabled: !project,
       run: () => setCreating('video'),
+    },
+    {
+      id: 'save-all',
+      title: 'Save all sources',
+      group: 'Source',
+      disabled: !dirty,
+      run: () => {
+        void source.saveAll()
+      },
     },
     {
       id: 'save',
@@ -249,7 +319,7 @@ export function Workspace() {
       id: 'move-up',
       title: 'Move slide up',
       group: 'Source',
-      disabled: !selectedId,
+      disabled: selectedIndex <= 0,
       run: () => {
         if (selectedId) void source.moveSlide(selectedId, -1)
       },
@@ -258,7 +328,8 @@ export function Workspace() {
       id: 'move-down',
       title: 'Move slide down',
       group: 'Source',
-      disabled: !selectedId,
+      disabled:
+        selectedIndex < 0 || selectedIndex >= (project?.slides.length ?? 0) - 1,
       run: () => {
         if (selectedId) void source.moveSlide(selectedId, 1)
       },
@@ -275,7 +346,71 @@ export function Workspace() {
       group: 'Build',
       run: () => setConsoleTab('jobs'),
     },
+    {
+      id: 'build-log',
+      title: 'Show build log',
+      group: 'Build',
+      run: () => setConsoleTab('log'),
+    },
+    {
+      id: 'toolchain',
+      title: 'Show toolchain',
+      group: 'Build',
+      run: () => setConsoleTab('toolchain'),
+    },
+    ...jobs
+      .filter((job) => job.status === 'queued' || job.status === 'running')
+      .map((job): WorkspaceCommand => ({
+        id: `cancel-${job.id}`,
+        title: `Cancel ${job.kind.replaceAll('-', ' ')}${job.slideId ? ` · ${job.slideId}` : ''}`,
+        group: 'Build',
+        run: () => cancelJob(job.id),
+      })),
   ]
+  if (pdfOutput) {
+    extras.push(
+      {
+        id: 'previous-overlay',
+        title: 'Previous PDF overlay page',
+        group: 'View',
+        disabled: pdfPage <= 1,
+        run: () => setPdfPage(pdfPage - 1),
+      },
+      {
+        id: 'next-overlay',
+        title: 'Next PDF overlay page',
+        group: 'View',
+        disabled: pdfPage >= pdfOutput.pageCount,
+        run: () => setPdfPage(pdfPage + 1),
+      },
+    )
+  }
+  if (
+    selected?.type === 'video' &&
+    output &&
+    output !== 'unavailable' &&
+    output.type === 'video'
+  ) {
+    const ready = selected.status === 'ready' && !busy && !buildUnavailable
+    extras.push(
+      {
+        id: 'verify-video',
+        title: selected.verified
+          ? 'Clear video verification'
+          : 'Mark video verified',
+        group: 'Build',
+        disabled: !ready,
+        run: () => verifyVideo(selected.id, !selected.verified),
+      },
+      {
+        id: 'render-final',
+        title: 'Render final video quality',
+        group: 'Build',
+        disabled: !ready || !selected.verified || output.quality === 'high',
+        run: () => renderVideo(selected.id, 'high'),
+      },
+    )
+  }
 
   return (
     <div className="app-shell slideforge-studio">
@@ -293,11 +428,7 @@ export function Workspace() {
             )
               return
             event.preventDefault()
-            if (
-              !Object.values(source.buffers).some(isDirty) ||
-              window.confirm('Leave the workspace with unsaved edits?')
-            )
-              navigate('/')
+            openWelcome()
           }}
         >
           <span className="brand-mark" aria-hidden="true">
@@ -353,17 +484,7 @@ export function Workspace() {
             <option value="code">Code only</option>
             <option value="preview">Preview only</option>
           </select>
-          <Button
-            size="small"
-            onClick={() =>
-              settingsStore.update({
-                theme:
-                  resolveTheme(settings.theme) === 'paper'
-                    ? 'graphite'
-                    : 'paper',
-              })
-            }
-          >
+          <Button size="small" onClick={toggleTheme}>
             Theme
           </Button>
           <Button
@@ -376,6 +497,12 @@ export function Workspace() {
           <Button size="small" onClick={() => setDialog('settings')}>
             Settings
           </Button>
+          <IconButton
+            label="Command palette"
+            onClick={() => setDialog('palette')}
+          >
+            <Search size={14} aria-hidden="true" />
+          </IconButton>
           <Button
             size="small"
             tone="primary"
@@ -437,7 +564,7 @@ export function Workspace() {
           toolchain={health}
           tab={consoleTab}
           onTabChange={setConsoleTab}
-          onCancelJob={(id) => void run(() => api.cancelJob(id))}
+          onCancelJob={cancelJob}
           onJumpToProblem={jump}
         />
       </div>
@@ -474,6 +601,7 @@ export function Workspace() {
         }}
         dialog={dialog}
         apiMode={apiMode}
+        shortcutsBlocked={modalOpen}
         onDialogChange={setDialog}
         exportStatus={exportStatus}
         onExport={project && !buildUnavailable ? exportPdf : undefined}

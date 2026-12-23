@@ -1,0 +1,143 @@
+import { expect, test } from '@playwright/test'
+import { SETTINGS_STORAGE_KEY } from '../src/features/commands/settingsStore'
+
+test('loads PDF.js in Preview only and defers the editor until Split', async ({
+  page,
+}) => {
+  await page.addInitScript((key) => {
+    localStorage.setItem(key, JSON.stringify({ view: 'preview' }))
+  }, SETTINGS_STORAGE_KEY)
+  const modules = new Set<string>()
+  page.on('request', (request) => {
+    modules.add(new URL(request.url()).pathname)
+  })
+  await page.goto('/')
+  const demo = page.getByRole('button', { name: 'Open demo project' })
+  await expect(demo).toBeVisible()
+  await page.waitForLoadState('load')
+  expect(modules.has('/src/components/Workspace.tsx')).toBe(false)
+  expect(Array.from(modules).some((path) => path.includes('pdf.worker'))).toBe(
+    false,
+  )
+
+  await demo.click()
+  await expect(page.locator('.studio-preview canvas')).toBeVisible()
+  const editorModule = '/src/features/source/SourceEditor.tsx'
+  expect(modules.has(editorModule)).toBe(false)
+  expect(Array.from(modules).some((path) => path.includes('pdf.worker'))).toBe(
+    true,
+  )
+  await page
+    .getByRole('combobox', { name: 'View preset' })
+    .selectOption('split')
+  await expect(page.locator('.cm-content')).toBeVisible()
+  expect(modules.has(editorModule)).toBe(true)
+})
+
+test('recovers from an invalid project path and offers a build for an empty preview', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/')
+  await page
+    .getByRole('textbox', { name: 'Project path', exact: true })
+    .fill(' ')
+  await page.getByRole('button', { name: 'Open project', exact: true }).click()
+  const alert = page.getByRole('alert')
+  await expect(alert).toContainText('Project path is required.')
+  if (process.env.F7_SCREENSHOT === '1') {
+    await page.screenshot({ path: testInfo.outputPath('f7-open-error.png') })
+  }
+  await page.getByRole('button', { name: 'Open demo project' }).click()
+  await expect(page).toHaveURL(/\/workspace$/)
+  await expect(alert).toHaveCount(0)
+  await page.getByRole('button', { name: /Faraday.s Law/ }).click()
+  const preview = page.locator('.studio-preview')
+  await expect(preview.getByText('Not built yet')).toBeVisible()
+  await expect(
+    preview.getByRole('button', { name: 'Build slide', exact: true }),
+  ).toBeEnabled()
+  if (process.env.F7_SCREENSHOT === '1') {
+    await page.screenshot({ path: testInfo.outputPath('f7-empty-preview.png') })
+  }
+})
+
+test('changes view from the palette and restores settings after reload', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/workspace')
+  const launcher = page.getByRole('button', { name: 'Command palette' })
+  await launcher.click()
+  const search = page.getByRole('combobox', { name: 'Search commands' })
+  await expect(search).toBeFocused()
+  await search.fill('view code')
+  await search.press('Enter')
+  const view = page.getByRole('combobox', { name: 'View preset' })
+  await expect(view).toHaveValue('code')
+  await expect(page.locator('.studio-preview')).toHaveCount(0)
+  await expect(launcher).toBeFocused()
+
+  const settings = page.getByRole('button', { name: 'Settings', exact: true })
+  await settings.click()
+  const dialog = page.getByRole('dialog', { name: 'Settings' })
+  await dialog.getByRole('combobox', { name: 'Theme' }).selectOption('paper')
+  await dialog.getByLabel('Editor font size').fill('18')
+  if (process.env.F7_SCREENSHOT === '1') {
+    await page.screenshot({ path: testInfo.outputPath('f7-settings.png') })
+  }
+  await dialog.getByLabel('Editor font size').press('Escape')
+  await expect(settings).toBeFocused()
+  await page.reload()
+  await expect(view).toHaveValue('code')
+  await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper')
+  await expect(page.locator('.cm-editor')).toHaveCSS('font-size', '18px')
+})
+
+test('returns focus to the palette launcher after a slide dialog', async ({
+  page,
+}) => {
+  await page.goto('/workspace')
+  const launcher = page.getByRole('button', { name: 'Command palette' })
+  await expect(
+    page.getByRole('button', { name: 'Text', exact: true }),
+  ).toBeEnabled()
+  await launcher.click()
+  const search = page.getByRole('combobox', { name: 'Search commands' })
+  await search.fill('new text slide')
+  await search.press('Enter')
+  const title = page
+    .getByRole('dialog', { name: 'New text slide' })
+    .getByRole('textbox', { name: 'Title' })
+  await expect(title).toBeFocused()
+  await title.press('Escape')
+  await expect(launcher).toBeFocused()
+})
+
+test('shows presenter shortcuts and filters unavailable slides before presenting', async ({
+  page,
+}, testInfo) => {
+  await page.goto('/workspace')
+  await page.getByRole('button', { name: 'Command palette' }).focus()
+  await page.keyboard.press('?')
+  const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
+  await expect(help.getByText('Laser pointer', { exact: true })).toBeVisible()
+  await expect(help.getByText('Save the current file')).toBeVisible()
+  if (process.env.F7_SCREENSHOT === '1') {
+    await page.screenshot({ path: testInfo.outputPath('f7-shortcuts.png') })
+  }
+  await page.keyboard.press('Escape')
+  await expect(help).toHaveCount(0)
+
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  const preflight = page.getByRole('dialog', { name: 'Presentation preflight' })
+  await expect(preflight.getByText('2 of 3 slides available')).toBeVisible()
+  await expect(preflight.getByText('Never built')).toBeVisible()
+  await page.keyboard.press('Control+k')
+  await expect(preflight).toBeVisible()
+  await expect(page.getByRole('dialog')).toHaveCount(1)
+  await preflight.getByLabel('Slide depth').selectOption('core')
+  await expect(preflight.getByText('2 of 2 slides available')).toBeVisible()
+  await expect(preflight.getByText('Never built')).toHaveCount(0)
+  if (process.env.F7_SCREENSHOT === '1') {
+    await page.screenshot({ path: testInfo.outputPath('f7-preflight.png') })
+  }
+})

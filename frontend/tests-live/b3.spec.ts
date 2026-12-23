@@ -219,8 +219,13 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       if (number < 3) await next.click()
     }
     await expect(next).toBeDisabled()
-    await previous.click()
+    const launcher = controls.getByRole('button', { name: 'Command palette' })
+    await launcher.click()
+    const search = page.getByRole('combobox', { name: 'Search commands' })
+    await search.fill('previous pdf overlay')
+    await search.press('Enter')
     await expect(preview.getByText('Page 2 / 3', { exact: true })).toBeVisible()
+    await expect(launcher).toBeFocused()
     await capture(page, 'f6-live-overlays.png')
   })
 

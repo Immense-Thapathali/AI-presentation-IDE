@@ -1,7 +1,11 @@
 import {
+  useEffect,
   useId,
+  useLayoutEffect,
+  useRef,
   useState,
   type ButtonHTMLAttributes,
+  type CSSProperties,
   type ReactNode,
 } from 'react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
@@ -45,31 +49,81 @@ export function IconButton({ label, children, ...props }: IconButtonProps) {
   )
 }
 
-export function Tabs({
+export function Tabs<Value extends string>({
   items,
   value,
   onChange,
   label = 'Sections',
+  children,
+  panelClassName,
+  panelStyle,
+  focusPanel = false,
 }: {
-  items: { value: string; label: string }[]
-  value: string
-  onChange: (value: string) => void
+  items: readonly { value: Value; label: string }[]
+  value: Value
+  onChange: (value: Value) => void
   label?: string
+  children: ReactNode
+  panelClassName?: string
+  panelStyle?: CSSProperties
+  focusPanel?: boolean
 }) {
+  const id = useId()
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
+    <>
+      <div className="tabs" role="tablist" aria-label={label}>
+        {items.map((item, index) => (
+          <button
+            id={`${id}-tab-${item.value}`}
+            role="tab"
+            aria-selected={value === item.value}
+            aria-controls={`${id}-panel-${item.value}`}
+            tabIndex={value === item.value ? 0 : -1}
+            type="button"
+            key={item.value}
+            onClick={() => onChange(item.value)}
+            onKeyDown={(event) => {
+              let next: number
+              switch (event.key) {
+                case 'ArrowLeft':
+                  next = (index - 1 + items.length) % items.length
+                  break
+                case 'ArrowRight':
+                  next = (index + 1) % items.length
+                  break
+                case 'Home':
+                  next = 0
+                  break
+                case 'End':
+                  next = items.length - 1
+                  break
+                default:
+                  return
+              }
+              event.preventDefault()
+              onChange(items[next].value)
+              document.getElementById(`${id}-tab-${items[next].value}`)?.focus()
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
       {items.map((item) => (
-        <button
-          role="tab"
-          aria-selected={value === item.value}
-          type="button"
+        <div
+          id={`${id}-panel-${item.value}`}
+          role="tabpanel"
+          aria-labelledby={`${id}-tab-${item.value}`}
+          hidden={value !== item.value}
+          tabIndex={value === item.value && focusPanel ? 0 : undefined}
+          className={value === item.value ? panelClassName : undefined}
+          style={value === item.value ? panelStyle : undefined}
           key={item.value}
-          onClick={() => onChange(item.value)}
         >
-          {item.label}
-        </button>
+          {value === item.value ? children : undefined}
+        </div>
       ))}
-    </div>
+    </>
   )
 }
 
@@ -78,13 +132,44 @@ export function Tooltip({
   children,
 }: {
   label: string
-  children: ReactNode
+  children: (props: { 'aria-describedby': string }) => ReactNode
 }) {
   const id = useId()
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const visible = (hovered || focused) && !dismissed
+
+  useEffect(() => {
+    if (!visible) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDismissed(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [visible])
+
   return (
-    <span className="tooltip-wrap" aria-describedby={id}>
-      {children}
-      <span className="tooltip" role="tooltip" id={id}>
+    <span
+      className="tooltip-wrap"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => {
+        setHovered(false)
+        if (!focused) setDismissed(false)
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false)
+        if (!hovered) setDismissed(false)
+      }}
+    >
+      {children({ 'aria-describedby': id })}
+      <span
+        className="tooltip"
+        role="tooltip"
+        data-visible={visible || undefined}
+        id={id}
+      >
         {label}
       </span>
     </span>
@@ -102,26 +187,77 @@ export function Dialog({
   onClose: () => void
   children: ReactNode
 }) {
-  if (!open) return null
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!open || !dialog) return
+
+    const opener = document.activeElement
+    dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+
+    return () => {
+      dialog.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [open])
+
   return (
-    <div className="dialog-backdrop" role="presentation" onMouseDown={onClose}>
-      <div
-        className="dialog"
-        role="dialog"
-        aria-modal="true"
-        aria-label={title}
-        onKeyDown={(event) => {
-          if (event.key === 'Escape') onClose()
-        }}
-        onMouseDown={(event) => event.stopPropagation()}
-      >
-        <div className="dialog-heading">
-          <h2>{title}</h2>
-          <Button onClick={onClose}>Close</Button>
-        </div>
-        {children}
-      </div>
-    </div>
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        const { left, right, top, bottom } =
+          event.currentTarget.getBoundingClientRect()
+        if (
+          event.clientX < left ||
+          event.clientX > right ||
+          event.clientY < top ||
+          event.clientY > bottom
+        )
+          onClose()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || event.defaultPrevented) return
+        const items = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'a[href], button, input, select, textarea, summary, [contenteditable], [tabindex]',
+          ),
+        ).filter(
+          (element) =>
+            element.tabIndex >= 0 &&
+            !element.matches(':disabled') &&
+            !element.closest('[inert]') &&
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).visibility === 'visible',
+        )
+        const first = items[0]
+        const last = items.at(-1)
+        const leaving = event.shiftKey ? first : last
+        if (document.activeElement !== leaving) return
+        event.preventDefault()
+        const next = event.shiftKey ? last : first
+        next?.focus()
+      }}
+    >
+      {open && (
+        <>
+          <div className="dialog-heading">
+            <h2 id={titleId}>{title}</h2>
+            <Button onClick={onClose}>Close</Button>
+          </div>
+          {children}
+        </>
+      )}
+    </dialog>
   )
 }
 

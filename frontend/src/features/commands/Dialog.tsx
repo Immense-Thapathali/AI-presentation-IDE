@@ -1,8 +1,13 @@
-import { useEffect, useRef, type KeyboardEvent, type ReactNode } from 'react'
+import {
+  useLayoutEffect,
+  useRef,
+  type KeyboardEvent,
+  type ReactNode,
+} from 'react'
 import './commands.css'
 
 const FOCUSABLE =
-  'button:not(:disabled),input:not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
+  'a[href],button:not(:disabled),input:not([type="hidden"]):not(:disabled),select:not(:disabled),textarea:not(:disabled),[tabindex]:not([tabindex="-1"])'
 
 interface DialogProps {
   title: string
@@ -24,7 +29,7 @@ export function Dialog({
 }: DialogProps) {
   const ref = useRef<HTMLDivElement>(null)
 
-  useEffect(() => {
+  useLayoutEffect(() => {
     const previous = document.activeElement as HTMLElement | null
     const el = ref.current
     const target =
@@ -32,7 +37,9 @@ export function Dialog({
       el?.querySelector<HTMLElement>(FOCUSABLE) ||
       el
     target?.focus()
-    return () => previous?.focus?.()
+    return () => {
+      if (previous?.isConnected) previous.focus()
+    }
   }, [initialFocus])
 
   const onKeyDown = (e: KeyboardEvent<HTMLDivElement>) => {
@@ -45,8 +52,11 @@ export function Dialog({
     if (e.key !== 'Tab') return
     const items = Array.from(
       ref.current?.querySelectorAll<HTMLElement>(FOCUSABLE) ?? [],
-    )
-    if (items.length === 0) return
+    ).filter((item) => item.tabIndex >= 0 && !item.closest('[hidden], [inert]'))
+    if (items.length === 0) {
+      e.preventDefault()
+      return
+    }
     const first = items[0]
     const last = items[items.length - 1]
     if (e.shiftKey && document.activeElement === first) {
