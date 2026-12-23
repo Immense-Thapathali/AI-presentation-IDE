@@ -1,10 +1,9 @@
 import { useId, useState } from 'react'
-import { api, apiMode } from '../../api'
-import type { Project } from '../../api'
+import { api, type Job, type Project } from '../../api'
 import { Badge, Button } from '../../ui'
+import { useBuildOutputs } from '../output/useBuildOutputs'
 import {
   buildDeck,
-  canPresent,
   DEPTH_OPTIONS,
   filterSlides,
   type DepthFilter,
@@ -16,32 +15,42 @@ import './presenter.css'
 export function PresentPreflight({
   open,
   project,
+  jobs,
   onClose,
   onStart,
-  builderMode,
 }: {
   open: boolean
   project: Project | null
+  jobs: readonly Job[]
   onClose: () => void
   onStart: () => void
-  builderMode?: 'real' | 'mock'
 }) {
   const [filter, setFilter] = useState<DepthFilter>('full')
   const [fullscreen, setFullscreen] = useState(true)
   const depthId = useId()
-  const mock = apiMode === 'mock' || builderMode === 'mock'
   const included = filterSlides(project?.slides ?? [], filter)
-  const warnings = included.filter((slide) => slide.status !== 'ready')
-  const available = included.filter((slide) => canPresent(slide, mock)).length
+  const waitingForBuild = jobs.some(
+    (job) =>
+      job.kind !== 'export-pdf' &&
+      (job.status === 'queued' || job.status === 'running'),
+  )
+  const { checking, outputs } = useBuildOutputs(
+    open && !waitingForBuild ? (project?.manifest ?? null) : null,
+    included,
+    jobs,
+  )
+  const slides = buildDeck(included, outputs, (id, file) =>
+    api.artifactUrl(id, file),
+  )
+  const available = new Set(slides.map(({ id }) => id))
+  const warnings = included.filter(
+    (slide) => slide.status !== 'ready' || !available.has(slide.id),
+  )
 
   const start = () => {
-    if (!project || !available) return
-    const slides = buildDeck(included, mock, (id, file) =>
-      api.artifactUrl(id, file),
-    )
+    if (!project || !slides.length) return
     beginPresentation({
       title: project.manifest.title,
-      mock,
       slides,
     })
     if (fullscreen) {
@@ -87,26 +96,40 @@ export function PresentPreflight({
         aria-label="Build readiness"
       >
         <div className="presenter-section-label">Build readiness</div>
-        {mock && (
-          <p className="presenter-muted">Mock output · No real render</p>
+        {slides.some((slide) => slide.mock) && (
+          <p className="presenter-muted">
+            Includes mock output · No real render for mock slides
+          </p>
         )}
-        {warnings.length ? (
+        {waitingForBuild || checking ? (
+          <p className="presenter-muted" role="status">
+            {waitingForBuild
+              ? 'Waiting for builds to finish…'
+              : 'Checking saved build outputs…'}
+          </p>
+        ) : warnings.length ? (
           <ul>
             {warnings.map((slide) => (
               <li key={slide.id}>
                 <span>{slide.title}</span>
                 <Badge tone={slide.status === 'failed' ? 'failed' : 'stale'}>
-                  {slide.status.replace('-', ' ')}
+                  {slide.status === 'ready'
+                    ? 'Output unavailable'
+                    : slide.status.replace('-', ' ')}
                 </Badge>
                 <small>
-                  {canPresent(slide, mock) ? 'Last output' : 'Skipped'}
+                  {available.has(slide.id)
+                    ? 'Last output'
+                    : outputs.get(slide.id) === 'unavailable'
+                      ? 'Could not check output'
+                      : 'Skipped'}
                 </small>
               </li>
             ))}
           </ul>
         ) : (
           <p className="presenter-muted">
-            {available
+            {available.size
               ? 'No build warnings.'
               : 'No built slides match this selection.'}
           </p>
@@ -114,9 +137,9 @@ export function PresentPreflight({
       </section>
       <footer className="presenter-dialog-actions">
         <span className="presenter-muted" aria-live="polite">
-          {available} of {included.length} slides available
+          {available.size} of {included.length} slides available
         </span>
-        <Button tone="primary" disabled={!available} onClick={start}>
+        <Button tone="primary" disabled={!slides.length} onClick={start}>
           Start presentation
         </Button>
       </footer>

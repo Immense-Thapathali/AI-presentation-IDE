@@ -277,11 +277,12 @@ function onEvent(event: ApiEvent) {
 
 export function useSourceSession() {
   const loadedPath = useWorkspaceStore((s) => s.loadedPath)
+  const projectLoaded = useWorkspaceStore((s) => s.project !== null)
   useEffect(() => {
-    if (!loadedPath) return
+    if (!projectLoaded) return
     void useSourceStore.getState().loadTree()
     return api.subscribe(onEvent)
-  }, [loadedPath])
+  }, [loadedPath, projectLoaded])
 }
 
 export function useSourceWorkspace() {

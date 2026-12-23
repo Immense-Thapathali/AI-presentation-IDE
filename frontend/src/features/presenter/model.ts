@@ -1,4 +1,9 @@
 import type { SlideSummary } from '../../api'
+import {
+  withVersion,
+  type ArtifactResolver,
+  type BuildCheck,
+} from '../output/artifacts'
 
 export const PRESENT_ROUTE = '/present'
 export const PRESENTER_VIEW_ROUTE = '/presenter-view'
@@ -11,11 +16,14 @@ export const DEPTH_OPTIONS: { value: DepthFilter; label: string }[] = [
   { value: 'skip-appendix', label: 'Skip appendix' },
 ]
 
-type Slide = Pick<SlideSummary, 'id' | 'title'>
+type Slide = Pick<SlideSummary, 'id' | 'title'> & {
+  url: string
+  mock: boolean
+}
 
 export type BuiltSlide =
-  | (Slide & { type: 'text'; url: string; pageCount: number })
-  | (Slide & { type: 'video'; urls: string[]; poster: string })
+  | (Slide & { type: 'text'; pageCount: number })
+  | (Slide & { type: 'video'; poster: string })
 
 export type Cursor = { index: number; page: number }
 export type PageCounts = Record<string, number>
@@ -23,7 +31,6 @@ export type SlideDetails = { notes: string; caption: string }
 export type Deck = {
   id: string
   title: string
-  mock: boolean
   slides: BuiltSlide[]
   startedAt: number
 }
@@ -37,7 +44,6 @@ export type Frame = {
 
 export type ViewState = {
   title: string
-  mock: boolean
   startedAt: number
   count: number
   current: Frame
@@ -57,46 +63,21 @@ export function filterSlides(
   )
 }
 
-export function canPresent(slide: SlideSummary, mock: boolean) {
-  if (slide.status === 'never-built') return false
-  if (slide.status === 'ready') return true
-  return slide.type === 'text'
-    ? (slide.pageCount ?? 0) > 0
-    : Boolean(slide.verified || (!mock && slide.status === 'stale'))
-}
-
-type ArtifactFile =
-  'slide.pdf' | 'scene.low.mp4' | 'scene.high.mp4' | 'poster.png'
-
 export function buildDeck(
   slides: readonly SlideSummary[],
-  mock: boolean,
-  artifactUrl: (id: string, file: ArtifactFile) => string,
+  outputs: ReadonlyMap<string, BuildCheck>,
+  artifactUrl: ArtifactResolver,
 ): BuiltSlide[] {
-  return slides
-    .filter((slide) => canPresent(slide, mock))
-    .map((slide) => {
-      const { id, title } = slide
-      if (slide.type === 'text') {
-        return {
-          id,
-          title,
-          type: 'text',
-          url: artifactUrl(id, 'slide.pdf'),
-          pageCount: Math.max(1, slide.pageCount ?? 1),
-        }
-      }
-      const low = artifactUrl(id, 'scene.low.mp4')
-      return {
-        id,
-        title,
-        type: 'video',
-        urls: slide.verified
-          ? [...new Set([artifactUrl(id, 'scene.high.mp4'), low])]
-          : [low],
-        poster: artifactUrl(id, 'poster.png'),
-      }
-    })
+  return slides.flatMap<BuiltSlide>(({ id, title }) => {
+    const output = outputs.get(id)
+    if (!output || output === 'unavailable') return []
+    const url = (file: string) =>
+      withVersion(artifactUrl(id, file), output.version)
+    const saved = { id, title, url: url(output.file), mock: output.mock }
+    return output.type === 'text'
+      ? [{ ...saved, type: 'text', pageCount: output.pageCount }]
+      : [{ ...saved, type: 'video', poster: url('poster.png') }]
+  })
 }
 
 export function getPageCount(slide: BuiltSlide, counts: PageCounts) {

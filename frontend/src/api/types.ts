@@ -5,6 +5,7 @@ export type SlideId = Schemas['SlideId']
 export type SlideType = Schemas['SlideType']
 export type SlideStatus = Schemas['SlideStatus']
 export type SlideSummary = Schemas['SlideSummary']
+export type BuildMetadata = Schemas['BuildMetadata']
 export type Health = Schemas['Health']
 export type Job = Schemas['Job']
 export type VideoQuality = NonNullable<Job['quality']>

@@ -6,6 +6,7 @@ import mockPoster from '../assets/mock/poster.png'
 import { mockHandout } from './mockHandout'
 import type {
   ApiEvent,
+  BuildMetadata,
   CreateSlideRequest,
   FileContent,
   FileNode,
@@ -597,6 +598,25 @@ export class MockApiClient implements ApiClient {
     throw apiError('ARTIFACT_NOT_FOUND', `No mock fixture for ${file}.`)
   }
 
+  async buildMetadata(id: SlideId): Promise<BuildMetadata | null> {
+    const slide = find(id)
+    const hasOutput =
+      slide.type === 'video' ? qualities.has(id) : Boolean(slide.pageCount)
+    if (!hasOutput) return null
+    const build = jobs.find(
+      (job) =>
+        job.status === 'succeeded' &&
+        (job.slideId === id || job.kind === 'build-all'),
+    )
+    return {
+      inputHash: '0'.repeat(64),
+      builderMode: 'mock',
+      builtAt: build?.finishedAt ?? new Date(0).toISOString(),
+      pageCount: slide.pageCount,
+      quality: qualities.get(id),
+    }
+  }
+
   async jobs(): Promise<Job[]> {
     return jobs.map((job) => ({ ...job }))
   }
@@ -624,8 +644,12 @@ export class MockApiClient implements ApiClient {
     return items.map((item) => ({ ...item }))
   }
 
-  subscribe(listener: (event: ApiEvent) => void): () => void {
+  subscribe(
+    listener: (event: ApiEvent) => void,
+    onConnectionChange?: (connected: boolean) => void,
+  ): () => void {
     listeners.add(listener)
+    onConnectionChange?.(true)
     return () => {
       listeners.delete(listener)
     }

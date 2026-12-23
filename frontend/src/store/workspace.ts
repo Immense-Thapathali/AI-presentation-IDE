@@ -1,5 +1,5 @@
 import { create } from 'zustand'
-import { api, ApiClientError } from '../api'
+import { api, apiMode, ApiClientError } from '../api'
 import type {
   ApiEvent,
   Diagnostic,
@@ -18,6 +18,7 @@ interface WorkspaceState {
   logs: JobLog[]
   diagnostics: Record<SlideId, Diagnostic[]>
   error: string | null
+  eventError: string | null
   buildUnavailable: boolean
   loading: boolean
   loadedPath: string | null
@@ -32,12 +33,33 @@ let unsubscribe: (() => void) | null = null
 const setError = (caught: unknown) =>
   caught instanceof ApiClientError
     ? `${caught.code}: ${caught.message}`
-    : 'Unexpected error.'
+    : caught instanceof Error
+      ? caught.message
+      : 'Unexpected error.'
 
-function applyEvent(
-  event: ApiEvent,
-  set: (fn: (state: WorkspaceState) => Partial<WorkspaceState>) => void,
-) {
+const loadJobs = () =>
+  api.jobs().catch((caught: unknown) => {
+    if (
+      caught instanceof ApiClientError &&
+      caught.code === 'FEATURE_NOT_IMPLEMENTED'
+    )
+      return null
+    throw caught
+  })
+
+function groupDiagnostics(problems: Diagnostic[]) {
+  const diagnostics: WorkspaceState['diagnostics'] = {}
+  for (const problem of problems) {
+    ;(diagnostics[problem.slideId] ??= []).push(problem)
+  }
+  return diagnostics
+}
+
+type SetWorkspace = (
+  fn: (state: WorkspaceState) => Partial<WorkspaceState>,
+) => void
+
+function applyEvent(event: ApiEvent, set: SetWorkspace) {
   if (event.name === 'project.reloaded') {
     set((state) => ({
       project: event.data.project,
@@ -79,7 +101,59 @@ function applyEvent(
   }
 }
 
-export const useWorkspaceStore = create<WorkspaceState>((set) => ({
+function subscribeWorkspace(set: SetWorkspace) {
+  unsubscribe?.()
+  let active = true
+  let pending: ApiEvent[] | null = null
+  let connection = 0
+  const close = api.subscribe(
+    (event) => {
+      if (pending) pending.push(event)
+      applyEvent(event, set)
+    },
+    (connected) => {
+      const current = ++connection
+      if (!connected) {
+        pending = null
+        set(() => ({ eventError: 'Live updates disconnected. Reconnecting…' }))
+        return
+      }
+      if (apiMode === 'mock') return
+      const events: ApiEvent[] = []
+      pending = events
+      void Promise.all([api.project(), loadJobs(), api.diagnostics()])
+        .then(([project, jobs, problems]) => {
+          if (!active || current !== connection) return
+          set(() => ({
+            jobs: jobs ?? [],
+            buildUnavailable: jobs === null,
+            diagnostics: groupDiagnostics(problems),
+            eventError: null,
+          }))
+          applyEvent({ name: 'project.reloaded', data: { project } }, set)
+          for (const event of events) {
+            if (event.name !== 'job.log') applyEvent(event, set)
+          }
+        })
+        .catch((error: unknown) => {
+          if (active && current === connection) {
+            set(() => ({
+              eventError: `Could not refresh live updates: ${setError(error)}`,
+            }))
+          }
+        })
+        .finally(() => {
+          if (current === connection) pending = null
+        })
+    },
+  )
+  unsubscribe = () => {
+    active = false
+    close()
+  }
+}
+
+export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   health: null,
   project: null,
   selectedId: null,
@@ -87,10 +161,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
   logs: [],
   diagnostics: {},
   error: null,
+  eventError: null,
   buildUnavailable: false,
   loading: false,
   loadedPath: null,
   async load(projectPath) {
+    if (get().loading) return
     set({ loading: true, error: null })
     try {
       const [health, project] = await Promise.all([
@@ -98,52 +174,36 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         projectPath ? api.openProject({ path: projectPath }) : api.project(),
       ])
       const [jobs, problems] = await Promise.all([
-        api.jobs().catch((caught: unknown) => {
-          if (
-            caught instanceof ApiClientError &&
-            caught.code === 'FEATURE_NOT_IMPLEMENTED'
-          )
-            return null
-          throw caught
-        }),
+        loadJobs(),
         api.diagnostics(),
       ])
-      const diagnostics: WorkspaceState['diagnostics'] = {}
-      for (const problem of problems) {
-        ;(diagnostics[problem.slideId] ??= []).push(problem)
-      }
       set({
         health,
         project,
         jobs: jobs ?? [],
         buildUnavailable: jobs === null,
         logs: [],
-        diagnostics,
+        diagnostics: groupDiagnostics(problems),
+        eventError: null,
         loading: false,
-        loadedPath: projectPath ?? './demo-lecture',
+        loadedPath:
+          projectPath ?? (apiMode === 'mock' ? './demo-lecture' : null),
         selectedId: project.slides[0]?.id ?? null,
       })
-      unsubscribe?.()
-      unsubscribe = api.subscribe((event) => applyEvent(event, set))
+      subscribeWorkspace(set)
     } catch (caught) {
       set({ loading: false, error: setError(caught) })
     }
   },
   async createProject(path, title) {
+    if (get().loading) return
     set({ loading: true, error: null })
     try {
       const [health, project] = await Promise.all([
         api.health(),
         api.createProject({ path, title }),
       ])
-      const jobs = await api.jobs().catch((caught: unknown) => {
-        if (
-          caught instanceof ApiClientError &&
-          caught.code === 'FEATURE_NOT_IMPLEMENTED'
-        )
-          return null
-        throw caught
-      })
+      const jobs = await loadJobs()
       set({
         health,
         project,
@@ -151,12 +211,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set) => ({
         buildUnavailable: jobs === null,
         logs: [],
         diagnostics: {},
+        eventError: null,
         loading: false,
         loadedPath: path,
         selectedId: project.slides[0]?.id ?? null,
       })
-      unsubscribe?.()
-      unsubscribe = api.subscribe((event) => applyEvent(event, set))
+      subscribeWorkspace(set)
     } catch (caught) {
       set({ loading: false, error: setError(caught) })
     }

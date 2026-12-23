@@ -1,5 +1,6 @@
 import type {
   ApiEvent,
+  BuildMetadata,
   CreateSlideRequest,
   Diagnostic,
   ExportOptions,
@@ -34,10 +35,14 @@ export interface ApiClient {
   exportPdf(options: ExportOptions): Promise<Job>
   latestExportUrl(): string
   artifactUrl(id: SlideId, file: string): string
+  buildMetadata(id: SlideId): Promise<BuildMetadata | null>
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>
   diagnostics(id?: SlideId): Promise<Diagnostic[]>
-  subscribe(listener: (event: ApiEvent) => void): () => void
+  subscribe(
+    listener: (event: ApiEvent) => void,
+    onConnectionChange?: (connected: boolean) => void,
+  ): () => void
 }
 
 export class ApiClientError extends Error {

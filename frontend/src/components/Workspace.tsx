@@ -18,6 +18,7 @@ import {
 } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
+import { useBuildOutputs } from '../features/output/useBuildOutputs'
 import {
   CommandSurface,
   resolveTheme,
@@ -79,6 +80,7 @@ export function Workspace() {
     diagnostics,
     buildUnavailable,
     error,
+    eventError,
     loading,
     loadedPath,
     load,
@@ -102,12 +104,12 @@ export function Workspace() {
   const actionPending = useRef(false)
   const selected =
     project?.slides.find((slide) => slide.id === selectedId) ?? null
-  const videoJob = jobs.find(
-    (job) =>
-      job.status === 'succeeded' &&
-      (job.slideId === selectedId || job.kind === 'build-all') &&
-      job.kind !== 'export-pdf',
+  const { checking, outputs } = useBuildOutputs(
+    loading ? null : (project?.manifest ?? null),
+    selected && view !== 'code' ? [selected] : [],
+    jobs,
   )
+  const output = selected ? (outputs.get(selected.id) ?? null) : null
   const latestExport = jobs.find((job) => job.kind === 'export-pdf')
   const exportStatus: ExportStatus | undefined = latestExport
     ? {
@@ -193,14 +195,9 @@ export function Workspace() {
     <div className="studio-preview">
       <PreviewPane
         slide={selected}
-        mock={mock}
+        output={output}
+        checkingOutput={checking}
         busy={busy || buildUnavailable}
-        buildVersion={videoJob?.id}
-        availableQualities={
-          selected?.type === 'video' && (apiMode === 'live' || videoJob)
-            ? [videoJob?.quality ?? 'low']
-            : []
-        }
         diagnosticCount={selectedId ? diagnostics[selectedId]?.length : 0}
         resolveArtifact={(id, file) => api.artifactUrl(id, file)}
         onShowDiagnostics={() => setConsoleTab('problems')}
@@ -224,7 +221,9 @@ export function Workspace() {
           })
         }
       />
-      <VideoCaption key={selectedId} slide={selected} />
+      {output && output !== 'unavailable' && output.type === 'video' && (
+        <VideoCaption key={selectedId} slide={selected} />
+      )}
     </div>
   )
   const openPresentation = () => setPreflight(true)
@@ -400,6 +399,11 @@ export function Workspace() {
           </Button>
         </div>
       )}
+      {eventError && (
+        <div className="error-banner" role="status">
+          {eventError}
+        </div>
+      )}
       {buildUnavailable && (
         <div className="error-banner" role="status">
           This backend supports project editing, but not builds, video renders,
@@ -440,7 +444,7 @@ export function Workspace() {
       <footer className="instrument-statusbar" aria-label="Workspace status">
         <span>{apiMode === 'mock' ? 'Mock API' : 'Live API'}</span>
         <span>{project?.slides.length ?? 0} slides</span>
-        <span>{loadedPath ?? 'No project'}</span>
+        <span>{loadedPath ?? (project ? 'Open project' : 'No project')}</span>
         <span className="status-spacer" />
         <span>
           {selected ? `${selected.type} · ${selected.status}` : 'No selection'}
@@ -478,8 +482,8 @@ export function Workspace() {
       {preflight && (
         <PresentPreflight
           open
-          project={project}
-          builderMode={health?.builderMode}
+          project={loading ? null : project}
+          jobs={jobs}
           onClose={() => setPreflight(false)}
           onStart={() => navigate('/present')}
         />
