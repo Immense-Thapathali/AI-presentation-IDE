@@ -200,4 +200,38 @@ describe('workspace shell', () => {
       expect.stringMatching(/^\/artifacts\/001-title\/build\/slide\.pdf\?v=\d+$/),
     );
   });
+
+  it('opens the active video slide source from the output pane', async () => {
+    const fetchMock = vi.fn(async (input: RequestInfo | URL) => {
+      const url = String(input);
+      if (url.startsWith('/api/files?path=')) {
+        const path = new URL(url, 'http://localhost').searchParams.get('path') ?? '';
+        const content = path.endsWith('.py')
+          ? 'class CoilDemo(Scene):\n    pass\n'
+          : path.endsWith('.json')
+            ? '{"id":"004-coil-demo"}'
+            : '\\begin{frame}\\end{frame}\n';
+        return new Response(JSON.stringify({ path, content, expectedHash: 'source-hash' }), { status: 200 });
+      }
+      if (url === '/api/files/tree') {
+        return new Response(JSON.stringify({ tree: { name: '.', path: '.', type: 'directory', children: [] } }), { status: 200 });
+      }
+      return new Response(JSON.stringify(demoProject), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByText('Electromagnetic Induction', { selector: '.project-title strong' });
+    await userEvent.click(screen.getByRole('button', { name: /Coil demonstration/ }));
+    await screen.findByText('UTF-8 · Python');
+    await userEvent.click(screen.getByRole('button', { name: /slide\.json/ }));
+    await screen.findByDisplayValue('{"id":"004-coil-demo"}');
+
+    await userEvent.click(screen.getByRole('button', { name: 'Go to source code' }));
+
+    expect(fetchMock.mock.calls.some(([input]) => String(input).includes('scene.py'))).toBe(true);
+    const source = screen.getByRole('textbox', { name: 'Slide source' });
+    await waitFor(() => expect(source).toHaveValue('class CoilDemo(Scene):\n    pass\n'));
+    await waitFor(() => expect(source).toHaveFocus());
+    expect(screen.getByText('UTF-8 · Python')).toBeInTheDocument();
+  });
 });

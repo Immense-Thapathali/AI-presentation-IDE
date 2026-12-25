@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
   Activity, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Command, Copy, FileCode2,
   FilePlus2, Film, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Save, Search, Sun, Trash2,
@@ -37,6 +37,7 @@ function App() {
   const [sourceHash, setSourceHash] = useState<string>();
   const [sourceDirty, setSourceDirty] = useState(false);
   const [sourceLoading, setSourceLoading] = useState(false);
+  const sourceEditorRef = useRef<HTMLTextAreaElement>(null);
   const [newSlideOpen, setNewSlideOpen] = useState(false);
   const [deleteSlideOpen, setDeleteSlideOpen] = useState(false);
   const [newSlideTitle, setNewSlideTitle] = useState('New slide');
@@ -72,7 +73,7 @@ function App() {
     }
   }, [setProject]);
 
-  const openSource = useCallback(async (path: string) => {
+  const openSource = useCallback(async (path: string): Promise<boolean> => {
     setSourceLoading(true);
     try {
       const file = await apiClient.readFile(path);
@@ -80,8 +81,10 @@ function App() {
       setSourceContent(file.content);
       setSourceHash(file.expectedHash);
       setSourceDirty(false);
+      return true;
     } catch (error) {
       setToast(error instanceof Error ? error.message : `Could not open ${path}.`);
+      return false;
     } finally {
       setSourceLoading(false);
     }
@@ -100,6 +103,17 @@ function App() {
       return false;
     }
   }, [refreshProjectAndTree, sourceContent, sourceDirty, sourceHash, sourcePath]);
+
+  const goToSource = useCallback(async () => {
+    const slide = project?.slides.find((item) => item.id === activeSlideId) ?? project?.slides[0];
+    if (!slide) return;
+    const path = slide.type === 'video'
+      ? `slides/${slide.id}/scene.py`
+      : `slides/${slide.id}/slide.tex`;
+    if (sourceDirty && sourcePath !== path && !(await saveSource())) return;
+    if (sourcePath !== path && !(await openSource(path))) return;
+    requestAnimationFrame(() => sourceEditorRef.current?.focus());
+  }, [activeSlideId, openSource, project, saveSource, sourceDirty, sourcePath]);
 
   const buildAll = useCallback(async () => {
     if (buildAllRunning || buildSlideRunning || !project?.slides.length) return;
@@ -329,6 +343,13 @@ function App() {
     ? `/artifacts/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}?v=${outputRevision}`
     : '';
   const outputExists = outputPath !== null && treeContainsFile(fileTree, outputPath);
+  const sourceLanguage = sourcePath.toLowerCase().endsWith('.py')
+    ? 'Python'
+    : sourcePath.toLowerCase().endsWith('.json')
+      ? 'JSON'
+      : sourcePath.toLowerCase().endsWith('.tex')
+        ? 'LaTeX'
+        : 'Text';
 
   return (
     <div className="app-shell">
@@ -422,7 +443,7 @@ function App() {
                 </div>
               </div>
               <section className="source-placeholder" aria-label="Source editor">
-                <div className="pane-label"><span><FileCode2 size={14} /> SOURCE EDITOR</span><span>UTF-8 · LaTeX</span></div>
+                <div className="pane-label"><span><FileCode2 size={14} /> SOURCE EDITOR</span><span>UTF-8 · {sourceLanguage}</span></div>
                 {activeSlide ? (
                   <div className="editor-empty source-editor">
                     {sourceLoading ? <><Spinner label="Loading source" /><p>Loading {sourcePath || 'source'}…</p></> : (
@@ -430,6 +451,7 @@ function App() {
                         <div className="source-editor-heading"><span>{sourcePath || 'No source selected'}</span>{sourceDirty && <Badge tone="warning">Unsaved</Badge>}</div>
                         <textarea
                           aria-label="Slide source"
+                          ref={sourceEditorRef}
                           value={sourceContent}
                           spellCheck={false}
                           onChange={(event) => {
@@ -444,9 +466,16 @@ function App() {
                 <div className="preview-placeholder">
                   <div className="pane-label">
                     <span><BookOpen size={14} /> BUILT OUTPUT</span>
-                    {activeSlide && <Badge tone={activeSlide.status === 'ready' ? 'success' : activeSlide.status === 'failed' ? 'danger' : activeSlide.status === 'stale' ? 'warning' : 'neutral'}>
-                      {buildSlideRunning && buildSlideJob?.slideId === activeSlide.id ? 'building' : activeSlide.status}
-                    </Badge>}
+                    {activeSlide && (
+                      <div className="preview-actions">
+                        <Badge tone={activeSlide.status === 'ready' ? 'success' : activeSlide.status === 'failed' ? 'danger' : activeSlide.status === 'stale' ? 'warning' : 'neutral'}>
+                          {buildSlideRunning && buildSlideJob?.slideId === activeSlide.id ? 'building' : activeSlide.status}
+                        </Badge>
+                        <Button variant="ghost" disabled={sourceLoading} onClick={() => void goToSource()}>
+                          <FileCode2 size={13} /> Go to source code
+                        </Button>
+                      </div>
+                    )}
                   </div>
                   <div className="preview-frame">
                     {activeSlide && outputExists ? activeSlide.type === 'video' ? (
