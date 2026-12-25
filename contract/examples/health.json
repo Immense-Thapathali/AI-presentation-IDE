@@ -1,9 +1,9 @@
 {
   "builderMode": "mock",
   "tools": {
-    "latex": { "found": false, "version": null, "path": null },
-    "python": { "found": true, "version": "Python 3.12.1", "path": "python" },
-    "manim": { "found": false, "version": null, "path": null },
-    "ffmpeg": { "found": false, "version": null, "path": null }
+    "latex": { "found": false, "state": "missing", "version": null, "path": null, "error": null },
+    "python": { "found": true, "state": "ready", "version": "Python 3.13.18", "path": "python", "error": null },
+    "manim": { "found": false, "state": "missing", "version": null, "path": null, "error": null },
+    "ffmpeg": { "found": true, "state": "ready", "version": "FFmpeg 6.1.1", "path": "ffmpeg-static", "error": null }
   }
 }

@@ -13,6 +13,7 @@ import type {
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
 import { MockBuilder } from '../builders/mock-builder.js';
+import { RealBuilder, type RealBuilderTools } from '../builders/real-builder.js';
 import { videoSceneSourceHash } from './video-verification.js';
 
 type BuildEventName = 'slide.status' | 'diagnostics.updated';
@@ -48,6 +49,7 @@ export class BuildService {
     private readonly scopeId: string,
     private readonly builderMode: BuilderMode,
     private readonly publish: EventPublisher,
+    private readonly getRealBuilderTools?: () => Promise<RealBuilderTools>,
   ) {
     this.mockBuilder = new MockBuilder(store);
     this.diagnostics.replaceProject(builderMode === 'mock'
@@ -177,17 +179,25 @@ export class BuildService {
         return;
       }
 
-      if (this.builderMode !== 'mock') {
-        throw new ProjectError(
-          'BUILDER_NOT_IMPLEMENTED',
-          'Real builders are not available yet; select mock mode or wait for a later milestone.',
+      let metadata: StoredBuildMetadata;
+      if (this.builderMode === 'mock') {
+        context.log('stdout', `Starting labelled mock build for ${slideId}.`);
+        metadata = slide.type === 'text'
+          ? await this.mockBuilder.buildText(slide, inputHash, context)
+          : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
+      } else {
+        if (!this.getRealBuilderTools) {
+          throw new ProjectError('BUILDER_NOT_IMPLEMENTED', 'Real builders are not configured for this backend.');
+        }
+        context.log(
+          'stdout',
+          `Running trusted local ${slide.type === 'text' ? 'LaTeX' : 'Python/Manim'} project source.`,
         );
+        const builder = new RealBuilder(this.store, await this.getRealBuilderTools());
+        metadata = slide.type === 'text'
+          ? await builder.buildText(slide, inputHash, context)
+          : await builder.buildVideo(slide, quality, inputHash, context);
       }
-
-      context.log('stdout', `Starting labelled mock build for ${slideId}.`);
-      const metadata = slide.type === 'text'
-        ? await this.mockBuilder.buildText(slide, inputHash, context)
-        : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
       const previousMetadata = slide.type === 'video' && quality === 'high'
         ? await this.readMetadata(slide.id)
         : null;

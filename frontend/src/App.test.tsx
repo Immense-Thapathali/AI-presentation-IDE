@@ -49,4 +49,52 @@ describe('workspace shell', () => {
     await userEvent.type(source, '\\begin{frame}Edited\\end{frame}');
     expect(screen.getByRole('button', { name: /Save/ })).toBeEnabled();
   });
+
+  it('runs build all through the live API and reports the completed job', async () => {
+    const queuedJob = {
+      id: 'build-all-1',
+      kind: 'build-all',
+      slideId: null,
+      quality: null,
+      status: 'queued',
+      progress: 0,
+      startedAt: null,
+      finishedAt: null,
+    };
+    const fetchMock = vi.fn(async (input: RequestInfo | URL, init?: RequestInit) => {
+      const url = String(input);
+      if (url === '/api/builds') return new Response(JSON.stringify(queuedJob), { status: 202 });
+      if (url === '/api/jobs/build-all-1') {
+        return new Response(JSON.stringify({
+          ...queuedJob,
+          status: 'succeeded',
+          progress: 1,
+          finishedAt: new Date().toISOString(),
+        }), { status: 200 });
+      }
+      if (url === '/api/files/tree') {
+        return new Response(JSON.stringify({ tree: { name: '.', path: '.', type: 'directory', children: [] } }), { status: 200 });
+      }
+      if (url.startsWith('/api/files?path=')) {
+        return new Response(JSON.stringify({
+          path: 'slides/001-title/slide.tex',
+          content: '\\begin{frame}\\end{frame}\n',
+          expectedHash: 'hash',
+        }), { status: 200 });
+      }
+      if (init?.method === 'POST') return new Response(JSON.stringify({ job: queuedJob }), { status: 202 });
+      return new Response(JSON.stringify(demoProject), { status: 200 });
+    });
+    vi.stubGlobal('fetch', fetchMock);
+    render(<App />);
+    await screen.findByText('Electromagnetic Induction', { selector: '.project-title strong' });
+
+    await userEvent.click(screen.getByRole('button', { name: 'Build all' }));
+
+    expect(await screen.findByText('Built all slides successfully.')).toBeInTheDocument();
+    expect(fetchMock).toHaveBeenCalledWith('/api/builds', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ scope: 'all', force: false }),
+    }));
+  });
 });

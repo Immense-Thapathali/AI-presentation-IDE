@@ -3,12 +3,14 @@ import { Buffer } from 'node:buffer';
 import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
+import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { createServer } from '../.build/server/app.js';
 import { EventHub } from '../.build/server/event-hub.js';
+import { detectToolchain } from '../.build/server/toolchain.js';
 import { DiagnosticStore } from '../.build/core/diagnostic-store.js';
 import { BuildService } from '../.build/core/build-service.js';
 import { JobQueue } from '../.build/core/job-queue.js';
@@ -19,14 +21,14 @@ import { SlideService } from '../.build/core/slide-service.js';
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
 const noTools = {
-  latex: { found: false, version: null, path: null },
-  python: { found: false, version: null, path: null },
-  manim: { found: false, version: null, path: null },
-  ffmpeg: { found: false, version: null, path: null },
+  latex: { found: false, state: 'missing', version: null, path: null, error: null },
+  python: { found: false, state: 'missing', version: null, path: null, error: null },
+  manim: { found: false, state: 'missing', version: null, path: null, error: null },
+  ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
-async function waitForJob(app, id) {
-  const deadline = Date.now() + 20_000;
+async function waitForJob(app, id, timeoutMs = 20_000) {
+  const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
     const response = await app.inject({ method: 'GET', url: `/api/jobs/${id}` });
     assert.equal(response.statusCode, 200, response.body);
@@ -42,6 +44,100 @@ async function startBuild(app, payload) {
   assert.equal(response.statusCode, 202, response.body);
   return response.json();
 }
+
+test('explicit real mode builds trusted project LaTeX figures and Manim sources', {
+  skip: process.platform !== 'win32',
+}, async (t) => {
+  const tools = await detectToolchain();
+  if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
+    t.skip('The managed Windows toolchain is not installed and ready.');
+    return;
+  }
+
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-real-build-'));
+  t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
+  const projectPath = path.join(temporaryDirectory, 'demo lecture');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({
+    projectPath,
+    builderMode: 'real',
+    detectTools: async () => tools,
+    logger: false,
+  });
+  t.after(() => app.close());
+
+  const titleBuild = await startBuild(app, { scope: 'slide', slideId: '001-title' });
+  const titleJob = await waitForJob(app, titleBuild.id, 120_000);
+  assert.equal(titleJob.status, 'succeeded', JSON.stringify(titleJob));
+
+  const tikzBuild = await startBuild(app, { scope: 'slide', slideId: '002-magnetic-flux' });
+  const tikzJob = await waitForJob(app, tikzBuild.id, 120_000);
+  const tikzDiagnostics = await app.inject({
+    method: 'GET',
+    url: '/api/diagnostics?slideId=002-magnetic-flux',
+  });
+  assert.equal(tikzJob.status, 'succeeded', `${JSON.stringify(tikzJob)} ${tikzDiagnostics.body}`);
+  const tikzMetadata = JSON.parse(await readFile(
+    path.join(projectPath, 'slides/002-magnetic-flux/build/meta.json'),
+    'utf8',
+  ));
+  assert.equal(tikzMetadata.builderMode, 'real');
+  assert.ok(tikzMetadata.pageCount > 0);
+  assert.ok((await readFile(
+    path.join(projectPath, 'slides/002-magnetic-flux/build/figures/flux.pdf'),
+  )).subarray(0, 4).equals(Buffer.from('%PDF')));
+
+  const pythonFigureBuild = await startBuild(app, { scope: 'slide', slideId: '003-faradays-law' });
+  const pythonFigureJob = await waitForJob(app, pythonFigureBuild.id, 120_000);
+  const pythonFigureDiagnostics = await app.inject({
+    method: 'GET',
+    url: '/api/diagnostics?slideId=003-faradays-law',
+  });
+  assert.equal(
+    pythonFigureJob.status,
+    'succeeded',
+    `${JSON.stringify(pythonFigureJob)} ${pythonFigureDiagnostics.body}`,
+  );
+  assert.ok((await readFile(
+    path.join(projectPath, 'slides/003-faradays-law/build/figures/induced-voltage.png'),
+  )).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+
+  const renderResponse = await app.inject({
+    method: 'POST',
+    url: '/api/videos/004-coil-demo/render',
+    payload: { quality: 'low' },
+  });
+  assert.equal(renderResponse.statusCode, 202, renderResponse.body);
+  const renderJob = await waitForJob(app, renderResponse.json().id, 120_000);
+  assert.equal(renderJob.status, 'succeeded', JSON.stringify(renderJob));
+  const video = await readFile(path.join(
+    projectPath,
+    'slides/004-coil-demo/build/scene.low.mp4',
+  ));
+  assert.ok(video.subarray(4, 8).equals(Buffer.from('ftyp')));
+  assert.ok((await readFile(
+    path.join(projectPath, 'slides/004-coil-demo/build/poster.png'),
+  )).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+});
+
+test('real mode fails clearly instead of silently falling back when tools are missing', async (t) => {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-real-missing-'));
+  t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
+  const projectPath = path.join(temporaryDirectory, 'demo-lecture');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({
+    projectPath,
+    builderMode: 'real',
+    detectTools: async () => noTools,
+    logger: false,
+  });
+  t.after(() => app.close());
+
+  const build = await startBuild(app, { scope: 'slide', slideId: '001-title' });
+  const job = await waitForJob(app, build.id);
+  assert.equal(job.status, 'failed');
+  assert.equal(job.errorCode, 'TOOLCHAIN_NOT_READY');
+});
 
 test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and cache status', async (t) => {
   const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-build-'));

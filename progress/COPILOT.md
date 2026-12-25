@@ -68,8 +68,9 @@
 
 - Windows CI may skip symlink tests where the host denies symlink creation;
   those skips include a visible reason.
-- Real LaTeX and Manim remain unimplemented, so auto mode intentionally stays
-  on mock even when the tools are installed.
+- At P1 completion, real LaTeX and Manim project builders were not implemented;
+  they were added in the subsequent Windows toolchain work below. Auto mode
+  intentionally remains on mock.
 
 ## P2 — Root workspace, legacy archive, frontend foundation (F0 and F1)
 
@@ -120,9 +121,81 @@
 
 ### Known risks for local debugging
 
-- Real LaTeX and Manim builders are not implemented; mock output is placeholder
-  output and does not validate those sources.
+- At P2 completion, real project builders were not implemented; mock output
+  was placeholder output and did not validate those sources. The later
+  real-builder work is documented below.
 - The frontend is limited to P2 F0/F1; editing, preview, presenter and export
   workflows are reserved for later milestones.
 - Windows process shutdown, filesystem path handling and symlink behavior still
   require the P2 Windows CI run and user testing.
+
+## Windows managed toolchain milestone
+
+### Done
+
+- Added a per-user Windows x64 setup with hash-verified uv and TinyTeX release
+  archives, uv-managed CPython 3.13.18, hash-locked Manim/PyAV/ManimPango/
+  Matplotlib/pypdf dependencies, and the app-bundled FFmpeg.
+- Installed the required TinyTeX packages for Manim `MathTex`; setup updates
+  TinyTeX's package manager before installing them.
+- Added offline idempotency verification and real-output PDF, Manim, and FFmpeg
+  smoke tests. The smoke test covers paths with spaces and non-ASCII characters.
+- Updated REST/MCP health reporting and generated frontend API types to report
+  tool states and diagnostics. The backend still deliberately selects mock
+  builders by default; arbitrary project source is not executed in mock mode.
+- Added Windows toolchain CI and setup documentation. Cross-platform packaging
+  remains a later milestone; the supplied multi-OS script was reviewed but not
+  adopted because it uses floating, unverified dependencies.
+
+### Verification
+
+- `npm run toolchain:setup -- --offline` passed.
+- `npm run toolchain:smoke` passed: PDF text/page count, 854x480 Manim render
+  with `Text` and `MathTex`, and VP9 WebM conversion plus full decode.
+- Rebuilt backend `/api/health` reported Python 3.13.18, Manim 0.22.1, TeX Live
+  2026, and bundled FFmpeg as ready; builder mode remained mock.
+- `npm run check` passed 41 backend tests and 11 frontend tests. Three existing
+  Windows symlink cases were skipped because the account lacks symlink rights.
+- The successful setup measured 1,363.8 MiB including uv's cache and 1,442.7
+  MiB including bundled FFmpeg. The 44.6-second setup measurement reused the
+  previously downloaded release archives.
+
+### Known limitations
+
+- The additional TeX Live package revisions come from TinyTeX's configured
+  repository and are not individually version-locked in this milestone.
+  `tlmgr` reported that this repository was not verified because GPG was
+  unavailable; package-manager updates are not independently hash-pinned.
+- This is a managed local install, not an offline distributable or a macOS/Linux
+  bundle. Public redistribution still needs licensing review.
+- Real builds require explicit opt-in and Python source is not OS-sandboxed.
+
+## Explicit real builders
+
+### Done
+
+- Added explicit real-mode builders for LaTeX slides and figures, Matplotlib
+  figures, Manim scenes, and FFmpeg-generated video posters. Mock remains the
+  default; unavailable tools fail clearly instead of silently falling back.
+- Kept subprocess environments constrained while preserving the original
+  Windows `USERPROFILE`, which is required for TinyTeX to exit cleanly.
+- Connected the frontend Build all action to the live build/job API, displaying
+  progress and refreshing slide statuses at completion.
+- Fixed builds for text slides without a figures directory by creating the
+  temporary output figures directory before collecting generated figures.
+
+### Verification
+
+- The real-builder integration test passed for the demo's TikZ PDF, Matplotlib
+  PNG, Manim MP4, and poster. A regression test also checks missing-tool errors.
+- The workspace Build all action completed all six demo slides in real mode;
+  the output included five PDFs, the TikZ PDF, Matplotlib PNG, Manim MP4, and
+  video poster. All six slides reported `ready`.
+- `npm run check` passed 43 backend tests and 11 frontend tests; three
+  symlink-dependent tests were skipped because Windows denied symlink creation.
+- `npm run toolchain:setup -- --offline` and `npm run toolchain:smoke` passed.
+
+### Known limitation
+
+- Real mode executes trusted project Python with the current user's permissions;
+  it is not an OS sandbox. Cross-platform packaging remains pending.

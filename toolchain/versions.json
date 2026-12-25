@@ -1,0 +1,46 @@
+{
+  "toolchainVersion": "windows-x64-2026.12.25.3",
+  "platform": "win32-x64",
+  "uv": {
+    "version": "0.14.0",
+    "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+    "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+  },
+  "python": {
+    "version": "3.13.18"
+  },
+  "manim": {
+    "version": "0.22.1"
+  },
+  "pyav": {
+    "version": "19.1.0"
+  },
+  "pypdf": {
+    "version": "6.6.2"
+  },
+  "matplotlib": {
+    "version": "3.11.2"
+  },
+  "manimPango": {
+    "version": "0.7.1"
+  },
+  "texLivePackages": [
+    "beamer",
+    "babel-english",
+    "dvisvgm",
+    "grfext",
+    "pgf",
+    "pgfplots",
+    "preview",
+    "standalone"
+  ],
+  "tinyTeX": {
+    "version": "2026.12.04",
+    "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-windows-v2026.12.04.exe",
+    "sha256": "2b2293bfbdf03557b5a680f32a6aaee7f35ec9653a776c4e215522b83155e8c0"
+  },
+  "ffmpegStatic": {
+    "version": "5.3.0",
+    "package": "ffmpeg-static"
+  }
+}

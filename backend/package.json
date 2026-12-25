@@ -8,7 +8,7 @@
   "scripts": {
     "build": "tsc -p tsconfig.json && node scripts/copy-adapters.mjs",
     "typecheck": "tsc -p tsconfig.json --noEmit",
-    "lint": "eslint src/server src/cli src/mcp src/core/build-service.ts src/core/diagnostic-store.ts src/core/job-queue.ts src/builders/mock-builder.ts test/server.test.mjs test/build.test.mjs test/job-queue.test.mjs test/mcp.test.mjs && eslint --config eslint.storage.config.mjs src",
+    "lint": "eslint src/server src/cli src/mcp src/core/build-service.ts src/core/diagnostic-store.ts src/core/job-queue.ts src/builders/mock-builder.ts test/server.test.mjs test/build.test.mjs test/job-queue.test.mjs test/mcp.test.mjs test/toolchain.test.mjs && eslint --config eslint.storage.config.mjs src",
     "test": "node --test",
     "check": "npm run typecheck && npm run lint && npm run build && npm test",
     "serve": "node .build/cli/main.js serve",

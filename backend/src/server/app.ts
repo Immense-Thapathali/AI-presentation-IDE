@@ -8,6 +8,7 @@ import Fastify, {
 import { NodeProjectStore } from '../core/node-project-store.mjs';
 import { ProjectError } from '../core/errors.js';
 import { BuildService } from '../core/build-service.js';
+import { requireRealBuilderTools, type RealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
@@ -103,6 +104,8 @@ function projectErrorStatus(error: ProjectError): number {
       return 404;
     case 'BUILDER_NOT_IMPLEMENTED':
       return 501;
+    case 'TOOLCHAIN_NOT_READY':
+      return 503;
     case 'STORAGE_ERROR':
       return 500;
     default:
@@ -205,6 +208,7 @@ async function createContext(
   builderMode: 'real' | 'mock',
   events: EventHub,
   createIfMissing = false,
+  getRealBuilderTools?: () => Promise<RealBuilderTools>,
 ): Promise<ProjectContext> {
   const absolutePath = resolve(rootPath);
   const nodeStore = await NodeProjectStore.open(absolutePath, { createIfMissing });
@@ -220,6 +224,7 @@ async function createContext(
     absolutePath,
     builderMode,
     (event, data) => emit(events, event, data),
+    getRealBuilderTools,
   );
   return {
     rootPath: absolutePath,
@@ -251,9 +256,19 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         });
       }
     };
+  const getRealBuilderTools = async (): Promise<RealBuilderTools> => {
+    return requireRealBuilderTools(await getToolchain());
+  };
   const queue = new JobQueue((event, data) => emit(events, event, data));
   let context: ProjectContext | null = options.projectPath
-    ? await createContext(options.projectPath, queue, (await getBuilderSelection()).mode, events)
+    ? await createContext(
+      options.projectPath,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      false,
+      getRealBuilderTools,
+    )
     : null;
   app.addHook('onClose', async () => queue.close());
 
@@ -309,7 +324,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   }
 
   async function activateProject(path: string, createIfMissing: boolean): Promise<ProjectContext> {
-    const opened = await createContext(path, queue, (await getBuilderSelection()).mode, events, createIfMissing);
+    const opened = await createContext(
+      path,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      createIfMissing,
+      getRealBuilderTools,
+    );
     const snapshot = await opened.builds.projectSnapshot();
     context = opened;
     emit(events, 'project.reloaded', { project: snapshot });
@@ -345,7 +367,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
-    const opened = await createContext(body.path, queue, (await getBuilderSelection()).mode, events, true);
+    const opened = await createContext(
+      body.path,
+      queue,
+      (await getBuilderSelection()).mode,
+      events,
+      true,
+      getRealBuilderTools,
+    );
     await opened.project.create(body.title);
     context = opened;
     const snapshot = await opened.builds.projectSnapshot();

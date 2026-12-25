@@ -95,10 +95,10 @@ function validateResponseSchema(schema, body, method, url, statusCode) {
 }
 
 const noTools = {
-  latex: { found: false, version: null, path: null },
-  python: { found: false, version: null, path: null },
-  manim: { found: false, version: null, path: null },
-  ffmpeg: { found: false, version: null, path: null },
+  latex: { found: false, state: 'missing', version: null, path: null, error: null },
+  python: { found: false, state: 'missing', version: null, path: null, error: null },
+  manim: { found: false, state: 'missing', version: null, path: null, error: null },
+  ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
 async function temporaryDirectory(t) {
@@ -162,19 +162,25 @@ test('health reports toolchain and selects mock mode when tools are missing', as
   assert.equal(response.statusCode, 200);
   assert.deepEqual(response.json(), {
     builderMode: 'mock',
-    builderModeReason: 'Auto mode uses mock until real builders are implemented.',
+    builderModeReason: 'Auto mode uses mock; set SLIDEFORGE_BUILDER=real to execute trusted local project sources.',
     tools: noTools,
   });
 });
 
 test('auto builder mode stays mock even when every tool is detected', async (t) => {
   const allTools = Object.fromEntries(
-    Object.keys(noTools).map((name) => [name, { found: true, version: 'test', path: name }]),
+    Object.keys(noTools).map((name) => [name, {
+      found: true,
+      state: 'ready',
+      version: 'test',
+      path: name,
+      error: null,
+    }]),
   );
   const app = await makeApp(t, { detectTools: async () => allTools });
   const response = await app.inject({ method: 'GET', url: '/api/health' });
   assert.equal(response.json().builderMode, 'mock');
-  assert.match(response.json().builderModeReason, /until real builders are implemented/);
+  assert.match(response.json().builderModeReason, /set SLIDEFORGE_BUILDER=real/);
 });
 
 test('project, file, and slide routes preserve the contract shapes and reject traversal', async (t) => {

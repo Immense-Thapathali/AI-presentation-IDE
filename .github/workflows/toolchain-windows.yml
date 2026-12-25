@@ -1,0 +1,74 @@
+name: Windows managed toolchain
+
+on:
+  push:
+    branches: [main]
+    paths:
+      - 'toolchain/**'
+      - 'scripts/toolchain-*.mjs'
+      - 'backend/src/server/toolchain.ts'
+      - 'backend/src/mcp/handlers.ts'
+      - 'backend/test/toolchain.test.mjs'
+      - 'backend/test/server.test.mjs'
+      - 'backend/test/mcp.test.mjs'
+      - 'backend/package.json'
+      - 'contract/**'
+      - 'frontend/src/api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/toolchain-windows.yml'
+  pull_request:
+    branches: [main]
+    paths:
+      - 'toolchain/**'
+      - 'scripts/toolchain-*.mjs'
+      - 'backend/src/server/toolchain.ts'
+      - 'backend/src/mcp/handlers.ts'
+      - 'backend/test/toolchain.test.mjs'
+      - 'backend/test/server.test.mjs'
+      - 'backend/test/mcp.test.mjs'
+      - 'backend/package.json'
+      - 'contract/**'
+      - 'frontend/src/api/**'
+      - 'package.json'
+      - 'package-lock.json'
+      - '.github/workflows/toolchain-windows.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  windows-toolchain:
+    name: Windows x64 setup and real output smoke tests
+    runs-on: windows-latest
+    timeout-minutes: 120
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@v4
+
+      - name: Set up Node.js
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci --no-audit --no-fund
+
+      - name: Install managed toolchain
+        run: npm run toolchain:setup
+
+      - name: Verify offline idempotency
+        run: npm run toolchain:setup -- --offline
+
+      - name: Compile PDF, render Manim video, and convert with FFmpeg
+        run: npm run toolchain:smoke
+
+      - name: Check workspaces and API contract
+        run: npm run check

@@ -1,4 +1,4 @@
-import type { FileContent, FileNode, Health, Project, SlideSummary } from './types';
+import type { FileContent, FileNode, Health, Job, Project, SlideSummary } from './types';
 import { demoProject } from './mock-data';
 
 export interface ApiClient {
@@ -7,6 +7,8 @@ export interface ApiClient {
   openProject(path: string): Promise<Project>;
   createProject(path: string, title: string): Promise<Project>;
   getHealth(): Promise<Health>;
+  buildAll(force?: boolean): Promise<Job>;
+  getJob(id: string): Promise<Job>;
   getFileTree(): Promise<FileNode>;
   readFile(path: string): Promise<FileContent>;
   writeFile(path: string, content: string, expectedHash?: string): Promise<{ path: string; written: true }>;
@@ -41,6 +43,17 @@ export class HttpApiClient implements ApiClient {
 
   getHealth(): Promise<Health> {
     return this.request<Health>('/api/health');
+  }
+
+  buildAll(force = false): Promise<Job> {
+    return this.request<Job>('/api/builds', {
+      method: 'POST',
+      body: JSON.stringify({ scope: 'all', force }),
+    });
+  }
+
+  getJob(id: string): Promise<Job> {
+    return this.request<Job>(`/api/jobs/${encodeURIComponent(id)}`);
   }
 
   getFileTree(): Promise<FileNode> {
@@ -144,12 +157,20 @@ export class MockApiClient implements ApiClient {
       builderMode: 'mock',
       builderModeReason: 'Mock mode is enabled. Builds are simulated.',
       tools: {
-        latex: { found: false, version: null, path: null },
-        python: { found: false, version: null, path: null },
-        manim: { found: false, version: null, path: null },
-        ffmpeg: { found: false, version: null, path: null },
+        latex: { found: false, state: 'missing', version: null, path: null, error: 'Toolchain detection is unavailable in mock mode.' },
+        python: { found: false, state: 'missing', version: null, path: null, error: 'Toolchain detection is unavailable in mock mode.' },
+        manim: { found: false, state: 'missing', version: null, path: null, error: 'Toolchain detection is unavailable in mock mode.' },
+        ffmpeg: { found: false, state: 'missing', version: null, path: null, error: 'Toolchain detection is unavailable in mock mode.' },
       },
     };
+  }
+
+  async buildAll(): Promise<Job> {
+    throw new Error('Building slides requires a live backend.');
+  }
+
+  async getJob(_id: string): Promise<Job> {
+    throw new Error('Job status requires a live backend.');
   }
 
   async getFileTree(): Promise<FileNode> {

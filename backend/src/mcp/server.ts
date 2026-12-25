@@ -9,7 +9,7 @@ export async function createSlideForgeMcp(projectPath: string): Promise<{
 }> {
   const server = new McpServer({
     name: 'slideforge',
-    version: '1.0.3',
+    version: '1.0.5',
   });
   const context = await createMcpContext(resolve(projectPath), server);
   await server.connect(new StdioServerTransport());

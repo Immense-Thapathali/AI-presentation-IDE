@@ -8,6 +8,7 @@ import { ProjectError } from '../core/errors.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
 import { BuildService } from '../core/build-service.js';
+import { requireRealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import type { Job } from '../core/model.js';
@@ -105,6 +106,7 @@ export async function createMcpContext(
     rootRealPath,
     builderMode,
     (event, data) => events.emit(event as never, data),
+    async () => requireRealBuilderTools(toolchain),
   );
   await project.readManifest();
   const context: ToolContext = {
@@ -154,7 +156,7 @@ export async function createMcpContext(
     const snapshot = await context.builds.projectSnapshot();
     const sanitizedTools = Object.fromEntries(Object.entries(context.toolchain).map(([key, tool]) => [
       key,
-      { found: tool.found, version: tool.version },
+      { found: tool.found, state: tool.state, version: tool.version, error: tool.error },
     ]));
     return {
       projectName: snapshot.manifest.title,
@@ -162,7 +164,7 @@ export async function createMcpContext(
       builderMode: context.builderMode,
       builderModeReason: context.builderModeReason,
       toolchain: sanitizedTools,
-      serverVersion: '1.0.3',
+      serverVersion: '1.0.5',
       summary: `Project ${snapshot.manifest.title} has ${snapshot.slides.length} slides.`,
     };
   });

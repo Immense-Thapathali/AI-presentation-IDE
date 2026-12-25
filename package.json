@@ -18,6 +18,8 @@
     "dev": "node scripts/dev.mjs all",
     "dev:fe": "npm run dev --workspace @slideforge/frontend",
     "dev:be": "node scripts/dev.mjs backend",
+    "toolchain:setup": "node scripts/toolchain-setup.mjs",
+    "toolchain:smoke": "node scripts/toolchain-smoke.mjs",
     "check": "npm run check --workspace @slideforge/backend && npm run check --workspace @slideforge/frontend",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"

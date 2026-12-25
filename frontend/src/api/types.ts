@@ -9,3 +9,4 @@ export type Project = Omit<components['schemas']['Project'], 'manifest'> & { man
 export type Health = components['schemas']['Health'];
 export type FileNode = components['schemas']['FileNode'];
 export type FileContent = components['schemas']['FileContent'];
+export type Job = components['schemas']['Job'];

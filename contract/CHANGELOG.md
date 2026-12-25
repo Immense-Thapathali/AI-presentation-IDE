@@ -1,5 +1,12 @@
 # Contract changelog
 
+## 1.0.5
+
+- Health tool statuses now report `ready`, `missing`, or `broken` plus a
+  diagnostic message.
+- Health detects SlideForge's managed Windows Python/Manim/TinyTeX paths and
+  the npm-bundled FFmpeg executable rather than relying on system `PATH`.
+
 ## 1.0.4 — source-bound video verification
 
 - Add optional `verifiedSourceHash` to video slide metadata.

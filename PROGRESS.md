@@ -52,7 +52,10 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 
 ## Shared contract requests
 
-No cross-agent contract changes have been approved yet. Propose changes here with:
+The toolchain health contract was updated in this worktree: REST `ToolStatus`
+now includes `state` and `error`; generated frontend types and mocks match the
+OpenAPI schema. No other-agent acknowledgment or merge is claimed; review this
+change during integration. Propose other changes here with:
 - Requesting agent
 - Existing behavior
 - Required behavior and exact request/response shape
@@ -68,3 +71,15 @@ No cross-agent contract changes have been approved yet. Propose changes here wit
 - See [Copilot work log](./progress/COPILOT.md) for commit references and test status. CI result was not yet visible when recorded.
 
 Gemini UI implementation has not yet been confirmed in the shared progress log. Update this section only after inspecting actual commits.
+
+### Copilot — Windows managed toolchain
+- Added a pinned Windows x64 per-user toolchain setup and health reporting.
+- PDF, Manim, and FFmpeg smoke tests passed locally; REST health reported all
+  managed tools ready while builder mode remained mock.
+- Added explicit opt-in real builders for LaTeX slides/figures, Matplotlib,
+  Manim, and video posters; the checked-in demo integration test passes.
+- Connected the workspace's Build all action to the backend job API, with
+  progress polling and refreshed slide statuses. A real-mode build of all six
+  demo slides completed successfully.
+- See [Copilot work log](./progress/COPILOT.md) for measured footprint,
+  commands, CI, and remaining limits. macOS/Linux packaging is still pending.

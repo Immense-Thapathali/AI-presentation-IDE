@@ -5,7 +5,7 @@ import {
   TerminalSquare,
 } from 'lucide-react';
 import { apiClient } from './api/client';
-import type { FileNode } from './api/types';
+import type { FileNode, Job } from './api/types';
 import { useStudioStore, type ThemePreference } from './state/studio';
 import {
   Badge, Button, Dialog, EmptyState, IconButton, Kbd, Menu, Skeleton, Spinner, SplitPane,
@@ -41,6 +41,8 @@ function App() {
   const [deleteSlideOpen, setDeleteSlideOpen] = useState(false);
   const [newSlideTitle, setNewSlideTitle] = useState('New slide');
   const [newSlideType, setNewSlideType] = useState<'text' | 'video'>('text');
+  const [buildAllRunning, setBuildAllRunning] = useState(false);
+  const [buildAllJob, setBuildAllJob] = useState<Job | null>(null);
 
   const loadProject = useCallback(async (
     action: () => Promise<Awaited<ReturnType<typeof apiClient.getProject>>>,
@@ -82,17 +84,44 @@ function App() {
     }
   }, []);
 
-  const saveSource = useCallback(async () => {
-    if (!sourcePath || !sourceDirty) return;
+  const saveSource = useCallback(async (): Promise<boolean> => {
+    if (!sourcePath || !sourceDirty) return true;
     try {
       await apiClient.writeFile(sourcePath, sourceContent, sourceHash);
       setSourceDirty(false);
       setToast(`Saved ${sourcePath}`);
       await refreshProjectAndTree();
+      return true;
     } catch (error) {
       setToast(error instanceof Error ? error.message : 'Source could not be saved.');
+      return false;
     }
   }, [refreshProjectAndTree, sourceContent, sourceDirty, sourceHash, sourcePath]);
+
+  const buildAll = useCallback(async () => {
+    if (buildAllRunning || !project?.slides.length) return;
+    setBuildAllRunning(true);
+    setBuildAllJob(null);
+    setConsoleTab('jobs');
+    try {
+      if (sourceDirty && !(await saveSource())) return;
+      let job = await apiClient.buildAll();
+      setBuildAllJob(job);
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        job = await apiClient.getJob(job.id);
+        setBuildAllJob(job);
+      }
+      await refreshProjectAndTree();
+      if (job.status === 'succeeded') setToast('Built all slides successfully.');
+      else if (job.status === 'failed') setToast(`Build all failed${job.errorCode ? ` (${job.errorCode})` : ''}.`);
+      else setToast('Build all was cancelled.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Build all failed.');
+    } finally {
+      setBuildAllRunning(false);
+    }
+  }, [buildAllRunning, project, refreshProjectAndTree, saveSource, sourceDirty]);
 
   const createSlide = useCallback(async (type: 'text' | 'video', title: string) => {
     if (!project) return;
@@ -262,7 +291,9 @@ function App() {
         <div className="project-title"><strong>{project.manifest.title}</strong><Badge tone="success">Project open</Badge></div>
         <div className="topbar-actions">
           <Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge>
-          <Button variant="ghost" onClick={() => setToast('Build all is coming in a later milestone.')}><Activity size={15} /> Build all</Button>
+          <Button variant="ghost" disabled={buildAllRunning || !project.slides.length} onClick={() => void buildAll()}>
+            <Activity size={15} /> {buildAllRunning ? 'Building…' : 'Build all'}
+          </Button>
           <Button variant="primary" onClick={() => setToast('Build slide is coming in a later milestone.')}><Play size={14} /> Build slide <Kbd>⌘↵</Kbd></Button>
           <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
           <Button variant="ghost" onClick={() => setToast('Presenter is coming soon.')}>Present</Button>
@@ -299,7 +330,7 @@ function App() {
                       <span className="slide-row-info"><strong>{slide.title}</strong><span>{slide.type} · {slide.depth}</span></span>
                       <span className="slide-status" title={slide.status}><i className={`status-dot status-${slide.status}`} /></span>
                     </button>
-                  )) : <EmptyState title="No slides yet" description="Create a source-authored slide to start your project." action={<Button variant="primary" onClick={() => setToast('Slide creation is coming soon.')}><Plus size={14} /> New slide</Button>} />}
+                  )) : <EmptyState title="No slides yet" description="Create a source-authored slide to start your project." action={<Button variant="primary" onClick={() => setNewSlideOpen(true)}><Plus size={14} /> New slide</Button>} />}
                 </section>
               ) : (
                 <div className="file-tree">
@@ -368,7 +399,9 @@ function App() {
                 <div className="console-content">
                   {consoleTab === 'toolchain' ? <><TerminalSquare size={15} /><span>Toolchain details load from the backend.</span><Badge tone={apiClient.mode === 'mock' ? 'warning' : 'success'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge></> :
                     consoleTab === 'problems' ? <><Check size={15} /><span>No problems reported.</span></> :
-                      consoleTab === 'jobs' ? <><Activity size={15} /><span>No active jobs.</span></> :
+                      consoleTab === 'jobs' ? buildAllJob ? (
+                        <><Activity size={15} /><span role="status">Build all {buildAllJob.status} · {Math.round(buildAllJob.progress * 100)}%</span>{buildAllJob.errorCode && <Badge tone="danger">{buildAllJob.errorCode}</Badge>}</>
+                      ) : <><Activity size={15} /><span>{buildAllRunning ? 'Starting build all…' : 'No active jobs.'}</span></> :
                         <><span className="console-time">Ready</span><span>Workspace loaded · {project.slides.length} slides</span></>}
                 </div>
               </div>
@@ -405,6 +438,7 @@ function App() {
             setPaletteOpen(false);
             if (label === 'Toggle theme') stepTheme();
             else if (label === 'Open project…') setToast('Use the welcome screen to open a project path.');
+            else if (label === 'Build all slides') void buildAll();
             else setToast(`${label} is coming in a later milestone.`);
           }}><span>{label}</span>{shortcut && <Kbd>{shortcut}</Kbd>}</button>)}
         </div>

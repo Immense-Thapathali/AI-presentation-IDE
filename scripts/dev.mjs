@@ -123,7 +123,12 @@ try {
   const backend = start(
     process.execPath,
     [path.join(repoRoot, 'backend/.build/cli/main.js'), 'serve', projectPath],
-    { ...process.env, SLIDEFORGE_BUILDER: 'mock', SLIDEFORGE_HOST: '127.0.0.1', SLIDEFORGE_PORT: '4317' },
+    {
+      ...process.env,
+      SLIDEFORGE_BUILDER: process.env.SLIDEFORGE_BUILDER || 'mock',
+      SLIDEFORGE_HOST: '127.0.0.1',
+      SLIDEFORGE_PORT: '4317',
+    },
     true,
   );
   await waitForBackend(backend);

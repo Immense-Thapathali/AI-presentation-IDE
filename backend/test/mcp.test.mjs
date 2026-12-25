@@ -15,14 +15,14 @@ import { createMcpContext } from '../.build/mcp/handlers.js';
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 
 const noTools = {
-  latex: { found: false, version: null, path: null },
-  python: { found: false, version: null, path: null },
-  manim: { found: false, version: null, path: null },
-  ffmpeg: { found: false, version: null, path: null },
+  latex: { found: false, state: 'missing', version: null, path: null, error: null },
+  python: { found: false, state: 'missing', version: null, path: null, error: null },
+  manim: { found: false, state: 'missing', version: null, path: null, error: null },
+  ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
 async function createClient(t, projectPath) {
-  const server = new McpServer({ name: 'slideforge-test', version: '1.0.3' });
+  const server = new McpServer({ name: 'slideforge-test', version: '1.0.5' });
   const context = await createMcpContext(projectPath, server, {
     detectTools: async () => noTools,
     builderMode: 'mock',
@@ -51,10 +51,16 @@ test('registered MCP tools match the 19-tool contract', async (t) => {
 test('stdio MCP smoke lists tools and reports project health', async (t) => {
   const fixture = path.join(repositoryRoot, 'fixtures/demo-lecture');
   const cli = path.join(repositoryRoot, 'backend/.build/cli/main.js');
+  const toolchainRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-no-toolchain-'));
+  t.after(() => rm(toolchainRoot, { recursive: true, force: true }));
   const transport = new StdioClientTransport({
     command: process.execPath,
     args: [cli, 'mcp', fixture],
-    env: { ...process.env, SLIDEFORGE_BUILDER: 'mock' },
+    env: {
+      ...process.env,
+      SLIDEFORGE_BUILDER: 'mock',
+      SLIDEFORGE_TOOLCHAIN_HOME: toolchainRoot,
+    },
     stderr: 'pipe',
   });
   const client = new Client({ name: 'slideforge-stdio-smoke', version: '1.0.0' });
@@ -65,6 +71,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');
+  assert.equal(health.structuredContent?.toolchain.python.state, 'missing');
 });
 
 test('MCP happy paths and low-to-high video verification flow', async (t) => {
@@ -76,6 +83,7 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.builderMode, 'mock');
+  assert.equal(health.structuredContent?.toolchain.ffmpeg.state, 'missing');
   assert.match(health.structuredContent?.builderModeReason, /Mock builder mode was explicitly requested/);
 
   const slides = await client.callTool({ name: 'list_slides', arguments: {} });

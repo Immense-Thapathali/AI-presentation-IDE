@@ -378,8 +378,11 @@ export interface components {
         };
         ToolStatus: {
             found: boolean;
+            /** @enum {string} */
+            state: "ready" | "missing" | "broken";
             version: string | null;
             path: string | null;
+            error: string | null;
         };
         Health: {
             /** @enum {string} */
@@ -560,7 +563,7 @@ export interface operations {
                     /**
                      * @example {
                      *       "builderMode": "mock",
-                     *       "builderModeReason": "Auto mode uses mock until real builders are implemented.",
+                     *       "builderModeReason": "Auto mode uses mock; set SLIDEFORGE_BUILDER=real to execute trusted local project sources.",
                      *       "tools": {
                      *         "latex": {
                      *           "found": false,
