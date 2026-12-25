@@ -1,5 +1,6 @@
 import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
 import { X } from 'lucide-react';
+import paperOsAppIcon from '../../Assets/paperos-app-icon-graphite.svg';
 
 type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
   variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
@@ -87,22 +88,26 @@ export function Dialog({
   title,
   onClose,
   children,
+  className = '',
 }: {
   open: boolean;
   title: string;
   onClose: () => void;
   children: ReactNode;
+  className?: string;
 }) {
   const closeRef = useRef<HTMLButtonElement>(null);
   const panelRef = useRef<HTMLElement>(null);
+  const onCloseRef = useRef(onClose);
+  onCloseRef.current = onClose;
   useEffect(() => {
     if (!open) return;
     closeRef.current?.focus();
     const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onClose();
+      if (event.key === 'Escape') onCloseRef.current();
       if (event.key === 'Tab') {
         const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
+          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
         );
         if (!focusable?.length) return;
         const first = focusable[0];
@@ -118,13 +123,13 @@ export function Dialog({
     };
     document.addEventListener('keydown', onKeyDown);
     return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open, onClose]);
+  }, [open]);
   if (!open) return null;
   return (
     <div className="dialog-backdrop" onMouseDown={(event) => {
       if (event.target === event.currentTarget) onClose();
     }}>
-      <section ref={panelRef} className="dialog-panel" role="dialog" aria-modal="true" aria-labelledby="dialog-title">
+      <section ref={panelRef} className={`dialog-panel ${className}`} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
         <header className="dialog-heading">
           <h2 id="dialog-title">{title}</h2>
           <IconButton ref={closeRef} label="Close dialog" onClick={onClose}><X size={16} /></IconButton>
@@ -184,7 +189,7 @@ export function EmptyState({
 }) {
   return (
     <div className="empty-state">
-      <span className="empty-mark" aria-hidden="true">SF</span>
+      <img className="empty-mark" src={paperOsAppIcon} alt="" />
       <h2>{title}</h2>
       <p>{description}</p>
       {action}

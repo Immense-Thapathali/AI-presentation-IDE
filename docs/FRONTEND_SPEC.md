@@ -1,11 +1,13 @@
-# SlideForge Frontend Specification
+# Paper OS Frontend Specification
 
 ## Product and ownership
 
-SlideForge is a source-first presentation app for STEM lecturers. It is an IDE
-for source-authored slides, not a canvas editor: no drag-and-drop canvas,
-WYSIWYG text boxes, template marketplace, or visual layout designer. Present
-only built outputs; never show source code in presenter mode.
+Paper OS is a local-first text/LaTeX slide output workspace for STEM lecturers.
+Its familiar presentation-editor layout centers on slide navigation and a large
+built-output stage. The stage is read-only: show generated output without
+browser PDF-reader chrome; do not add direct object editing or a canvas
+designer. Source remains available through an explicit action, and presenter
+mode shows built outputs only.
 
 ## Stack
 
@@ -48,25 +50,32 @@ The left sidebar has Slides and Files tabs. Slides show type, build status and
 first-page/poster thumbnails, with New text/video, Duplicate, confirmed Delete,
 Move up/down and drag reorder actions. Files displays the project tree.
 
-The center has editor tabs for `slide.tex`, `override.tex`, figures, `scene.py`
-and `slide.json`; include line numbers, diagnostic gutter markers, dirty state,
-Ctrl/Cmd+S and optional autosave.
+The workspace shows the active slide's built output as a clean slide view, with
+no embedded PDF-reader controls, and a Go to source code action. Source editing
+opens in a VS Code-style dialog only on request. It opens
+the slide's `slide.tex` or `scene.py` source, supports switching to `slide.json`,
+and provides line numbers, dirty state and Ctrl/Cmd+S. Files opens any selected
+project file in the same editor.
 
-The right pane is read-only and shows built output only. Text slides embed the
-latest generated PDF; video slides play the latest generated MP4 with its poster,
-quality badge, Mark verified and Render final quality controls. Show a stale
-banner when source changed after build.
+Text slides display the latest generated PDF as slide output without reader
+chrome; video slides play the latest generated MP4 with its poster. Built
+artifacts use ETag revalidation, and the
+presenter prefetches adjacent slide outputs so navigation can reuse cached
+responses. Show a stale banner when source changed after build.
 
 The bottom console has Build log filters, Problems with jump-to-file/line,
 Jobs with progress/cancel, and Toolchain with installed/missing tools and a
-visible mock-mode notice.
+visible mock-mode notice. Resize it vertically with a keyboard-accessible
+splitter, and hide or reopen it from the workspace toolbar.
 
 ### Presenter
 
-`/present` is fullscreen, renders PDF at device resolution, and shows video
-title/player/caption. Support Right, Space and PageDown (next); Left and
-PageUp (previous); Home/End; G (jump); B (blackout); F (fullscreen); N (notes);
-T (timer); and Esc (exit). Preload the next slide's assets.
+`/present` fills the app viewport, shows the built PDF or video output, slide
+title and page counter, and provides previous/next controls. Each PDF page
+(including Beamer overlays) is presented in order before advancing to the next
+slide. Support Right, Space and PageDown (next); Left and PageUp (previous);
+Home/End; F (toggle browser fullscreen); and Esc (exit). Prefetch the adjacent
+built slide outputs.
 
 `/presenter-view` opens in a second window and synchronizes using
 `BroadcastChannel`: current/next slide, notes, timer and slide counter. A

@@ -10,7 +10,7 @@ export const demoProject: Project = {
   manifest: {
     version: 1,
     title: 'Electromagnetic Induction',
-    author: 'SlideForge Demo',
+    author: 'Paper OS Demo',
     slides: [
       '001-title',
       '002-magnetic-flux',

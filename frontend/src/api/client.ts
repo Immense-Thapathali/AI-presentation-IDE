@@ -9,6 +9,8 @@ export interface ApiClient {
   getHealth(): Promise<Health>;
   buildSlide(slideId: string, force?: boolean): Promise<Job>;
   buildAll(force?: boolean): Promise<Job>;
+  renderVideo(slideId: string, quality: 'low' | 'high'): Promise<Job>;
+  verifyVideo(slideId: string, verified: boolean): Promise<SlideSummary>;
   getJob(id: string): Promise<Job>;
   getFileTree(): Promise<FileNode>;
   readFile(path: string): Promise<FileContent>;
@@ -57,6 +59,20 @@ export class HttpApiClient implements ApiClient {
     return this.request<Job>('/api/builds', {
       method: 'POST',
       body: JSON.stringify({ scope: 'all', force }),
+    });
+  }
+
+  renderVideo(slideId: string, quality: 'low' | 'high'): Promise<Job> {
+    return this.request<Job>(`/api/videos/${encodeURIComponent(slideId)}/render`, {
+      method: 'POST',
+      body: JSON.stringify({ quality }),
+    });
+  }
+
+  verifyVideo(slideId: string, verified: boolean): Promise<SlideSummary> {
+    return this.request<SlideSummary>(`/api/videos/${encodeURIComponent(slideId)}/verify`, {
+      method: 'POST',
+      body: JSON.stringify({ verified }),
     });
   }
 
@@ -117,7 +133,7 @@ export class HttpApiClient implements ApiClient {
         headers: { ...(init?.body ? { 'Content-Type': 'application/json' } : {}), ...init?.headers },
       });
     } catch {
-      throw new Error('The SlideForge backend could not be reached. Check that it is running, then retry.');
+      throw new Error('The Paper OS backend could not be reached. Check that it is running, then retry.');
     }
 
     if (!response.ok) {
@@ -179,6 +195,14 @@ export class MockApiClient implements ApiClient {
 
   async buildSlide(_slideId: string): Promise<Job> {
     throw new Error('Building slides requires a live backend.');
+  }
+
+  async renderVideo(_slideId: string, _quality: 'low' | 'high'): Promise<Job> {
+    throw new Error('Rendering video requires a live backend.');
+  }
+
+  async verifyVideo(_slideId: string, _verified: boolean): Promise<SlideSummary> {
+    throw new Error('Verifying video source requires a live backend.');
   }
 
   async getJob(_id: string): Promise<Job> {

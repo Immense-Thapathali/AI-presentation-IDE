@@ -1,12 +1,14 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import {
-  Activity, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Command, Copy, FileCode2,
-  FilePlus2, Film, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Save, Search, Sun, Trash2,
+  Activity, ArrowDown, ArrowLeft, ArrowRight, ArrowUp, BookOpen, Check, ChevronDown, ChevronUp, Command, Copy, FileCode2,
+  FilePlus2, Film, FolderOpen, Moon, PanelLeftClose, Play, Plus, Save, Search, Sun, Trash2,
   TerminalSquare,
 } from 'lucide-react';
+import paperOsAppIcon from '../Assets/paperos-app-icon-graphite.svg';
 import { apiClient } from './api/client';
-import type { FileNode, Job } from './api/types';
+import type { FileNode, Job, SlideSummary } from './api/types';
 import { useStudioStore, type ThemePreference } from './state/studio';
+import { PdfSlide } from './ui/PdfSlide';
 import {
   Badge, Button, Dialog, EmptyState, IconButton, Kbd, Menu, Skeleton, Spinner, SplitPane,
   Tabs, Toast, Tooltip,
@@ -30,6 +32,10 @@ function App() {
   const [toast, setToast] = useState('');
   const [sidebarTab, setSidebarTab] = useState('slides');
   const [consoleTab, setConsoleTab] = useState('build');
+  const [consoleVisible, setConsoleVisible] = useState(true);
+  const [consoleHeight, setConsoleHeight] = useState(102);
+  const workAreaRef = useRef<HTMLElement>(null);
+  const activeConsolePointer = useRef<number | null>(null);
   const [route, setRoute] = useState(window.location.pathname);
   const [fileTree, setFileTree] = useState<FileNode | null>(null);
   const [sourcePath, setSourcePath] = useState('');
@@ -37,16 +43,38 @@ function App() {
   const [sourceHash, setSourceHash] = useState<string>();
   const [sourceDirty, setSourceDirty] = useState(false);
   const [sourceLoading, setSourceLoading] = useState(false);
+  const [sourceDialogOpen, setSourceDialogOpen] = useState(false);
   const sourceEditorRef = useRef<HTMLTextAreaElement>(null);
+  const sourceGutterRef = useRef<HTMLDivElement>(null);
   const [newSlideOpen, setNewSlideOpen] = useState(false);
   const [deleteSlideOpen, setDeleteSlideOpen] = useState(false);
+  const [verifyVideoOpen, setVerifyVideoOpen] = useState(false);
+  const [verifyVideoRunning, setVerifyVideoRunning] = useState(false);
   const [newSlideTitle, setNewSlideTitle] = useState('New slide');
   const [newSlideType, setNewSlideType] = useState<'text' | 'video'>('text');
   const [buildSlideRunning, setBuildSlideRunning] = useState(false);
   const [buildSlideJob, setBuildSlideJob] = useState<Job | null>(null);
   const [buildAllRunning, setBuildAllRunning] = useState(false);
   const [buildAllJob, setBuildAllJob] = useState<Job | null>(null);
-  const [outputRevision, setOutputRevision] = useState(() => Date.now());
+  const [videoRenderJobs, setVideoRenderJobs] = useState<Record<string, Job>>({});
+  const videoRenderInFlight = useRef(new Set<string>());
+  const [outputRevisions, setOutputRevisions] = useState<Record<string, number>>({});
+
+  const maxConsoleHeight = Math.max(
+    96,
+    Math.floor((workAreaRef.current?.clientHeight || window.innerHeight) * 0.65),
+  );
+  const resizeConsoleTo = (clientY: number) => {
+    const bounds = workAreaRef.current?.getBoundingClientRect();
+    if (!bounds || bounds.height <= 0) return;
+    setConsoleHeight(Math.round(Math.max(96, Math.min(bounds.height * 0.65, bounds.bottom - clientY))));
+  };
+  const resizeConsoleFromKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
+    if (event.key === 'ArrowUp') setConsoleHeight((height) => Math.min(maxConsoleHeight, height + 16));
+    else if (event.key === 'ArrowDown') setConsoleHeight((height) => Math.max(96, height - 16));
+    else return;
+    event.preventDefault();
+  };
 
   const loadProject = useCallback(async (
     action: () => Promise<Awaited<ReturnType<typeof apiClient.getProject>>>,
@@ -57,6 +85,8 @@ function App() {
       setProject(await action());
       if (recentPath) addRecentProject(recentPath);
       setBackendError(null);
+      if (window.location.pathname !== '/') window.history.pushState({}, '', '/');
+      setRoute('/');
     } catch (error) {
       setBackendError(error instanceof Error ? error.message : 'Project could not be loaded.');
     } finally {
@@ -104,16 +134,20 @@ function App() {
     }
   }, [refreshProjectAndTree, sourceContent, sourceDirty, sourceHash, sourcePath]);
 
+  const openSourceDialog = useCallback(async (path: string) => {
+    if (sourceDirty && sourcePath !== path && !(await saveSource())) return;
+    if (sourcePath !== path && !(await openSource(path))) return;
+    setSourceDialogOpen(true);
+  }, [openSource, saveSource, sourceDirty, sourcePath]);
+
   const goToSource = useCallback(async () => {
     const slide = project?.slides.find((item) => item.id === activeSlideId) ?? project?.slides[0];
     if (!slide) return;
     const path = slide.type === 'video'
       ? `slides/${slide.id}/scene.py`
       : `slides/${slide.id}/slide.tex`;
-    if (sourceDirty && sourcePath !== path && !(await saveSource())) return;
-    if (sourcePath !== path && !(await openSource(path))) return;
-    requestAnimationFrame(() => sourceEditorRef.current?.focus());
-  }, [activeSlideId, openSource, project, saveSource, sourceDirty, sourcePath]);
+    await openSourceDialog(path);
+  }, [activeSlideId, openSourceDialog, project]);
 
   const buildAll = useCallback(async () => {
     if (buildAllRunning || buildSlideRunning || !project?.slides.length) return;
@@ -131,7 +165,9 @@ function App() {
         setBuildAllJob(job);
       }
       await refreshProjectAndTree();
-      setOutputRevision((revision) => revision + 1);
+      setOutputRevisions((revisions) => Object.fromEntries(
+        (project?.slides ?? []).map((slide) => [slide.id, (revisions[slide.id] ?? 0) + 1]),
+      ));
       if (job.status === 'succeeded') setToast('Built all slides successfully.');
       else if (job.status === 'failed') setToast(`Build all failed${job.errorCode ? ` (${job.errorCode})` : ''}.`);
       else setToast('Build all was cancelled.');
@@ -158,8 +194,11 @@ function App() {
         setBuildSlideJob(job);
       }
       await refreshProjectAndTree();
-      setOutputRevision((revision) => revision + 1);
       if (job.status === 'succeeded') {
+        setOutputRevisions((revisions) => ({
+          ...revisions,
+          [activeSlideId]: (revisions[activeSlideId] ?? 0) + 1,
+        }));
         const title = project?.slides.find((slide) => slide.id === activeSlideId)?.title;
         setToast(`Built ${title ?? 'slide'} successfully.`);
       } else if (job.status === 'failed') {
@@ -181,6 +220,52 @@ function App() {
     saveSource,
     sourceDirty,
   ]);
+
+  const verifyActiveVideo = useCallback(async () => {
+    if (!activeSlideId) return;
+    setVerifyVideoRunning(true);
+    try {
+      await apiClient.verifyVideo(activeSlideId, true);
+      await refreshProjectAndTree();
+      setVerifyVideoOpen(false);
+      setToast('Scene source verified for 4K Presenter rendering.');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Video source could not be verified.');
+    } finally {
+      setVerifyVideoRunning(false);
+    }
+  }, [activeSlideId, refreshProjectAndTree]);
+
+  const renderPresenterVideo = useCallback(async (slideId: string) => {
+    if (videoRenderInFlight.current.has(slideId)) return;
+    videoRenderInFlight.current.add(slideId);
+    try {
+      let job = await apiClient.renderVideo(slideId, 'high');
+      setVideoRenderJobs((jobs) => ({ ...jobs, [slideId]: job }));
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        job = await apiClient.getJob(job.id);
+        setVideoRenderJobs((jobs) => ({ ...jobs, [slideId]: job }));
+      }
+      await refreshProjectAndTree();
+      if (job.status === 'succeeded') {
+        setOutputRevisions((revisions) => ({
+          ...revisions,
+          [slideId]: (revisions[slideId] ?? 0) + 1,
+        }));
+        const title = project?.slides.find((slide) => slide.id === slideId)?.title ?? 'Video';
+        setToast(`Rendered ${title} for Presenter at 4K.`);
+      } else if (job.status === 'failed') {
+        setToast(`4K Presenter render failed${job.errorCode ? ` (${job.errorCode})` : ''}.`);
+      } else {
+        setToast('4K Presenter render was cancelled.');
+      }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : '4K Presenter render failed.');
+    } finally {
+      videoRenderInFlight.current.delete(slideId);
+    }
+  }, [project, refreshProjectAndTree]);
 
   const createSlide = useCallback(async (type: 'text' | 'video', title: string) => {
     if (!project) return;
@@ -252,14 +337,10 @@ function App() {
   }, [project]);
 
   useEffect(() => {
-    if (!project || !activeSlideId) return;
-    const slide = project.slides.find((item) => item.id === activeSlideId);
-    if (!slide) return;
-    const path = slide.type === 'video'
-      ? `slides/${slide.id}/scene.py`
-      : `slides/${slide.id}/slide.tex`;
-    void openSource(path);
-  }, [activeSlideId, project, openSource]);
+    if (!sourceDialogOpen || sourceLoading) return;
+    const frame = requestAnimationFrame(() => sourceEditorRef.current?.focus());
+    return () => cancelAnimationFrame(frame);
+  }, [sourceDialogOpen, sourceLoading, sourcePath]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -287,8 +368,13 @@ function App() {
   }, [buildSlide, saveSource]);
 
   useEffect(() => {
-    document.documentElement.dataset.theme = theme === 'system' ? initialSystemTheme() : theme;
+    const appliedTheme = theme === 'system' ? initialSystemTheme() : theme;
+    document.documentElement.dataset.theme = appliedTheme;
     document.documentElement.dataset.themePreference = theme;
+    document.querySelector('meta[name="theme-color"]')?.setAttribute(
+      'content',
+      appliedTheme === 'light' ? '#F5F5F1' : '#141614',
+    );
   }, [theme]);
 
   const goToKitchenSink = () => {
@@ -302,6 +388,11 @@ function App() {
   const goToWorkspace = () => {
     window.history.pushState({}, '', '/');
     setRoute('/');
+  };
+  const goToPresenter = async () => {
+    if (sourceDirty && !(await saveSource())) return;
+    window.history.pushState({}, '', '/present');
+    setRoute('/present');
   };
   const stepTheme = () => setTheme(themeCycle[(themeCycle.indexOf(theme) + 1) % themeCycle.length]);
 
@@ -336,11 +427,28 @@ function App() {
 
   const activeSlide = project.slides.find((slide) => slide.id === activeSlideId) ?? project.slides[0];
   const activeIndex = activeSlide ? project.slides.indexOf(activeSlide) : -1;
+  if (route === '/present') {
+    return (
+      <PresenterMode
+        slides={project.slides}
+        activeSlideId={activeSlide?.id ?? null}
+        fileTree={fileTree}
+        outputRevisions={outputRevisions}
+        videoRenderJobs={videoRenderJobs}
+        onSelectSlide={selectSlide}
+        onRenderHighQualityVideo={renderPresenterVideo}
+        onExit={goToWorkspace}
+        onFullscreenError={(message) => setToast(message)}
+        toast={toast}
+        onDismissToast={() => setToast('')}
+      />
+    );
+  }
   const outputPath = activeSlide
     ? `slides/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}`
     : null;
   const outputUrl = activeSlide
-    ? `/artifacts/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}?v=${outputRevision}`
+    ? `/artifacts/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}`
     : '';
   const outputExists = outputPath !== null && treeContainsFile(fileTree, outputPath);
   const sourceLanguage = sourcePath.toLowerCase().endsWith('.py')
@@ -350,28 +458,33 @@ function App() {
       : sourcePath.toLowerCase().endsWith('.tex')
         ? 'LaTeX'
         : 'Text';
+  const sourceLineCount = sourceContent.split('\n').length;
 
   return (
     <div className="app-shell">
       <header className="topbar">
-        <a className="brand" href="/" aria-label="SlideForge home" onClick={(event) => {
+        <a className="brand" href="/" aria-label="Paper OS home" onClick={(event) => {
           event.preventDefault();
           goToWorkspace();
         }}>
-          <span className="brand-icon"><Layers3 size={17} /></span><span>slideforge</span>
+          <img className="brand-icon" src={paperOsAppIcon} alt="" /><span>Paper OS</span>
         </a>
         <span className="topbar-divider" />
         <div className="project-title"><strong>{project.manifest.title}</strong><Badge tone="success">Project open</Badge></div>
         <div className="topbar-actions">
           <Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge>
-          <Button variant="ghost" disabled={buildAllRunning || buildSlideRunning || !project.slides.length} onClick={() => void buildAll()}>
-            <Activity size={15} /> {buildAllRunning ? 'Building…' : 'Build all'}
-          </Button>
-          <Button variant="primary" disabled={buildAllRunning || buildSlideRunning || !activeSlide} onClick={() => void buildSlide()}>
-            <Play size={14} /> {buildSlideRunning ? 'Building…' : 'Build slide'} <Kbd>⌘↵</Kbd>
-          </Button>
-          <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
-          <Button variant="ghost" onClick={() => setToast('Presenter is coming soon.')}>Present</Button>
+          <div className="topbar-group">
+            <Button variant="ghost" disabled={buildAllRunning || buildSlideRunning || !project.slides.length} onClick={() => void buildAll()}>
+              <Activity size={15} /> {buildAllRunning ? 'Building…' : 'Build all'}
+            </Button>
+            <Button variant="primary" disabled={buildAllRunning || buildSlideRunning || !activeSlide} onClick={() => void buildSlide()}>
+              <Play size={14} /> {buildSlideRunning ? 'Building…' : 'Build slide'} <Kbd>⌘↵</Kbd>
+            </Button>
+          </div>
+          <div className="topbar-group">
+            <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
+            <Button variant="ghost" onClick={goToPresenter}>Present</Button>
+          </div>
           <IconButton label={`Theme: ${theme}. Change theme`} onClick={stepTheme}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton>
           <Menu label="More"><button role="menuitem" onClick={goToWelcome}>Welcome screen</button><button role="menuitem" onClick={goToKitchenSink}>Kitchen sink</button></Menu>
         </div>
@@ -410,7 +523,7 @@ function App() {
               ) : (
                 <div className="file-tree">
                   {fileTree
-                    ? <FileTreeNode node={fileTree} depth={0} onOpenFile={(path) => void openSource(path)} />
+                    ? <FileTreeNode node={fileTree} depth={0} onOpenFile={(path) => void openSourceDialog(path)} />
                     : <p><Spinner label="Loading files" /> Loading project files…</p>}
                 </div>
               )}
@@ -418,108 +531,211 @@ function App() {
             </aside>
           }
           right={
-            <section className="work-area" aria-label="Workspace">
-              <div className="editor-tabs">
-                {activeSlide && (
-                  <>
-                    <button
-                      className={`editor-tab ${sourcePath.endsWith(activeSlide.type === 'video' ? 'scene.py' : 'slide.tex') ? 'active' : ''}`}
-                      onClick={() => void openSource(activeSlide.type === 'video' ? `slides/${activeSlide.id}/scene.py` : `slides/${activeSlide.id}/slide.tex`)}
-                    >
-                      <FileCode2 size={14} /> {activeSlide.type === 'video' ? 'scene.py' : 'slide.tex'}
-                      <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
-                    </button>
-                    <button
-                      className={`editor-tab ${sourcePath.endsWith('slide.json') ? 'active' : ''}`}
-                      onClick={() => void openSource(`slides/${activeSlide.id}/slide.json`)}
-                    >
-                      <FileCode2 size={14} /> slide.json
-                      <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
-                    </button>
-                  </>
-                )}
-                <div className="editor-tab-actions">
-                  <Button variant="ghost" disabled={!sourceDirty} onClick={() => void saveSource()}><Save size={13} /> Save <Kbd>⌘S</Kbd></Button>
-                </div>
-              </div>
-              <section className="source-placeholder" aria-label="Source editor">
-                <div className="pane-label"><span><FileCode2 size={14} /> SOURCE EDITOR</span><span>UTF-8 · {sourceLanguage}</span></div>
-                {activeSlide ? (
-                  <div className="editor-empty source-editor">
-                    {sourceLoading ? <><Spinner label="Loading source" /><p>Loading {sourcePath || 'source'}…</p></> : (
-                      <>
-                        <div className="source-editor-heading"><span>{sourcePath || 'No source selected'}</span>{sourceDirty && <Badge tone="warning">Unsaved</Badge>}</div>
-                        <textarea
-                          aria-label="Slide source"
-                          ref={sourceEditorRef}
-                          value={sourceContent}
-                          spellCheck={false}
-                          onChange={(event) => {
-                            setSourceContent(event.target.value);
-                            setSourceDirty(true);
-                          }}
-                        />
-                      </>
-                    )}
-                  </div>
-                ) : <EmptyState title="Welcome to your workspace" description="Your project is ready. Add a slide or open a source file to begin." />}
-                <div className="preview-placeholder">
-                  <div className="pane-label">
-                    <span><BookOpen size={14} /> BUILT OUTPUT</span>
+            <section className="work-area" aria-label="Workspace" ref={workAreaRef}>
+              <div className="preview-placeholder">
+                <div className="pane-label">
+                  <span><BookOpen size={14} /> BUILT OUTPUT</span>
+                  <div className="preview-actions">
                     {activeSlide && (
-                      <div className="preview-actions">
+                      <>
                         <Badge tone={activeSlide.status === 'ready' ? 'success' : activeSlide.status === 'failed' ? 'danger' : activeSlide.status === 'stale' ? 'warning' : 'neutral'}>
                           {buildSlideRunning && buildSlideJob?.slideId === activeSlide.id ? 'building' : activeSlide.status}
                         </Badge>
                         <Button variant="ghost" disabled={sourceLoading} onClick={() => void goToSource()}>
                           <FileCode2 size={13} /> Go to source code
                         </Button>
-                      </div>
+                        {activeSlide.type === 'video' && activeSlide.verified === true && !sourceDirty && (
+                          <Badge tone="success">Verified for 4K</Badge>
+                        )}
+                        {activeSlide.type === 'video' &&
+                          activeSlide.status === 'ready' &&
+                          activeSlide.verified !== true &&
+                          outputExists &&
+                          !sourceDirty && (
+                            <Button variant="ghost" onClick={() => setVerifyVideoOpen(true)}>
+                              Verify for 4K Presenter
+                            </Button>
+                          )}
+                      </>
                     )}
-                  </div>
-                  <div className="preview-frame">
-                    {activeSlide && outputExists ? activeSlide.type === 'video' ? (
-                      <video
-                        key={outputUrl}
-                        className="preview-artifact preview-video"
-                        src={outputUrl}
-                        poster={`/artifacts/${activeSlide.id}/build/poster.png?v=${outputRevision}`}
-                        controls
-                      />
-                    ) : (
-                      <iframe
-                        key={outputUrl}
-                        className="preview-artifact"
-                        src={outputUrl}
-                        title="Built slide PDF"
-                      />
-                    ) : activeSlide ? (
-                      <EmptyState
-                        title={buildSlideRunning ? 'Building slide…' : 'No build output yet'}
-                        description={buildSlideRunning ? 'The rendered output will appear here when the build finishes.' : 'Build this slide to see its rendered output.'}
-                      />
-                    ) : <EmptyState title="No output yet" description="Built slides appear here without exposing source in presentation mode." />}
+                    {!consoleVisible && <IconButton label="Show console" onClick={() => setConsoleVisible(true)}><ChevronUp size={14} /></IconButton>}
                   </div>
                 </div>
-              </section>
-              <div className="console">
-                <Tabs label="Workspace console" value={consoleTab} onChange={setConsoleTab} tabs={[{ value: 'build', label: 'Build log' }, { value: 'problems', label: 'Problems' }, { value: 'jobs', label: 'Jobs' }, { value: 'toolchain', label: 'Toolchain' }]} />
-                <div className="console-content">
-                  {consoleTab === 'toolchain' ? <><TerminalSquare size={15} /><span>Toolchain details load from the backend.</span><Badge tone={apiClient.mode === 'mock' ? 'warning' : 'success'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge></> :
-                    consoleTab === 'problems' ? <><Check size={15} /><span>No problems reported.</span></> :
-                      consoleTab === 'jobs' ? buildSlideJob ? (
-                        <><Activity size={15} /><span role="status">Build slide {buildSlideJob.status} · {Math.round(buildSlideJob.progress * 100)}%</span>{buildSlideJob.errorCode && <Badge tone="danger">{buildSlideJob.errorCode}</Badge>}</>
-                      ) : buildAllJob ? (
-                        <><Activity size={15} /><span role="status">Build all {buildAllJob.status} · {Math.round(buildAllJob.progress * 100)}%</span>{buildAllJob.errorCode && <Badge tone="danger">{buildAllJob.errorCode}</Badge>}</>
-                      ) : <><Activity size={15} /><span>{buildSlideRunning ? 'Starting build slide…' : buildAllRunning ? 'Starting build all…' : 'No active jobs.'}</span></> :
-                        <><span className="console-time">Ready</span><span>Workspace loaded · {project.slides.length} slides</span></>}
+                <div className="preview-frame">
+                  {activeSlide && outputExists ? activeSlide.type === 'video' ? (
+                    <video
+                      key={`${outputUrl}:${outputRevisions[activeSlide.id] ?? 0}`}
+                      className="preview-artifact preview-video"
+                      src={outputUrl}
+                      poster={`/artifacts/${activeSlide.id}/build/poster.png`}
+                      controls
+                      preload="metadata"
+                    />
+                  ) : (
+                    <PdfSlide
+                      key={`${outputUrl}:${outputRevisions[activeSlide.id] ?? 0}`}
+                      className="preview-artifact"
+                      src={outputUrl}
+                      pageNumber={1}
+                      title="Built slide output"
+                    />
+                  ) : activeSlide ? (
+                    <EmptyState
+                      title={buildSlideRunning ? 'Building slide…' : 'No build output yet'}
+                      description={buildSlideRunning ? 'The rendered output will appear here when the build finishes.' : 'Build this slide to see its rendered output.'}
+                    />
+                  ) : <EmptyState title="No output yet" description="Built slides appear here without exposing source in presentation mode." />}
                 </div>
               </div>
+              {consoleVisible && (
+                <>
+                  <div
+                    className="console-resize-handle"
+                    role="separator"
+                    aria-label="Resize console panel"
+                    aria-orientation="horizontal"
+                    aria-valuemin={96}
+                    aria-valuemax={maxConsoleHeight}
+                    aria-valuenow={consoleHeight}
+                    tabIndex={0}
+                    onPointerDown={(event) => {
+                      event.currentTarget.setPointerCapture(event.pointerId);
+                      activeConsolePointer.current = event.pointerId;
+                      resizeConsoleTo(event.clientY);
+                    }}
+                    onPointerMove={(event) => {
+                      if (activeConsolePointer.current === event.pointerId) resizeConsoleTo(event.clientY);
+                    }}
+                    onPointerUp={(event) => {
+                      if (activeConsolePointer.current === event.pointerId) activeConsolePointer.current = null;
+                    }}
+                    onPointerCancel={(event) => {
+                      if (activeConsolePointer.current === event.pointerId) activeConsolePointer.current = null;
+                    }}
+                    onLostPointerCapture={() => {
+                      activeConsolePointer.current = null;
+                    }}
+                    onKeyDown={resizeConsoleFromKeyboard}
+                  />
+                  <div className="console" style={{ height: consoleHeight }}>
+                    <div className="console-heading">
+                      <Tabs label="Workspace console" value={consoleTab} onChange={setConsoleTab} tabs={[{ value: 'build', label: 'Build log' }, { value: 'problems', label: 'Problems' }, { value: 'jobs', label: 'Jobs' }, { value: 'toolchain', label: 'Toolchain' }]} />
+                      <IconButton label="Hide console" onClick={() => setConsoleVisible(false)}><ChevronDown size={14} /></IconButton>
+                    </div>
+                    <div className="console-content">
+                      {consoleTab === 'toolchain' ? <><TerminalSquare size={15} /><span>Toolchain details load from the backend.</span><Badge tone={apiClient.mode === 'mock' ? 'warning' : 'success'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge></> :
+                        consoleTab === 'problems' ? <><Check size={15} /><span>No problems reported.</span></> :
+                          consoleTab === 'jobs' ? buildSlideJob ? (
+                            <><Activity size={15} /><span role="status">Build slide {buildSlideJob.status} · {Math.round(buildSlideJob.progress * 100)}%</span>{buildSlideJob.errorCode && <Badge tone="danger">{buildSlideJob.errorCode}</Badge>}</>
+                          ) : buildAllJob ? (
+                            <><Activity size={15} /><span role="status">Build all {buildAllJob.status} · {Math.round(buildAllJob.progress * 100)}%</span>{buildAllJob.errorCode && <Badge tone="danger">{buildAllJob.errorCode}</Badge>}</>
+                          ) : <><Activity size={15} /><span>{buildSlideRunning ? 'Starting build slide…' : buildAllRunning ? 'Starting build all…' : 'No active jobs.'}</span></> :
+                            <><span className="console-time">Ready</span><span>Workspace loaded · {project.slides.length} slides</span></>}
+                    </div>
+                  </div>
+                </>
+              )}
             </section>
           }
         />
       </main>
-      <footer className="statusbar"><span><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API connected' : 'Backend connected'}</span><span>{project.manifest.settings.aspectRatio} <span className="status-separator">·</span> Source-first workspace</span><button onClick={() => setPaletteOpen(true)}><Search size={13} /> Find command <Kbd>⌘K</Kbd></button></footer>
+      <footer className="statusbar"><span><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API connected' : 'Backend connected'}</span><span>{project.manifest.settings.aspectRatio} <span className="status-separator">·</span> Text/LaTeX output</span><button onClick={() => setPaletteOpen(true)}><Search size={13} /> Find command <Kbd>⌘K</Kbd></button></footer>
+      <Dialog
+        open={sourceDialogOpen}
+        title={sourcePath || 'Source editor'}
+        onClose={() => setSourceDialogOpen(false)}
+        className="source-dialog"
+      >
+        <div className="source-dialog-toolbar">
+          <span className="source-dialog-path"><FileCode2 size={14} /> {sourcePath}</span>
+          <span className="source-dialog-language">UTF-8 · {sourceLanguage}</span>
+          {sourceDirty && <Badge tone="warning">Unsaved</Badge>}
+          <Button variant="ghost" disabled={!sourceDirty || sourceLoading} onClick={() => void saveSource()}>
+            <Save size={13} /> Save <Kbd>⌘S</Kbd>
+          </Button>
+        </div>
+        {activeSlide && (
+          <div className="source-dialog-tabs" role="tablist" aria-label="Slide source files">
+            <button
+              role="tab"
+              aria-selected={sourcePath.endsWith(activeSlide.type === 'video' ? 'scene.py' : 'slide.tex')}
+              className={`editor-tab ${sourcePath.endsWith(activeSlide.type === 'video' ? 'scene.py' : 'slide.tex') ? 'active' : ''}`}
+              disabled={sourceLoading}
+              onClick={() => void openSourceDialog(activeSlide.type === 'video' ? `slides/${activeSlide.id}/scene.py` : `slides/${activeSlide.id}/slide.tex`)}
+            >
+              <FileCode2 size={14} /> {activeSlide.type === 'video' ? 'scene.py' : 'slide.tex'}
+              <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
+            </button>
+            <button
+              role="tab"
+              aria-selected={sourcePath.endsWith('slide.json')}
+              className={`editor-tab ${sourcePath.endsWith('slide.json') ? 'active' : ''}`}
+              disabled={sourceLoading}
+              onClick={() => void openSourceDialog(`slides/${activeSlide.id}/slide.json`)}
+            >
+              <FileCode2 size={14} /> slide.json
+              <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
+            </button>
+          </div>
+        )}
+        {sourceLoading ? (
+          <div className="source-dialog-loading"><Spinner label="Loading source" /> Loading {sourcePath || 'source'}…</div>
+        ) : (
+          <div className="source-code-editor">
+            <div className="source-line-numbers" ref={sourceGutterRef} aria-hidden="true">
+              {Array.from({ length: sourceLineCount }, (_, index) => <span key={index}>{index + 1}</span>)}
+            </div>
+            <textarea
+              aria-label="Slide source"
+              ref={sourceEditorRef}
+              value={sourceContent}
+              spellCheck={false}
+              wrap="off"
+              onScroll={(event) => {
+                if (sourceGutterRef.current) sourceGutterRef.current.scrollTop = event.currentTarget.scrollTop;
+              }}
+              onChange={(event) => {
+                setSourceContent(event.target.value);
+                setSourceDirty(true);
+              }}
+            />
+          </div>
+        )}
+        <div className="source-dialog-statusbar">
+          <span>{sourceLanguage}</span>
+          <span>{sourceDirty ? 'Modified' : 'Saved'}</span>
+        </div>
+      </Dialog>
+      <Dialog
+        open={verifyVideoOpen}
+        title="Verify Manim source for 4K Presenter"
+        onClose={() => setVerifyVideoOpen(false)}
+      >
+        <p className="dialog-copy">
+          High-quality rendering runs this slide's Python scene locally. Review scene.py first.
+          Verification is tied to the current source and is cleared when it changes.
+        </p>
+        {sourceDirty && <p className="dialog-copy">Save and rebuild the scene before verifying it.</p>}
+        <div className="dialog-actions">
+          <Button
+            variant="ghost"
+            onClick={() => {
+              const slide = project.slides.find((item) => item.id === activeSlideId);
+              setVerifyVideoOpen(false);
+              if (slide?.type === 'video') void openSourceDialog(`slides/${slide.id}/scene.py`);
+            }}
+          >
+            Review scene.py
+          </Button>
+          <Button
+            variant="primary"
+            disabled={verifyVideoRunning || sourceDirty}
+            onClick={() => void verifyActiveVideo()}
+          >
+            {verifyVideoRunning ? 'Verifying…' : 'I reviewed this source'}
+          </Button>
+        </div>
+      </Dialog>
       <Dialog open={newSlideOpen} title="Create slide" onClose={() => setNewSlideOpen(false)}>
         <form className="slide-form" onSubmit={(event) => {
           event.preventDefault();
@@ -566,6 +782,246 @@ function treeContainsFile(node: FileNode | null, path: string): boolean {
   return node.children?.some((child) => treeContainsFile(child, path)) ?? false;
 }
 
+function slidePageCount(slide: SlideSummary | undefined): number {
+  return slide?.type === 'text' ? Math.max(1, slide.pageCount ?? 1) : 1;
+}
+
+function PresenterMode({
+  slides,
+  activeSlideId,
+  fileTree,
+  outputRevisions,
+  videoRenderJobs,
+  onSelectSlide,
+  onRenderHighQualityVideo,
+  onExit,
+  onFullscreenError,
+  toast,
+  onDismissToast,
+}: {
+  slides: SlideSummary[];
+  activeSlideId: string | null;
+  fileTree: FileNode | null;
+  outputRevisions: Record<string, number>;
+  videoRenderJobs: Record<string, Job>;
+  onSelectSlide: (slideId: string) => void;
+  onRenderHighQualityVideo: (slideId: string) => void;
+  onExit: () => void;
+  onFullscreenError: (message: string) => void;
+  toast: string;
+  onDismissToast: () => void;
+}) {
+  const [isFullscreen, setIsFullscreen] = useState(false);
+  const [currentPage, setCurrentPage] = useState<{ slideId: string | null; page: number }>({
+    slideId: activeSlideId,
+    page: 1,
+  });
+  const requestedHighVideoIds = useRef(new Set<string>());
+  const activeIndex = slides.findIndex((slide) => slide.id === activeSlideId);
+  const activeSlide = activeIndex >= 0 ? slides[activeIndex] : undefined;
+  const pageNumber = currentPage.slideId === activeSlide?.id ? currentPage.page : 1;
+  const activePageCount = slidePageCount(activeSlide);
+  const totalPages = slides.reduce((total, slide) => total + slidePageCount(slide), 0);
+  const currentPageIndex = slides
+    .slice(0, Math.max(activeIndex, 0))
+    .reduce((total, slide) => total + slidePageCount(slide), 0) + (activeIndex >= 0 ? pageNumber : 0);
+  const videoRenderJob = activeSlide?.type === 'video' ? videoRenderJobs[activeSlide.id] : undefined;
+  const videoRenderRunning = videoRenderJob?.status === 'queued' || videoRenderJob?.status === 'running';
+  const outputName = activeSlide?.type === 'video' ? 'scene.high.mp4' : 'slide.pdf';
+  const outputPath = activeSlide ? `slides/${activeSlide.id}/build/${outputName}` : '';
+  const outputUrl = activeSlide
+    ? `/artifacts/${activeSlide.id}/build/${outputName}`
+    : '';
+  const outputExists = Boolean(
+    outputPath &&
+    treeContainsFile(fileTree, outputPath) &&
+    (activeSlide?.type !== 'video' || videoRenderJob?.status === 'succeeded'),
+  );
+  useEffect(() => {
+    if (!activeSlide || activeSlide.type !== 'video' || activeSlide.verified !== true) return;
+    if (requestedHighVideoIds.current.has(activeSlide.id)) return;
+    requestedHighVideoIds.current.add(activeSlide.id);
+    onRenderHighQualityVideo(activeSlide.id);
+  }, [activeSlide?.id, activeSlide?.type, activeSlide?.verified, onRenderHighQualityVideo]);
+
+  const goNext = useCallback(() => {
+    if (activeSlide && pageNumber < activePageCount) {
+      setCurrentPage({ slideId: activeSlide.id, page: pageNumber + 1 });
+      return;
+    }
+    const next = slides[activeIndex + 1];
+    if (next) onSelectSlide(next.id);
+  }, [activeIndex, activePageCount, activeSlide, onSelectSlide, pageNumber, slides]);
+  const goPrevious = useCallback(() => {
+    if (activeSlide && pageNumber > 1) {
+      setCurrentPage({ slideId: activeSlide.id, page: pageNumber - 1 });
+      return;
+    }
+    const previous = slides[activeIndex - 1];
+    if (previous) {
+      setCurrentPage({ slideId: previous.id, page: slidePageCount(previous) });
+      onSelectSlide(previous.id);
+    }
+  }, [activeIndex, activeSlide, onSelectSlide, pageNumber, slides]);
+  const toggleFullscreen = useCallback(async () => {
+    try {
+      if (document.fullscreenElement) {
+        await document.exitFullscreen();
+      } else if (document.documentElement.requestFullscreen) {
+        await document.documentElement.requestFullscreen();
+      } else {
+        onFullscreenError('Fullscreen mode is not available in this browser.');
+      }
+    } catch (error) {
+      onFullscreenError(error instanceof Error ? `Fullscreen failed: ${error.message}` : 'Fullscreen failed.');
+    }
+  }, [onFullscreenError]);
+  const exitPresenter = useCallback(async () => {
+    if (document.fullscreenElement) {
+      try {
+        await document.exitFullscreen();
+      } catch (error) {
+        onFullscreenError(error instanceof Error ? `Could not leave fullscreen: ${error.message}` : 'Could not leave fullscreen.');
+      }
+    }
+    onExit();
+  }, [onExit, onFullscreenError]);
+
+  useEffect(() => {
+    const handleKeyDown = (event: KeyboardEvent) => {
+      if (event.target instanceof HTMLElement && event.target.closest('video, input, textarea, select')) {
+        if (event.key !== 'Escape') return;
+      }
+      if (event.key === 'Escape') {
+        event.preventDefault();
+        void exitPresenter();
+      } else if (event.key === 'ArrowRight' || event.key === 'PageDown' || event.key === ' ') {
+        event.preventDefault();
+        goNext();
+      } else if (event.key === 'ArrowLeft' || event.key === 'PageUp') {
+        event.preventDefault();
+        goPrevious();
+      } else if (event.key === 'Home' && slides[0]) {
+        event.preventDefault();
+        setCurrentPage({ slideId: slides[0].id, page: 1 });
+        onSelectSlide(slides[0].id);
+      } else if (event.key === 'End' && slides.length) {
+        event.preventDefault();
+        const last = slides[slides.length - 1]!;
+        setCurrentPage({ slideId: last.id, page: slidePageCount(last) });
+        onSelectSlide(last.id);
+      } else if (event.key.toLowerCase() === 'f') {
+        event.preventDefault();
+        void toggleFullscreen();
+      }
+    };
+    window.addEventListener('keydown', handleKeyDown);
+    return () => window.removeEventListener('keydown', handleKeyDown);
+  }, [activeIndex, exitPresenter, goNext, goPrevious, onSelectSlide, slides, toggleFullscreen]);
+
+  useEffect(() => {
+    const updateFullscreen = () => setIsFullscreen(document.fullscreenElement !== null);
+    document.addEventListener('fullscreenchange', updateFullscreen);
+    updateFullscreen();
+    return () => document.removeEventListener('fullscreenchange', updateFullscreen);
+  }, []);
+
+  useEffect(() => {
+    if (activeIndex < 0) return;
+    const nearbySlides = [slides[activeIndex + 1], slides[activeIndex - 1]].filter(
+      (slide): slide is SlideSummary => slide !== undefined,
+    );
+    const links = nearbySlides.flatMap((slide) => {
+      const isVideo = slide.type === 'video';
+      const fileName = isVideo ? 'poster.png' : 'slide.pdf';
+      const path = `slides/${slide.id}/build/${fileName}`;
+      if (!treeContainsFile(fileTree, path)) return [];
+      const link = document.createElement('link');
+      link.rel = 'prefetch';
+      link.as = isVideo ? 'image' : 'document';
+      link.href = `/artifacts/${slide.id}/build/${fileName}`;
+      document.head.appendChild(link);
+      return [link];
+    });
+    return () => links.forEach((link) => link.remove());
+  }, [activeIndex, fileTree, outputRevisions, slides]);
+
+  return (
+    <>
+    <main className="presenter-mode" aria-label="Presenter mode">
+      <header className="presenter-toolbar">
+        <span className="presenter-brand"><img className="presenter-brand-icon" src={paperOsAppIcon} alt="" /> PAPER OS PRESENT</span>
+        <span className="presenter-title">{activeSlide?.title ?? 'No slide selected'}</span>
+        <span className="presenter-counter">{currentPageIndex} / {totalPages}</span>
+        <Button variant="ghost" onClick={() => void toggleFullscreen()}>{isFullscreen ? 'Windowed' : 'Fullscreen'} <Kbd>F</Kbd></Button>
+        <Button variant="ghost" onClick={() => void exitPresenter()}>Exit presenter <Kbd>Esc</Kbd></Button>
+      </header>
+      <section className="presenter-stage" aria-label="Current slide">
+        {activeSlide && outputExists ? activeSlide.type === 'video' ? (
+          <video
+            key={`${outputUrl}:${outputRevisions[activeSlide.id] ?? 0}`}
+            className="presenter-artifact presenter-video"
+            src={outputUrl}
+            poster={`/artifacts/${activeSlide.id}/build/poster.png`}
+            controls
+            preload="metadata"
+          />
+        ) : (
+          <PdfSlide
+            key={`${outputUrl}:${outputRevisions[activeSlide.id] ?? 0}`}
+            className="presenter-artifact"
+            src={outputUrl}
+            pageNumber={pageNumber}
+            title={`Presentation slide: ${activeSlide.title}`}
+          />
+        ) : activeSlide?.type === 'video' && activeSlide.verified !== true ? (
+          <div className="presenter-missing">
+            <BookOpen size={30} />
+            <h1>Verify this scene for 4K presentation</h1>
+            <p>Exit Presenter, build its preview, then review and verify scene.py in the workspace.</p>
+          </div>
+        ) : activeSlide?.type === 'video' &&
+          (videoRenderJob === undefined || videoRenderRunning) ? (
+          <div className="presenter-missing">
+            <Spinner label="Rendering 4K Presenter video" />
+            <h1>Preparing 4K video…</h1>
+            <p>{Math.round((videoRenderJob?.progress ?? 0) * 100)}% complete</p>
+          </div>
+        ) : activeSlide?.type === 'video' && videoRenderJob?.status === 'failed' ? (
+          <div className="presenter-missing" role="alert">
+            <BookOpen size={30} />
+            <h1>4K video render failed</h1>
+            <p>{videoRenderJob.errorCode ?? 'Exit Presenter and check the build log.'}</p>
+          </div>
+        ) : activeSlide?.type === 'video' && videoRenderJob?.status === 'cancelled' ? (
+          <div className="presenter-missing">
+            <BookOpen size={30} />
+            <h1>4K video render cancelled</h1>
+            <p>Exit Presenter and try again from the workspace.</p>
+          </div>
+        ) : (
+          <div className="presenter-missing">
+            <BookOpen size={30} />
+            <h1>{activeSlide ? 'This slide has no built output' : 'No slides to present'}</h1>
+            <p>{activeSlide ? 'Exit presenter mode and build this slide to present it.' : 'Add slides to this project first.'}</p>
+          </div>
+        )}
+      </section>
+      <footer className="presenter-controls">
+        <Button variant="ghost" disabled={activeIndex <= 0 && pageNumber <= 1} onClick={goPrevious}>
+          <ArrowLeft size={14} /> Previous
+        </Button>
+        <span>Use ← →, Space or Page Up / Page Down to navigate</span>
+        <Button variant="ghost" disabled={activeIndex < 0 || (activeIndex >= slides.length - 1 && pageNumber >= activePageCount)} onClick={goNext}>
+          Next <ArrowRight size={14} />
+        </Button>
+      </footer>
+    </main>
+    <Toast message={toast} onDismiss={onDismissToast} />
+    </>
+  );
+}
+
 function FileTreeNode({
   node,
   depth,
@@ -597,7 +1053,7 @@ function initialSystemTheme(): 'dark' | 'light' {
 }
 
 function LoadingScreen() {
-  return <main className="welcome-screen"><div className="welcome-loading"><Spinner label="Loading project" /><p>Connecting to SlideForge…</p></div></main>;
+  return <main className="welcome-screen"><div className="welcome-loading"><Spinner label="Loading project" /><p>Connecting to Paper OS…</p></div></main>;
 }
 
 function WelcomeScreen({
@@ -627,11 +1083,11 @@ function WelcomeScreen({
   const [showCreate, setShowCreate] = useState(false);
   return (
     <main className="welcome-screen">
-      <header className="welcome-top"><a className="brand" href="/"><span className="brand-icon"><Layers3 size={17} /></span>slideforge</a>{onBackToWorkspace && <Button variant="ghost" onClick={onBackToWorkspace}>Workspace</Button>}<Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Local backend'}</Badge><IconButton label={`Theme: ${theme}. Change theme`} onClick={onThemeChange}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton></header>
+      <header className="welcome-top"><a className="brand" href="/"><img className="brand-icon" src={paperOsAppIcon} alt="" /><span>Paper OS</span></a>{onBackToWorkspace && <Button variant="ghost" onClick={onBackToWorkspace}>Workspace</Button>}<Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Local backend'}</Badge><IconButton label={`Theme: ${theme}. Change theme`} onClick={onThemeChange}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton></header>
       <section className="welcome-content">
-        <span className="welcome-eyebrow">SOURCE-FIRST PRESENTATION STUDIO</span>
-        <h1>Make ideas<br /><span>clearer.</span></h1>
-        <p className="welcome-copy">An IDE for thoughtful, source-authored STEM slides. Your work stays in files you can read, edit, and version.</p>
+        <span className="welcome-eyebrow">TEXT & LATEX SLIDE OUTPUT</span>
+        <h1>Build it.<br /><span>Present it.</span></h1>
+        <p className="welcome-copy">Turn source-authored STEM slides into clean presentation output. Edit the source when you need to; view the built slide without reader controls.</p>
         {backendError && <div className="backend-alert" role="alert"><div><strong>Backend unavailable</strong><p>{backendError}</p></div><Button onClick={onRetry}>Retry</Button></div>}
         <div className="welcome-actions">
           <Button variant="primary" onClick={onOpenDemo}><Play size={16} /> Open demo project <span className="action-arrow">→</span></Button>

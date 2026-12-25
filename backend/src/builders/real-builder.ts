@@ -151,7 +151,7 @@ export class RealBuilder {
       await runProcess(
         this.tools.manim,
         [
-          quality === 'high' ? '-qh' : '-ql',
+          quality === 'high' ? '-qk' : '-ql',
           '--disable_caching',
           '--media_dir',
           mediaDirectory,

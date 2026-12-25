@@ -73,6 +73,11 @@ missing or broken tools. Python, Manim and LaTeX are detected only from the
 managed toolchain. FFmpeg is resolved from the app's pinned npm package, not
 from system `PATH`.
 
+Video previews use Manim's low preset (854x480 at 15 FPS). Presenter renders
+use the high preset (3840x2160 at 60 FPS); their poster image is kept smaller
+for faster loading. High-quality rendering is available only after the current
+scene source has been reviewed and verified.
+
 ## Scope and release cautions
 
 This milestone does not provide macOS/Linux toolchains, a desktop installer, or

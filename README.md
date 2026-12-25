@@ -1,8 +1,8 @@
-# SlideForge
+# Paper OS
 
-SlideForge is a local-first, source-authored presentation IDE for STEM lectures.
-It includes a React/Vite workspace, a local Node backend, a starter project, and
-an MCP server for presentation-aware coding agents.
+Paper OS is a local-first, text/LaTeX-based slide output workspace for STEM
+lectures. It includes a React/Vite app, a local Node backend, a starter project,
+and an MCP server for presentation-aware coding agents.
 
 ## Run locally
 

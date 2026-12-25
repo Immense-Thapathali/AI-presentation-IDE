@@ -1,9 +1,9 @@
-# SlideForge frontend
+# Paper OS frontend
 
-This package is an independent React 18 + strict TypeScript + Vite workspace
-slice for F0/F1. It is intentionally limited to source-first project navigation
-and read-only output placeholders; it does not provide a canvas or WYSIWYG
-placement editor.
+This package is the React 18 + strict TypeScript + Vite interface for Paper OS,
+a source-authored text/LaTeX slide output workspace. The main stage displays
+built slide output without browser PDF-reader chrome; source editing remains a
+separate, explicit action rather than a canvas editor.
 
 ## Local development
 
