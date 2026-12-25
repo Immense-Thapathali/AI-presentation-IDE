@@ -7,6 +7,7 @@ export interface ApiClient {
   openProject(path: string): Promise<Project>;
   createProject(path: string, title: string): Promise<Project>;
   getHealth(): Promise<Health>;
+  buildSlide(slideId: string, force?: boolean): Promise<Job>;
   buildAll(force?: boolean): Promise<Job>;
   getJob(id: string): Promise<Job>;
   getFileTree(): Promise<FileNode>;
@@ -43,6 +44,13 @@ export class HttpApiClient implements ApiClient {
 
   getHealth(): Promise<Health> {
     return this.request<Health>('/api/health');
+  }
+
+  buildSlide(slideId: string, force = false): Promise<Job> {
+    return this.request<Job>('/api/builds', {
+      method: 'POST',
+      body: JSON.stringify({ scope: 'slide', slideId, force }),
+    });
   }
 
   buildAll(force = false): Promise<Job> {
@@ -166,6 +174,10 @@ export class MockApiClient implements ApiClient {
   }
 
   async buildAll(): Promise<Job> {
+    throw new Error('Building slides requires a live backend.');
+  }
+
+  async buildSlide(_slideId: string): Promise<Job> {
     throw new Error('Building slides requires a live backend.');
   }
 

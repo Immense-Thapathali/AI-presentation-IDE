@@ -393,7 +393,9 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       requestError('A project-relative path query parameter is required.');
     }
     const path = normalizeProjectPath(request.query.path);
-    return reply.send({ path, content: await opened.store.readText(path) });
+    const content = await opened.store.readText(path);
+    const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
+    return reply.send({ path, content, expectedHash });
   });
 
   app.put('/api/files', async (request, reply) => {

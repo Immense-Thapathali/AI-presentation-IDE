@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { createHash } from 'node:crypto';
 import { mkdtemp, mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
@@ -287,7 +288,25 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
     method: 'GET',
     url: '/api/files?path=slides%2F001-changing-flux%2Fslide.tex',
   });
-  assert.equal(read.json().content, '\\begin{frame}Flux\\end{frame}');
+  const sourcePath = 'slides/001-changing-flux/slide.tex';
+  const sourceContent = '\\begin{frame}Flux\\end{frame}';
+  assert.equal(read.json().content, sourceContent);
+  assert.equal(
+    read.json().expectedHash,
+    createHash('sha256').update(sourceContent, 'utf8').digest('hex'),
+  );
+  const staleWrite = await app.inject({
+    method: 'PUT',
+    url: '/api/files',
+    payload: { path: sourcePath, content: 'stale content', expectedHash: '0'.repeat(64) },
+  });
+  assert.equal(staleWrite.statusCode, 409);
+  assert.equal(staleWrite.json().error.code, 'CONFLICT');
+  const unchanged = await app.inject({
+    method: 'GET',
+    url: `/api/files?path=${encodeURIComponent(sourcePath)}`,
+  });
+  assert.equal(unchanged.json().content, sourceContent);
 
   const traversal = await app.inject({
     method: 'PUT',

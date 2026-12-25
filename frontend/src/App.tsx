@@ -41,8 +41,11 @@ function App() {
   const [deleteSlideOpen, setDeleteSlideOpen] = useState(false);
   const [newSlideTitle, setNewSlideTitle] = useState('New slide');
   const [newSlideType, setNewSlideType] = useState<'text' | 'video'>('text');
+  const [buildSlideRunning, setBuildSlideRunning] = useState(false);
+  const [buildSlideJob, setBuildSlideJob] = useState<Job | null>(null);
   const [buildAllRunning, setBuildAllRunning] = useState(false);
   const [buildAllJob, setBuildAllJob] = useState<Job | null>(null);
+  const [outputRevision, setOutputRevision] = useState(() => Date.now());
 
   const loadProject = useCallback(async (
     action: () => Promise<Awaited<ReturnType<typeof apiClient.getProject>>>,
@@ -99,8 +102,9 @@ function App() {
   }, [refreshProjectAndTree, sourceContent, sourceDirty, sourceHash, sourcePath]);
 
   const buildAll = useCallback(async () => {
-    if (buildAllRunning || !project?.slides.length) return;
+    if (buildAllRunning || buildSlideRunning || !project?.slides.length) return;
     setBuildAllRunning(true);
+    setBuildSlideJob(null);
     setBuildAllJob(null);
     setConsoleTab('jobs');
     try {
@@ -113,6 +117,7 @@ function App() {
         setBuildAllJob(job);
       }
       await refreshProjectAndTree();
+      setOutputRevision((revision) => revision + 1);
       if (job.status === 'succeeded') setToast('Built all slides successfully.');
       else if (job.status === 'failed') setToast(`Build all failed${job.errorCode ? ` (${job.errorCode})` : ''}.`);
       else setToast('Build all was cancelled.');
@@ -121,7 +126,47 @@ function App() {
     } finally {
       setBuildAllRunning(false);
     }
-  }, [buildAllRunning, project, refreshProjectAndTree, saveSource, sourceDirty]);
+  }, [buildAllRunning, buildSlideRunning, project, refreshProjectAndTree, saveSource, sourceDirty]);
+
+  const buildSlide = useCallback(async () => {
+    if (buildSlideRunning || buildAllRunning || !activeSlideId) return;
+    setBuildSlideRunning(true);
+    setBuildSlideJob(null);
+    setBuildAllJob(null);
+    setConsoleTab('jobs');
+    try {
+      if (sourceDirty && !(await saveSource())) return;
+      let job = await apiClient.buildSlide(activeSlideId);
+      setBuildSlideJob(job);
+      while (job.status === 'queued' || job.status === 'running') {
+        await new Promise((resolve) => setTimeout(resolve, 500));
+        job = await apiClient.getJob(job.id);
+        setBuildSlideJob(job);
+      }
+      await refreshProjectAndTree();
+      setOutputRevision((revision) => revision + 1);
+      if (job.status === 'succeeded') {
+        const title = project?.slides.find((slide) => slide.id === activeSlideId)?.title;
+        setToast(`Built ${title ?? 'slide'} successfully.`);
+      } else if (job.status === 'failed') {
+        setToast(`Build slide failed${job.errorCode ? ` (${job.errorCode})` : ''}.`);
+      } else {
+        setToast('Build slide was cancelled.');
+      }
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Build slide failed.');
+    } finally {
+      setBuildSlideRunning(false);
+    }
+  }, [
+    activeSlideId,
+    buildAllRunning,
+    buildSlideRunning,
+    project,
+    refreshProjectAndTree,
+    saveSource,
+    sourceDirty,
+  ]);
 
   const createSlide = useCallback(async (type: 'text' | 'video', title: string) => {
     if (!project) return;
@@ -210,7 +255,7 @@ function App() {
       }
       if ((event.metaKey || event.ctrlKey) && event.key === 'Enter') {
         event.preventDefault();
-        setToast('Build slide is available when the build service is connected.');
+        void buildSlide();
       }
       if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
         event.preventDefault();
@@ -225,7 +270,7 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, [saveSource]);
+  }, [buildSlide, saveSource]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === 'system' ? initialSystemTheme() : theme;
@@ -277,6 +322,13 @@ function App() {
 
   const activeSlide = project.slides.find((slide) => slide.id === activeSlideId) ?? project.slides[0];
   const activeIndex = activeSlide ? project.slides.indexOf(activeSlide) : -1;
+  const outputPath = activeSlide
+    ? `slides/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}`
+    : null;
+  const outputUrl = activeSlide
+    ? `/artifacts/${activeSlide.id}/build/${activeSlide.type === 'video' ? 'scene.low.mp4' : 'slide.pdf'}?v=${outputRevision}`
+    : '';
+  const outputExists = outputPath !== null && treeContainsFile(fileTree, outputPath);
 
   return (
     <div className="app-shell">
@@ -291,10 +343,12 @@ function App() {
         <div className="project-title"><strong>{project.manifest.title}</strong><Badge tone="success">Project open</Badge></div>
         <div className="topbar-actions">
           <Badge tone={apiClient.mode === 'mock' ? 'warning' : 'neutral'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge>
-          <Button variant="ghost" disabled={buildAllRunning || !project.slides.length} onClick={() => void buildAll()}>
+          <Button variant="ghost" disabled={buildAllRunning || buildSlideRunning || !project.slides.length} onClick={() => void buildAll()}>
             <Activity size={15} /> {buildAllRunning ? 'Building…' : 'Build all'}
           </Button>
-          <Button variant="primary" onClick={() => setToast('Build slide is coming in a later milestone.')}><Play size={14} /> Build slide <Kbd>⌘↵</Kbd></Button>
+          <Button variant="primary" disabled={buildAllRunning || buildSlideRunning || !activeSlide} onClick={() => void buildSlide()}>
+            <Play size={14} /> {buildSlideRunning ? 'Building…' : 'Build slide'} <Kbd>⌘↵</Kbd>
+          </Button>
           <Button variant="ghost" onClick={() => setToast('Export is coming soon.')}>Export</Button>
           <Button variant="ghost" onClick={() => setToast('Presenter is coming soon.')}>Present</Button>
           <IconButton label={`Theme: ${theme}. Change theme`} onClick={stepTheme}>{theme === 'light' ? <Sun size={16} /> : <Moon size={16} />}</IconButton>
@@ -388,9 +442,34 @@ function App() {
                   </div>
                 ) : <EmptyState title="Welcome to your workspace" description="Your project is ready. Add a slide or open a source file to begin." />}
                 <div className="preview-placeholder">
-                  <div className="pane-label"><span><BookOpen size={14} /> BUILT OUTPUT</span><Badge>Read-only preview</Badge></div>
+                  <div className="pane-label">
+                    <span><BookOpen size={14} /> BUILT OUTPUT</span>
+                    {activeSlide && <Badge tone={activeSlide.status === 'ready' ? 'success' : activeSlide.status === 'failed' ? 'danger' : activeSlide.status === 'stale' ? 'warning' : 'neutral'}>
+                      {buildSlideRunning && buildSlideJob?.slideId === activeSlide.id ? 'building' : activeSlide.status}
+                    </Badge>}
+                  </div>
                   <div className="preview-frame">
-                    {activeSlide ? <div className="preview-slide"><span className="preview-kicker">SLIDE {String(activeIndex + 1).padStart(2, '0')}</span><h2>{activeSlide.title}</h2><p>Build this slide to see its rendered output.</p><span className="preview-equation">E = − dΦ / dt</span></div> : <EmptyState title="No output yet" description="Built slides appear here without exposing source in presentation mode." />}
+                    {activeSlide && outputExists ? activeSlide.type === 'video' ? (
+                      <video
+                        key={outputUrl}
+                        className="preview-artifact preview-video"
+                        src={outputUrl}
+                        poster={`/artifacts/${activeSlide.id}/build/poster.png?v=${outputRevision}`}
+                        controls
+                      />
+                    ) : (
+                      <iframe
+                        key={outputUrl}
+                        className="preview-artifact"
+                        src={outputUrl}
+                        title="Built slide PDF"
+                      />
+                    ) : activeSlide ? (
+                      <EmptyState
+                        title={buildSlideRunning ? 'Building slide…' : 'No build output yet'}
+                        description={buildSlideRunning ? 'The rendered output will appear here when the build finishes.' : 'Build this slide to see its rendered output.'}
+                      />
+                    ) : <EmptyState title="No output yet" description="Built slides appear here without exposing source in presentation mode." />}
                   </div>
                 </div>
               </section>
@@ -399,9 +478,11 @@ function App() {
                 <div className="console-content">
                   {consoleTab === 'toolchain' ? <><TerminalSquare size={15} /><span>Toolchain details load from the backend.</span><Badge tone={apiClient.mode === 'mock' ? 'warning' : 'success'}>{apiClient.mode === 'mock' ? 'Mock mode' : 'Live API'}</Badge></> :
                     consoleTab === 'problems' ? <><Check size={15} /><span>No problems reported.</span></> :
-                      consoleTab === 'jobs' ? buildAllJob ? (
+                      consoleTab === 'jobs' ? buildSlideJob ? (
+                        <><Activity size={15} /><span role="status">Build slide {buildSlideJob.status} · {Math.round(buildSlideJob.progress * 100)}%</span>{buildSlideJob.errorCode && <Badge tone="danger">{buildSlideJob.errorCode}</Badge>}</>
+                      ) : buildAllJob ? (
                         <><Activity size={15} /><span role="status">Build all {buildAllJob.status} · {Math.round(buildAllJob.progress * 100)}%</span>{buildAllJob.errorCode && <Badge tone="danger">{buildAllJob.errorCode}</Badge>}</>
-                      ) : <><Activity size={15} /><span>{buildAllRunning ? 'Starting build all…' : 'No active jobs.'}</span></> :
+                      ) : <><Activity size={15} /><span>{buildSlideRunning ? 'Starting build slide…' : buildAllRunning ? 'Starting build all…' : 'No active jobs.'}</span></> :
                         <><span className="console-time">Ready</span><span>Workspace loaded · {project.slides.length} slides</span></>}
                 </div>
               </div>
@@ -438,6 +519,7 @@ function App() {
             setPaletteOpen(false);
             if (label === 'Toggle theme') stepTheme();
             else if (label === 'Open project…') setToast('Use the welcome screen to open a project path.');
+            else if (label === 'Build current slide') void buildSlide();
             else if (label === 'Build all slides') void buildAll();
             else setToast(`${label} is coming in a later milestone.`);
           }}><span>{label}</span>{shortcut && <Kbd>{shortcut}</Kbd>}</button>)}
@@ -447,6 +529,12 @@ function App() {
       <Toast message={toast} onDismiss={() => setToast('')} />
     </div>
   );
+}
+
+function treeContainsFile(node: FileNode | null, path: string): boolean {
+  if (!node) return false;
+  if (node.type === 'file') return node.path === path;
+  return node.children?.some((child) => treeContainsFile(child, path)) ?? false;
 }
 
 function FileTreeNode({

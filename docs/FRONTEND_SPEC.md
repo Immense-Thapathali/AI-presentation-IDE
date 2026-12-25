@@ -41,6 +41,8 @@ Welcome supports recent projects, opening by path, opening the demo and creating
 a project. The workspace top bar shows project/build status, Build slide
 (Ctrl/Cmd+Enter), Build all, Split/Code only/Preview only presets, theme,
 Export and Present.
+Build slide saves pending source edits, builds only the selected slide, and
+refreshes its PDF or video artifact when the job completes.
 
 The left sidebar has Slides and Files tabs. Slides show type, build status and
 first-page/poster thumbnails, with New text/video, Duplicate, confirmed Delete,
@@ -50,8 +52,8 @@ The center has editor tabs for `slide.tex`, `override.tex`, figures, `scene.py`
 and `slide.json`; include line numbers, diagnostic gutter markers, dirty state,
 Ctrl/Cmd+S and optional autosave.
 
-The right pane is read-only and shows built output only. Text slides use PDF
-preview with overlay page controls. Video slides show title, caption, player,
+The right pane is read-only and shows built output only. Text slides embed the
+latest generated PDF; video slides play the latest generated MP4 with its poster,
 quality badge, Mark verified and Render final quality controls. Show a stale
 banner when source changed after build.
 

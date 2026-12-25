@@ -49,6 +49,28 @@ describe('API clients', () => {
     expect(fetchMock).toHaveBeenNthCalledWith(2, 'http://localhost:4317/api/jobs/build-1', expect.any(Object));
   });
 
+  it('starts a single-slide build through the build API', async () => {
+    const job = {
+      id: 'build-slide-1',
+      kind: 'build-slide',
+      slideId: '003-faradays-law',
+      quality: null,
+      status: 'queued',
+      progress: 0,
+      startedAt: null,
+      finishedAt: null,
+    };
+    const fetchMock = vi.fn().mockResolvedValue(new Response(JSON.stringify(job), { status: 202 }));
+    vi.stubGlobal('fetch', fetchMock);
+    const client = new HttpApiClient('http://localhost:4317');
+
+    expect(await client.buildSlide('003-faradays-law')).toEqual(job);
+    expect(fetchMock).toHaveBeenCalledWith('http://localhost:4317/api/builds', expect.objectContaining({
+      method: 'POST',
+      body: JSON.stringify({ scope: 'slide', slideId: '003-faradays-law', force: false }),
+    }));
+  });
+
   it('provides a retryable message when the backend cannot be reached', async () => {
     vi.stubGlobal('fetch', vi.fn().mockRejectedValue(new TypeError('offline')));
     await expect(new HttpApiClient().getProject()).rejects.toThrow(/backend could not be reached/i);
