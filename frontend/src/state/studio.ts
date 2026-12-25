@@ -47,7 +47,13 @@ export const useStudioStore = create<StudioState>()(
       loading: false,
       theme: initialTheme,
       recentProjects: [],
-      setProject: (project) => set({ project, activeSlideId: project.slides[0]?.id ?? null, backendError: null }),
+      setProject: (project) => set((state) => ({
+        project,
+        activeSlideId: project.slides.some((slide) => slide.id === state.activeSlideId)
+          ? state.activeSlideId
+          : project.slides[0]?.id ?? null,
+        backendError: null,
+      })),
       setBackendError: (backendError) => set({ backendError }),
       setLoading: (loading) => set({ loading }),
       setTheme: (theme) => set({ theme }),

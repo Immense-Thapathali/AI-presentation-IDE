@@ -1,4 +1,4 @@
-import type { Health, Project } from './types';
+import type { FileContent, FileNode, Health, Project, SlideSummary } from './types';
 import { demoProject } from './mock-data';
 
 export interface ApiClient {
@@ -7,6 +7,14 @@ export interface ApiClient {
   openProject(path: string): Promise<Project>;
   createProject(path: string, title: string): Promise<Project>;
   getHealth(): Promise<Health>;
+  getFileTree(): Promise<FileNode>;
+  readFile(path: string): Promise<FileContent>;
+  writeFile(path: string, content: string, expectedHash?: string): Promise<{ path: string; written: true }>;
+  createSlide(type: 'text' | 'video', title: string, afterId?: string): Promise<SlideSummary>;
+  duplicateSlide(id: string): Promise<SlideSummary>;
+  patchSlide(id: string, patch: { title?: string; notes?: string; depth?: 'core' | 'deep-dive' | 'appendix'; caption?: string; sceneClass?: string }): Promise<SlideSummary>;
+  deleteSlide(id: string): Promise<void>;
+  reorderSlides(ids: string[]): Promise<SlideSummary[]>;
 }
 
 export class HttpApiClient implements ApiClient {
@@ -35,6 +43,51 @@ export class HttpApiClient implements ApiClient {
     return this.request<Health>('/api/health');
   }
 
+  getFileTree(): Promise<FileNode> {
+    return this.request<{ tree: FileNode }>('/api/files/tree').then(({ tree }) => tree);
+  }
+
+  readFile(path: string): Promise<FileContent> {
+    return this.request<FileContent>(`/api/files?path=${encodeURIComponent(path)}`);
+  }
+
+  writeFile(path: string, content: string, expectedHash?: string): Promise<{ path: string; written: true }> {
+    return this.request<{ path: string; written: true }>('/api/files', {
+      method: 'PUT',
+      body: JSON.stringify({ path, content, ...(expectedHash ? { expectedHash } : {}) }),
+    });
+  }
+
+  createSlide(type: 'text' | 'video', title: string, afterId?: string): Promise<SlideSummary> {
+    return this.request<SlideSummary>('/api/slides', {
+      method: 'POST',
+      body: JSON.stringify({ type, title, afterId: afterId ?? null }),
+    });
+  }
+
+  duplicateSlide(id: string): Promise<SlideSummary> {
+    return this.request<SlideSummary>(`/api/slides/${encodeURIComponent(id)}/duplicate`, { method: 'POST' });
+  }
+
+  patchSlide(id: string, patch: { title?: string; notes?: string; depth?: 'core' | 'deep-dive' | 'appendix'; caption?: string; sceneClass?: string }): Promise<SlideSummary> {
+    return this.request<SlideSummary>(`/api/slides/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    });
+  }
+
+  async deleteSlide(id: string): Promise<void> {
+    await this.request<void>(`/api/slides/${encodeURIComponent(id)}`, { method: 'DELETE' });
+  }
+
+  async reorderSlides(ids: string[]): Promise<SlideSummary[]> {
+    const response = await this.request<{ slides: SlideSummary[] }>('/api/slides/order', {
+      method: 'PUT',
+      body: JSON.stringify({ ids }),
+    });
+    return response.slides;
+  }
+
   private async request<T>(path: string, init?: RequestInit): Promise<T> {
     let response: Response;
     try {
@@ -52,26 +105,38 @@ export class HttpApiClient implements ApiClient {
         | null;
       throw new Error(payload?.error?.message ?? `Backend request failed (${response.status}).`);
     }
+    if (response.status === 204) return undefined as T;
     return response.json() as Promise<T>;
   }
 }
 
 export class MockApiClient implements ApiClient {
   readonly mode = 'mock' as const;
+  private project: Project = structuredClone(demoProject);
+  private files = new Map<string, string>([
+    ['slides/001-title/slide.tex', '\\begin{frame}\\frametitle{Electromagnetic Induction}\\end{frame}\n'],
+    ['slides/002-magnetic-flux/slide.tex', '\\begin{frame}\\frametitle{Magnetic flux}\\end{frame}\n'],
+    ['slides/003-faradays-law/slide.tex', "\\begin{frame}\\frametitle{Faraday's law}\\end{frame}\n"],
+    ['slides/004-coil-demo/scene.py', 'class CoilDemo(Scene):\n    pass\n'],
+    ['slides/005-lenzs-law/slide.tex', "\\begin{frame}\\frametitle{Lenz's law}\\end{frame}\n"],
+    ['slides/006-summary/slide.tex', '\\begin{frame}\\frametitle{Key takeaways}\\end{frame}\n'],
+  ]);
 
   async getProject(): Promise<Project> {
-    return structuredClone(demoProject);
+    return structuredClone(this.project);
   }
 
   async openProject(_path: string): Promise<Project> {
-    return structuredClone(demoProject);
+    return structuredClone(this.project);
   }
 
   async createProject(_path: string, title: string): Promise<Project> {
-    return {
+    this.project = {
       manifest: { ...structuredClone(demoProject.manifest), title, author: '', slides: [] },
       slides: [],
     };
+    this.files.clear();
+    return structuredClone(this.project);
   }
 
   async getHealth(): Promise<Health> {
@@ -85,6 +150,96 @@ export class MockApiClient implements ApiClient {
         ffmpeg: { found: false, version: null, path: null },
       },
     };
+  }
+
+  async getFileTree(): Promise<FileNode> {
+    return {
+      name: '.',
+      path: '.',
+      type: 'directory',
+      children: [{
+        name: 'slides',
+        path: 'slides',
+        type: 'directory',
+        children: this.project.slides.map((slide) => ({
+          name: slide.id,
+          path: `slides/${slide.id}`,
+          type: 'directory',
+          children: Array.from(this.files.keys())
+            .filter((path) => path.startsWith(`slides/${slide.id}/`))
+            .map((path) => ({ name: path.split('/').pop()!, path, type: 'file' as const })),
+        })),
+      }],
+    };
+  }
+
+  async readFile(path: string): Promise<FileContent> {
+    if (!this.files.has(path)) throw new Error(`File not found: ${path}`);
+    const content = this.files.get(path)!;
+    return { path, content, expectedHash: `mock-${content.length}` };
+  }
+
+  async writeFile(path: string, content: string, _expectedHash?: string): Promise<{ path: string; written: true }> {
+    this.files.set(path, content);
+    return { path, written: true };
+  }
+
+  async createSlide(type: 'text' | 'video', title: string, afterId?: string): Promise<SlideSummary> {
+    const base = this.project.slides.reduce((max, slide) => {
+      const prefix = Number(slide.id.match(/^(\d+)-/)?.[1]);
+      return Number.isInteger(prefix) ? Math.max(max, prefix) : max;
+    }, 0) + 1;
+    const slug = title.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '') || 'slide';
+    const id = `${String(base).padStart(3, '0')}-${slug}`;
+    const slide: SlideSummary = { id, type, title, depth: 'core', status: 'never-built', pageCount: null, verified: type === 'video' ? false : null };
+    const insertIndex = afterId
+      ? Math.max(0, this.project.slides.findIndex((item) => item.id === afterId) + 1)
+      : this.project.slides.length;
+    this.project = {
+      ...this.project,
+      manifest: { ...this.project.manifest, slides: [...this.project.manifest.slides.slice(0, insertIndex), id, ...this.project.manifest.slides.slice(insertIndex)] },
+      slides: [...this.project.slides.slice(0, insertIndex), slide, ...this.project.slides.slice(insertIndex)],
+    };
+    this.files.set(`slides/${id}/${type === 'video' ? 'scene.py' : 'slide.tex'}`, '');
+    return structuredClone(slide);
+  }
+
+  async duplicateSlide(id: string): Promise<SlideSummary> {
+    const source = this.project.slides.find((slide) => slide.id === id);
+    if (!source) throw new Error(`Slide not found: ${id}`);
+    const duplicate = await this.createSlide(source.type, `${source.title} (copy)`, source.id);
+    for (const [path, content] of this.files) {
+      if (path.startsWith(`slides/${source.id}/`)) {
+        this.files.set(path.replace(`slides/${source.id}/`, `slides/${duplicate.id}/`), content);
+      }
+    }
+    return duplicate;
+  }
+
+  async patchSlide(id: string, patch: { title?: string; notes?: string; depth?: 'core' | 'deep-dive' | 'appendix'; caption?: string; sceneClass?: string }): Promise<SlideSummary> {
+    const index = this.project.slides.findIndex((slide) => slide.id === id);
+    if (index < 0) throw new Error(`Slide not found: ${id}`);
+    const slide = { ...this.project.slides[index], ...(patch.title ? { title: patch.title } : {}), ...(patch.depth ? { depth: patch.depth } : {}) };
+    this.project.slides[index] = slide;
+    return structuredClone(slide);
+  }
+
+  async deleteSlide(id: string): Promise<void> {
+    this.project = {
+      ...this.project,
+      manifest: { ...this.project.manifest, slides: this.project.manifest.slides.filter((slideId) => slideId !== id) },
+      slides: this.project.slides.filter((slide) => slide.id !== id),
+    };
+    for (const path of Array.from(this.files.keys())) {
+      if (path.startsWith(`slides/${id}/`)) this.files.delete(path);
+    }
+  }
+
+  async reorderSlides(ids: string[]): Promise<SlideSummary[]> {
+    const byId = new Map(this.project.slides.map((slide) => [slide.id, slide]));
+    const slides = ids.map((id) => byId.get(id)).filter((slide): slide is SlideSummary => Boolean(slide));
+    this.project = { ...this.project, manifest: { ...this.project.manifest, slides: ids }, slides };
+    return structuredClone(slides);
   }
 }
 

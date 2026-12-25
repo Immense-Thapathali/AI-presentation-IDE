@@ -7,3 +7,5 @@ export type SlideSummary = components['schemas']['SlideSummary'];
 export type ProjectManifest = Omit<components['schemas']['slideforge.schema'], '$defs'>;
 export type Project = Omit<components['schemas']['Project'], 'manifest'> & { manifest: ProjectManifest };
 export type Health = components['schemas']['Health'];
+export type FileNode = components['schemas']['FileNode'];
+export type FileContent = components['schemas']['FileContent'];

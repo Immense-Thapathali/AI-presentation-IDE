@@ -1,10 +1,11 @@
 import { useCallback, useEffect, useMemo, useState } from 'react';
 import {
-  Activity, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Command, FileCode2,
-  FilePlus2, Film, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Search, Sun,
+  Activity, ArrowDown, ArrowUp, BookOpen, Check, ChevronDown, Command, Copy, FileCode2,
+  FilePlus2, Film, FolderOpen, Layers3, Moon, PanelLeftClose, Play, Plus, Save, Search, Sun, Trash2,
   TerminalSquare,
 } from 'lucide-react';
 import { apiClient } from './api/client';
+import type { FileNode } from './api/types';
 import { useStudioStore, type ThemePreference } from './state/studio';
 import {
   Badge, Button, Dialog, EmptyState, IconButton, Kbd, Menu, Skeleton, Spinner, SplitPane,
@@ -30,6 +31,16 @@ function App() {
   const [sidebarTab, setSidebarTab] = useState('slides');
   const [consoleTab, setConsoleTab] = useState('build');
   const [route, setRoute] = useState(window.location.pathname);
+  const [fileTree, setFileTree] = useState<FileNode | null>(null);
+  const [sourcePath, setSourcePath] = useState('');
+  const [sourceContent, setSourceContent] = useState('');
+  const [sourceHash, setSourceHash] = useState<string>();
+  const [sourceDirty, setSourceDirty] = useState(false);
+  const [sourceLoading, setSourceLoading] = useState(false);
+  const [newSlideOpen, setNewSlideOpen] = useState(false);
+  const [deleteSlideOpen, setDeleteSlideOpen] = useState(false);
+  const [newSlideTitle, setNewSlideTitle] = useState('New slide');
+  const [newSlideType, setNewSlideType] = useState<'text' | 'video'>('text');
 
   const loadProject = useCallback(async (
     action: () => Promise<Awaited<ReturnType<typeof apiClient.getProject>>>,
@@ -47,9 +58,120 @@ function App() {
     }
   }, [addRecentProject, setBackendError, setLoading, setProject]);
 
+  const refreshProjectAndTree = useCallback(async () => {
+    try {
+      setProject(await apiClient.getProject());
+      setFileTree(await apiClient.getFileTree());
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'The project could not be refreshed.');
+    }
+  }, [setProject]);
+
+  const openSource = useCallback(async (path: string) => {
+    setSourceLoading(true);
+    try {
+      const file = await apiClient.readFile(path);
+      setSourcePath(file.path);
+      setSourceContent(file.content);
+      setSourceHash(file.expectedHash);
+      setSourceDirty(false);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : `Could not open ${path}.`);
+    } finally {
+      setSourceLoading(false);
+    }
+  }, []);
+
+  const saveSource = useCallback(async () => {
+    if (!sourcePath || !sourceDirty) return;
+    try {
+      await apiClient.writeFile(sourcePath, sourceContent, sourceHash);
+      setSourceDirty(false);
+      setToast(`Saved ${sourcePath}`);
+      await refreshProjectAndTree();
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Source could not be saved.');
+    }
+  }, [refreshProjectAndTree, sourceContent, sourceDirty, sourceHash, sourcePath]);
+
+  const createSlide = useCallback(async (type: 'text' | 'video', title: string) => {
+    if (!project) return;
+    try {
+      const activeIndex = project.slides.findIndex((slide) => slide.id === activeSlideId);
+      const afterId = activeIndex >= 0 ? activeSlideId : null;
+      const slide = await apiClient.createSlide(type, title, afterId ?? undefined);
+      await refreshProjectAndTree();
+      selectSlide(slide.id);
+      setNewSlideOpen(false);
+      setToast(`Created ${slide.title}`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Slide could not be created.');
+    }
+  }, [activeSlideId, project, refreshProjectAndTree, selectSlide]);
+
+  const duplicateActiveSlide = useCallback(async () => {
+    if (!activeSlideId) return;
+    try {
+      const slide = await apiClient.duplicateSlide(activeSlideId);
+      await refreshProjectAndTree();
+      selectSlide(slide.id);
+      setToast(`Duplicated slide`);
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Slide could not be duplicated.');
+    }
+  }, [activeSlideId, refreshProjectAndTree, selectSlide]);
+
+  const deleteActiveSlide = useCallback(async () => {
+    if (!activeSlideId || !project) return;
+    try {
+      const index = project.slides.findIndex((slide) => slide.id === activeSlideId);
+      await apiClient.deleteSlide(activeSlideId);
+      await refreshProjectAndTree();
+      const remaining = project.slides.filter((slide) => slide.id !== activeSlideId);
+      selectSlide(remaining[Math.min(index, remaining.length - 1)]?.id ?? '');
+      setDeleteSlideOpen(false);
+      setToast('Deleted slide');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Slide could not be deleted.');
+    }
+  }, [activeSlideId, project, refreshProjectAndTree, selectSlide]);
+
+  const moveActiveSlide = useCallback(async (direction: -1 | 1) => {
+    if (!project || !activeSlideId) return;
+    const index = project.slides.findIndex((slide) => slide.id === activeSlideId);
+    const target = index + direction;
+    if (target < 0 || target >= project.slides.length) return;
+    const ids = project.slides.map((slide) => slide.id);
+    [ids[index], ids[target]] = [ids[target], ids[index]];
+    try {
+      await apiClient.reorderSlides(ids);
+      await refreshProjectAndTree();
+      setToast(direction < 0 ? 'Moved slide up' : 'Moved slide down');
+    } catch (error) {
+      setToast(error instanceof Error ? error.message : 'Slide order could not be changed.');
+    }
+  }, [activeSlideId, project, refreshProjectAndTree]);
+
   useEffect(() => {
     void loadProject(() => apiClient.getProject());
   }, [loadProject]);
+
+  useEffect(() => {
+    if (!project) return;
+    void apiClient.getFileTree()
+      .then(setFileTree)
+      .catch((error) => setToast(error instanceof Error ? error.message : 'The file tree could not be loaded.'));
+  }, [project]);
+
+  useEffect(() => {
+    if (!project || !activeSlideId) return;
+    const slide = project.slides.find((item) => item.id === activeSlideId);
+    if (!slide) return;
+    const path = slide.type === 'video'
+      ? `slides/${slide.id}/scene.py`
+      : `slides/${slide.id}/slide.tex`;
+    void openSource(path);
+  }, [activeSlideId, project, openSource]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -61,6 +183,10 @@ function App() {
         event.preventDefault();
         setToast('Build slide is available when the build service is connected.');
       }
+      if ((event.metaKey || event.ctrlKey) && event.key.toLowerCase() === 's') {
+        event.preventDefault();
+        void saveSource();
+      }
       if (event.key === 'Escape') setPaletteOpen(false);
     };
     const handlePopState = () => setRoute(window.location.pathname);
@@ -70,7 +196,7 @@ function App() {
       window.removeEventListener('keydown', handleKeyDown);
       window.removeEventListener('popstate', handlePopState);
     };
-  }, []);
+  }, [saveSource]);
 
   useEffect(() => {
     document.documentElement.dataset.theme = theme === 'system' ? initialSystemTheme() : theme;
@@ -155,7 +281,16 @@ function App() {
               <Tabs label="Project views" value={sidebarTab} onChange={setSidebarTab} tabs={[{ value: 'slides', label: 'Slides' }, { value: 'files', label: 'Files' }]} />
               {sidebarTab === 'slides' ? (
                 <section className="slide-list" aria-label="Slides">
-                  <div className="list-heading">{project.slides.length} SLIDES <IconButton label="Add slide" onClick={() => setToast('Slide creation is coming soon.')}><Plus size={15} /></IconButton></div>
+                  <div className="list-heading">
+                    <span>{project.slides.length} SLIDES</span>
+                    <div className="slide-actions">
+                      <IconButton label="Move slide up" disabled={activeIndex <= 0} onClick={() => moveActiveSlide(-1)}><ArrowUp size={13} /></IconButton>
+                      <IconButton label="Move slide down" disabled={activeIndex < 0 || activeIndex >= project.slides.length - 1} onClick={() => moveActiveSlide(1)}><ArrowDown size={13} /></IconButton>
+                      <IconButton label="Duplicate active slide" disabled={!activeSlide} onClick={() => void duplicateActiveSlide()}><Copy size={13} /></IconButton>
+                      <IconButton label="Delete active slide" disabled={!activeSlide} onClick={() => setDeleteSlideOpen(true)}><Trash2 size={13} /></IconButton>
+                      <IconButton label="Add slide" onClick={() => setNewSlideOpen(true)}><Plus size={15} /></IconButton>
+                    </div>
+                  </div>
                   {project.slides.length ? project.slides.map((slide, index) => (
                     <button className={`slide-row ${slide.id === activeSlideId ? 'selected' : ''}`} key={slide.id} onClick={() => selectSlide(slide.id)}>
                       <span className={`slide-thumb ${slide.type === 'video' ? 'video-thumb' : ''}`} aria-hidden="true">
@@ -168,10 +303,9 @@ function App() {
                 </section>
               ) : (
                 <div className="file-tree">
-                  <p><FolderOpen size={15} /> {project.manifest.title}</p>
-                  <p className="tree-child"><FolderOpen size={14} /> slides</p>
-                  {project.slides.map((slide) => <p className="tree-grandchild" key={slide.id}><FileCode2 size={13} /> {slide.id}/slide.tex</p>)}
-                  <p className="tree-child"><FileCode2 size={14} /> template/preamble.tex</p>
+                  {fileTree
+                    ? <FileTreeNode node={fileTree} depth={0} onOpenFile={(path) => void openSource(path)} />
+                    : <p><Spinner label="Loading files" /> Loading project files…</p>}
                 </div>
               )}
               <div className="sidebar-footer"><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API' : 'Backend API'}<button onClick={goToKitchenSink}>UI components</button></div>
@@ -179,15 +313,47 @@ function App() {
           }
           right={
             <section className="work-area" aria-label="Workspace">
-              <div className="editor-tabs"><span className="editor-tab active"><FileCode2 size={14} /> {activeSlide?.type === 'video' ? 'scene.py' : 'slide.tex'} <span className="tab-clean" aria-label="Saved" /></span><Button variant="ghost" onClick={() => setToast('Editor tabs are coming soon.')}>+</Button><div className="editor-tab-actions"><Button variant="ghost" onClick={() => setToast('Split view selected.')}>Split</Button><Button variant="ghost" onClick={() => setToast('Code-only preset selected.')}>Code only</Button><Button variant="ghost" onClick={() => setToast('Preview-only preset selected.')}>Preview only</Button></div></div>
+              <div className="editor-tabs">
+                {activeSlide && (
+                  <>
+                    <button
+                      className={`editor-tab ${sourcePath.endsWith(activeSlide.type === 'video' ? 'scene.py' : 'slide.tex') ? 'active' : ''}`}
+                      onClick={() => void openSource(activeSlide.type === 'video' ? `slides/${activeSlide.id}/scene.py` : `slides/${activeSlide.id}/slide.tex`)}
+                    >
+                      <FileCode2 size={14} /> {activeSlide.type === 'video' ? 'scene.py' : 'slide.tex'}
+                      <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
+                    </button>
+                    <button
+                      className={`editor-tab ${sourcePath.endsWith('slide.json') ? 'active' : ''}`}
+                      onClick={() => void openSource(`slides/${activeSlide.id}/slide.json`)}
+                    >
+                      <FileCode2 size={14} /> slide.json
+                      <span className={sourceDirty ? 'tab-dirty' : 'tab-clean'} aria-label={sourceDirty ? 'Unsaved changes' : 'Saved'} />
+                    </button>
+                  </>
+                )}
+                <div className="editor-tab-actions">
+                  <Button variant="ghost" disabled={!sourceDirty} onClick={() => void saveSource()}><Save size={13} /> Save <Kbd>⌘S</Kbd></Button>
+                </div>
+              </div>
               <section className="source-placeholder" aria-label="Source editor">
                 <div className="pane-label"><span><FileCode2 size={14} /> SOURCE EDITOR</span><span>UTF-8 · LaTeX</span></div>
                 {activeSlide ? (
-                  <div className="editor-empty">
-                    <span className="editor-file-icon"><FileCode2 size={21} /></span>
-                    <h1>{activeSlide.title}</h1>
-                    <p>Source editing arrives in the next milestone.</p>
-                    <div className="editor-skeleton" aria-label="Editor loading preview"><span>1</span><Skeleton /><span>2</span><Skeleton className="skeleton-short" /><span>3</span><Skeleton className="skeleton-medium" /></div>
+                  <div className="editor-empty source-editor">
+                    {sourceLoading ? <><Spinner label="Loading source" /><p>Loading {sourcePath || 'source'}…</p></> : (
+                      <>
+                        <div className="source-editor-heading"><span>{sourcePath || 'No source selected'}</span>{sourceDirty && <Badge tone="warning">Unsaved</Badge>}</div>
+                        <textarea
+                          aria-label="Slide source"
+                          value={sourceContent}
+                          spellCheck={false}
+                          onChange={(event) => {
+                            setSourceContent(event.target.value);
+                            setSourceDirty(true);
+                          }}
+                        />
+                      </>
+                    )}
                   </div>
                 ) : <EmptyState title="Welcome to your workspace" description="Your project is ready. Add a slide or open a source file to begin." />}
                 <div className="preview-placeholder">
@@ -211,6 +377,25 @@ function App() {
         />
       </main>
       <footer className="statusbar"><span><span className="connection-indicator" /> {apiClient.mode === 'mock' ? 'Mock API connected' : 'Backend connected'}</span><span>{project.manifest.settings.aspectRatio} <span className="status-separator">·</span> Source-first workspace</span><button onClick={() => setPaletteOpen(true)}><Search size={13} /> Find command <Kbd>⌘K</Kbd></button></footer>
+      <Dialog open={newSlideOpen} title="Create slide" onClose={() => setNewSlideOpen(false)}>
+        <form className="slide-form" onSubmit={(event) => {
+          event.preventDefault();
+          if (newSlideTitle.trim()) void createSlide(newSlideType, newSlideTitle.trim());
+        }}>
+          <label>Slide title<input value={newSlideTitle} onChange={(event) => setNewSlideTitle(event.target.value)} required /></label>
+          <label>Slide type
+            <select value={newSlideType} onChange={(event) => setNewSlideType(event.target.value as 'text' | 'video')}>
+              <option value="text">Text (LaTeX)</option>
+              <option value="video">Video (Manim)</option>
+            </select>
+          </label>
+          <div className="dialog-actions"><Button type="button" variant="ghost" onClick={() => setNewSlideOpen(false)}>Cancel</Button><Button type="submit" variant="primary">Create slide</Button></div>
+        </form>
+      </Dialog>
+      <Dialog open={deleteSlideOpen} title="Delete slide?" onClose={() => setDeleteSlideOpen(false)}>
+        <p className="dialog-copy">Delete <strong>{activeSlide?.title}</strong> and its source files? This action cannot be undone.</p>
+        <div className="dialog-actions"><Button variant="ghost" onClick={() => setDeleteSlideOpen(false)}>Cancel</Button><Button variant="danger" onClick={() => void deleteActiveSlide()}><Trash2 size={14} /> Delete slide</Button></div>
+      </Dialog>
       <Dialog open={paletteOpen} title="Command palette" onClose={() => setPaletteOpen(false)}>
         <div className="command-search"><Search size={16} /><input autoFocus aria-label="Search commands" placeholder="Search commands…" /><Kbd>ESC</Kbd></div>
         <div className="command-list" role="listbox" aria-label="Available commands">
@@ -227,6 +412,32 @@ function App() {
       </Dialog>
       <Toast message={toast} onDismiss={() => setToast('')} />
     </div>
+  );
+}
+
+function FileTreeNode({
+  node,
+  depth,
+  onOpenFile,
+}: {
+  node: FileNode;
+  depth: number;
+  onOpenFile: (path: string) => void;
+}) {
+  if (node.type === 'directory') {
+    return (
+      <div className="tree-node" style={{ paddingLeft: depth ? 12 : 0 }}>
+        <div className="tree-directory"><FolderOpen size={13} /> {node.name}</div>
+        {node.children?.map((child) => (
+          <FileTreeNode key={child.path} node={child} depth={depth + 1} onOpenFile={onOpenFile} />
+        ))}
+      </div>
+    );
+  }
+  return (
+    <button className="tree-file" style={{ paddingLeft: 12 + depth * 12 }} onClick={() => onOpenFile(node.path)}>
+      <FileCode2 size={13} /> {node.name}
+    </button>
   );
 }
 
