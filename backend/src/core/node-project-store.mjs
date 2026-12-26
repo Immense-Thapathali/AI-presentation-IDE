@@ -75,6 +75,24 @@ export class NodeProjectStore {
     return readFile(target);
   }
 
+  async fileSize(path) {
+    const target = await this.#existingPath(path);
+    const stats = await lstat(target);
+    if (!stats.isFile()) {
+      throw new ProjectError('INVALID_PATH', 'Only regular project files can be inspected.');
+    }
+    return stats.size;
+  }
+
+  async resolveExistingFilePath(path) {
+    const target = await this.#existingPath(path);
+    const stats = await lstat(target);
+    if (!stats.isFile()) {
+      throw new ProjectError('INVALID_PATH', 'Only regular project files can be resolved.');
+    }
+    return target;
+  }
+
   async writeTextAtomic(path, contents) {
     await this.#writeAtomic(path, contents, 'utf8');
   }

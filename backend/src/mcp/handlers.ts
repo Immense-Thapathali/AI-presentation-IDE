@@ -19,6 +19,11 @@ import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
 import * as schemas from './schemas.js';
 import { runTerminalCommand } from './terminal.js';
+import {
+  previewSummary,
+  renderTextPreview,
+  renderVideoPreview,
+} from './preview.js';
 
 export interface McpContext {
   server: McpServer;
@@ -139,6 +144,26 @@ export async function createMcpContext(
         const summary = typeof value === 'object' && value !== null && 'summary' in value
           ? String((value as { summary?: unknown }).summary ?? `${name} completed.`)
           : `${name} completed.`;
+        if (typeof value === 'object' && value !== null && 'images' in value) {
+          const result = value as {
+            images: Array<{ data: string; mimeType: string }>;
+            summary?: string;
+          };
+          const structured = structuredWithoutSummary(value) as Record<string, unknown>;
+          delete structured.images;
+          return {
+            structuredContent: structured,
+            isError: false,
+            content: [
+              ...result.images.map((image) => ({
+                type: 'image' as const,
+                data: image.data,
+                mimeType: image.mimeType,
+              })),
+              { type: 'text' as const, text: summary },
+            ],
+          };
+        }
         const structured = typeof value === 'object' && value !== null && 'summary' in value
           ? structuredWithoutSummary(value)
           : value;
@@ -170,6 +195,11 @@ export async function createMcpContext(
       builderModeReason: context.builderModeReason,
       toolchain: sanitizedTools,
       serverVersion: '1.0.5',
+      capabilities: {
+        textPreview: context.builderMode === 'real',
+        videoPreview: context.builderMode === 'real' && context.toolchain.ffmpeg.state === 'ready',
+        sourceDiagnostics: context.builderMode === 'real',
+      },
       summary: `Project ${snapshot.manifest.title} has ${snapshot.slides.length} slides.`,
     };
   });
@@ -324,11 +354,46 @@ export async function createMcpContext(
     return { job: final, summary: `Video render job ${final.id} is ${final.status}.` };
   });
 
-  register('get_diagnostics', 'Get project or slide diagnostics with file, line, column and message for exact source navigation. Use after a failed build. Errors: SLIDE_NOT_FOUND or INVALID_SLIDE.', schemas.diagnosticsSchema, async ({ slideId }) => {
+  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each and FFmpeg operations to 15 seconds each.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3 }) => {
+    const id = validateSlideId(slideId);
+    const artifact = await context.builds.previewArtifact(id);
+    let images;
+    if (artifact.slide.type === 'text') {
+      if (!artifact.output) throw new ProjectError('OUTPUT_MISSING', 'The built PDF output is unavailable.');
+      images = [await renderTextPreview(artifact.output, page)];
+    } else {
+      if (!artifact.videoPath) throw new ProjectError('OUTPUT_MISSING', 'The built video output is unavailable.');
+      images = await renderVideoPreview(
+        artifact.videoPath,
+        context.toolchain.ffmpeg.path,
+        frameCount,
+      );
+    }
+    const firstImage = images[0];
+    if (!firstImage) throw new ProjectError('PREVIEW_FAILED', 'No preview image was produced.');
+    return {
+      slideId: id,
+      type: artifact.slide.type,
+      outputVersion: artifact.inputHash,
+      builtAt: artifact.builtAt,
+      quality: artifact.slide.type === 'video' ? artifact.quality : null,
+      page: artifact.slide.type === 'text' ? page : null,
+      dimensions: { width: firstImage.width, height: firstImage.height },
+      frames: images.map(({ timestamp, width, height }) => ({ timestamp, width, height })),
+      images: images.map(({ data, mimeType }) => ({ data, mimeType })),
+      summary: previewSummary(artifact.slide, page, images.length),
+    };
+  });
+
+  register('get_diagnostics', 'Get structured project or slide diagnostics with severity, source file, line/column and a short source excerpt when available. Mock mode explicitly reports that source validation is unsupported. Use get_job for bounded raw logs. Errors: SLIDE_NOT_FOUND or INVALID_SLIDE.', schemas.diagnosticsSchema, async ({ slideId }) => {
     const id = slideId ? validateSlideId(slideId) : undefined;
     if (id) await context.project.readSlide(id);
     const diagnostics = context.builds.diagnosticsFor(id);
-    return { diagnostics, summary: `Found ${diagnostics.length} diagnostics.` };
+    return {
+      diagnostics,
+      validationAvailable: context.builderMode === 'real',
+      summary: `Found ${diagnostics.length} diagnostics.`,
+    };
   });
 
   register('get_job', 'Get job status, progress and the last 50 log lines. Use to inspect or finish a build started without waiting. Errors: JOB_NOT_FOUND.', schemas.jobIdSchema, async ({ jobId }) => {

@@ -97,7 +97,8 @@ Windows:
 | `build_slide` | Start or optionally wait for one slide build. |
 | `build_all` | Start or optionally wait for all slide builds. |
 | `render_video` | Start low/high video rendering; high requires verification. |
-| `get_diagnostics` | Get project or slide diagnostics. |
+| `render_preview` | Return a built real slide as MCP image content; video returns up to three representative frames. |
+| `get_diagnostics` | Get structured source diagnostics with severity, file, line/column and a short excerpt where available. |
 | `get_job` | Get status, progress and last 50 log lines. |
 | `list_jobs` | List all jobs. |
 | `cancel_job` | Cancel a queued or running job. |
@@ -105,6 +106,15 @@ Windows:
 
 Every tool returns structured content and a short text summary. Failures return
 `isError: true`, a stable code and a readable message.
+
+`render_preview` reads only current, successful real build output. It rejects
+mock output, stale/missing/failed output and oversized artifacts; PDFs are
+limited to 32 MB, videos to 64 MB, frames to three, and each FFmpeg operation
+to 15 seconds; PDF loading, page loading and rasterization are each limited to
+10 seconds. The response includes MCP image content plus the output version,
+dimensions and video frame timestamps. Mock mode does not validate LaTeX or
+Manim; `get_diagnostics` reports that limitation and `get_job` retains bounded
+raw build-log access.
 
 ## VS Code
 

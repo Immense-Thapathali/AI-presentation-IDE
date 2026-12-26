@@ -16,6 +16,7 @@
     "build_slide",
     "build_all",
     "render_video",
+    "render_preview",
     "get_diagnostics",
     "get_job",
     "list_jobs",

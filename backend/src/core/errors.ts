@@ -21,7 +21,14 @@ export type ProjectErrorCode =
   | 'TERMINAL_UNAVAILABLE'
   | 'COMMAND_TIMEOUT'
   | 'OUTPUT_LIMIT'
-  | 'COMMAND_FAILED';
+  | 'COMMAND_FAILED'
+  | 'PREVIEW_UNAVAILABLE'
+  | 'PREVIEW_FAILED'
+  | 'PREVIEW_LIMIT'
+  | 'BUILD_IN_PROGRESS'
+  | 'OUTPUT_MISSING'
+  | 'OUTPUT_STALE'
+  | 'OUTPUT_FAILED';
 
 export class ProjectError extends Error {
   readonly details?: Record<string, unknown> | undefined;

@@ -69,12 +69,21 @@ they must not provide arbitrary filesystem access.
 - `build_slide`
 - `build_all`
 - `render_video` (quality: `low` or `high`)
+- `render_preview` (built real output only; PDF pages or up to three video frames)
 - `mark_video_verified`
 - `get_diagnostics`
 - `get_job`
 - `list_jobs`
 - `cancel_job`
 - `project_health`
+
+`render_preview` returns MCP image content and structured output metadata. It
+rejects mock, stale, missing, failed, oversized, or unrenderable outputs rather
+than substituting placeholders. Text/PDF input is capped at 32 MB, video at
+64 MB, each FFmpeg operation at 15 seconds, and each PDF stage at 10 seconds.
+`get_diagnostics` returns
+severity, project-relative source location and a short source excerpt when
+available; mock mode reports that LaTeX/Manim validation is unavailable.
 
 ## Initial implementation boundary
 

@@ -1,19 +1,26 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { Buffer } from 'node:buffer';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
 import test from 'node:test';
+import { createRequire } from 'node:module';
 import { fileURLToPath, URL } from 'node:url';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
+import { PDFDocument, StandardFonts } from 'pdf-lib';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createMcpContext } from '../.build/mcp/handlers.js';
+import { renderPreviewSchema } from '../.build/mcp/schemas.js';
+import { hashInputs } from '../.build/core/hash-service.js';
+import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
+const require = createRequire(import.meta.url);
 
 const noTools = {
   latex: { found: false, state: 'missing', version: null, path: null, error: null },
@@ -22,11 +29,24 @@ const noTools = {
   ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
+const ffmpegTool = {
+  found: true,
+  state: 'ready',
+  version: 'test',
+  path: require('ffmpeg-static'),
+  error: null,
+};
+
+const previewTools = {
+  ...noTools,
+  ffmpeg: ffmpegTool,
+};
+
 async function createClient(t, projectPath, options = {}) {
   const server = new McpServer({ name: 'slideforge-test', version: '1.0.5' });
   const context = await createMcpContext(projectPath, server, {
-    detectTools: async () => noTools,
-    builderMode: 'mock',
+    detectTools: options.detectTools ?? (async () => noTools),
+    builderMode: options.builderMode ?? 'mock',
     terminal: options.terminal,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
@@ -40,7 +60,40 @@ async function createClient(t, projectPath, options = {}) {
   return client;
 }
 
-test('registered MCP tools match the 19-tool contract', async (t) => {
+async function createPreviewFixture(t) {
+  const fixture = await mkdtemp(path.join(repositoryRoot, 'backend', 'test', 'preview-fixture-'));
+  await cp(path.join(repositoryRoot, 'fixtures/demo-lecture'), fixture, { recursive: true });
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  return fixture;
+}
+
+async function writeRealMetadata(fixture, slideId, pageCount = null) {
+  const store = await NodeProjectStore.open(fixture);
+  const files = {};
+  const directories = [`slides/${slideId}`, ...(pageCount === null ? [] : ['template'])];
+  for (const directory of directories) {
+    for (const relativePath of await store.listFiles(directory)) {
+      if (relativePath === 'build' || relativePath.startsWith('build/')) continue;
+      const projectPath = `${directory}/${relativePath}`;
+      files[projectPath] = Buffer.from(await store.readBinary(projectPath)).toString('base64');
+    }
+  }
+  const inputHash = await hashInputs(files);
+  const metadata = {
+    inputHash,
+    builderMode: 'real',
+    builtAt: new Date().toISOString(),
+    pageCount,
+    ...(pageCount === null ? { quality: 'low' } : {}),
+  };
+  await writeFile(
+    path.join(fixture, 'slides', slideId, 'build', 'meta.json'),
+    JSON.stringify(metadata),
+  );
+  return metadata;
+}
+
+test('registered MCP tools match the 20-tool contract', async (t) => {
   const fixture = path.join(repositoryRoot, 'fixtures/demo-lecture');
   const client = await createClient(t, fixture);
   const listed = await client.listTools();
@@ -48,7 +101,145 @@ test('registered MCP tools match the 19-tool contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 19);
+  assert.equal(names.length, 20);
+});
+
+test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const pdf = await PDFDocument.create();
+  const page = pdf.addPage([640, 360]);
+  const font = await pdf.embedFont(StandardFonts.Helvetica);
+  page.drawText('Built text slide preview', { x: 48, y: 180, size: 24, font });
+  await writeFile(
+    path.join(fixture, 'slides', '001-title', 'build', 'slide.pdf'),
+    await pdf.save(),
+  );
+  const textMetadata = await writeRealMetadata(fixture, '001-title', 1);
+  const client = await createClient(t, fixture, {
+    builderMode: 'real',
+    detectTools: async () => previewTools,
+  });
+  const health = await client.callTool({ name: 'project_health', arguments: {} });
+  assert.equal(health.structuredContent?.capabilities.textPreview, true);
+  assert.equal(health.structuredContent?.capabilities.videoPreview, true);
+  assert.equal(health.structuredContent?.capabilities.sourceDiagnostics, true);
+
+  const textResult = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(textResult.isError, false);
+  assert.equal(textResult.structuredContent?.outputVersion, textMetadata.inputHash);
+  assert.ok(textResult.structuredContent?.dimensions.width <= 1_600);
+  assert.ok(textResult.structuredContent?.dimensions.height <= 1_200);
+  const textImage = textResult.content.find((item) => item.type === 'image');
+  assert.equal(textImage?.mimeType, 'image/png');
+  assert.ok(Buffer.from(textImage.data, 'base64').length > 100);
+
+  const videoMetadata = await writeRealMetadata(fixture, '004-coil-demo');
+  const videoResult = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '004-coil-demo', frameCount: 2 },
+  });
+  assert.equal(videoResult.isError, false, JSON.stringify(videoResult.structuredContent));
+  assert.equal(videoResult.structuredContent?.outputVersion, videoMetadata.inputHash);
+  assert.equal(videoResult.structuredContent?.frames.length, 2);
+  assert.ok(videoResult.structuredContent.frames.every((frame) =>
+    typeof frame.timestamp === 'number' &&
+    frame.width <= 1_600 &&
+    frame.height <= 1_200
+  ));
+  assert.equal(videoResult.content.filter((item) => item.type === 'image').length, 2);
+});
+
+test('render_preview rejects mock, missing, stale and failed outputs and caps frames', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const mockClient = await createClient(t, fixture);
+  const mock = await mockClient.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(mock.isError, true);
+  assert.equal(mock.structuredContent?.error.code, 'PREVIEW_UNAVAILABLE');
+  const mockHealth = await mockClient.callTool({ name: 'project_health', arguments: {} });
+  assert.equal(mockHealth.structuredContent?.capabilities.textPreview, false);
+  assert.equal(mockHealth.structuredContent?.capabilities.sourceDiagnostics, false);
+  const mockDiagnostics = await mockClient.callTool({
+    name: 'get_diagnostics',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(mockDiagnostics.structuredContent?.validationAvailable, false);
+  assert.match(mockDiagnostics.structuredContent?.diagnostics[0].message, /validation.*unavailable/i);
+
+  const realClient = await createClient(t, fixture, {
+    builderMode: 'real',
+    detectTools: async () => previewTools,
+  });
+  const added = await realClient.callTool({
+    name: 'create_slide',
+    arguments: { type: 'text', title: 'Not yet built' },
+  });
+  const missing = await realClient.callTool({
+    name: 'render_preview',
+    arguments: { slideId: added.structuredContent.slide.id },
+  });
+  assert.equal(missing.isError, true);
+  assert.equal(missing.structuredContent?.error.code, 'OUTPUT_MISSING');
+
+  await writeRealMetadata(fixture, '001-title', 1);
+  const stale = await realClient.callTool({
+    name: 'write_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      content: '\\begin{frame}Changed source\\end{frame}',
+    },
+  });
+  assert.equal(stale.isError, false);
+  const changedSource = await realClient.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(changedSource.isError, true);
+  assert.equal(changedSource.structuredContent?.error.code, 'OUTPUT_STALE');
+  await writeRealMetadata(fixture, '001-title', 1);
+  await truncate(
+    path.join(fixture, 'slides', '001-title', 'build', 'slide.pdf'),
+    32 * 1024 * 1024 + 1,
+  );
+  const oversized = await realClient.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(oversized.isError, true);
+  assert.equal(oversized.structuredContent?.error.code, 'PREVIEW_LIMIT');
+  assert.throws(() => renderPreviewSchema.parse({ slideId: '001-title', frameCount: 4 }));
+});
+
+test('render_preview reports failed real builds instead of using prior output', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  await writeRealMetadata(fixture, '001-title', 1);
+  const missingLatex = path.join(fixture, 'missing-latex-executable');
+  const failingTools = {
+    ...previewTools,
+    latex: { found: true, state: 'ready', version: 'test', path: missingLatex, error: null },
+    python: { found: true, state: 'ready', version: 'test', path: missingLatex, error: null },
+    manim: { found: true, state: 'ready', version: 'test', path: missingLatex, error: null },
+  };
+  const client = await createClient(t, fixture, {
+    builderMode: 'real',
+    detectTools: async () => failingTools,
+  });
+  const build = await client.callTool({
+    name: 'build_slide',
+    arguments: { slideId: '001-title', force: true, waitSeconds: 60 },
+  });
+  assert.equal(build.structuredContent?.job.status, 'failed');
+  const preview = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId: '001-title' },
+  });
+  assert.equal(preview.isError, true);
+  assert.equal(preview.structuredContent?.error.code, 'OUTPUT_FAILED');
 });
 
 test('opt-in MCP terminal runs bounded Bash commands in the project', async (t) => {
@@ -148,7 +339,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   await client.connect(transport);
   t.after(async () => client.close());
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 19);
+  assert.equal(listed.tools.length, 20);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

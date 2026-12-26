@@ -15,6 +15,7 @@ import type { ProjectStore } from './project-store.js';
 import { MockBuilder } from '../builders/mock-builder.js';
 import { RealBuilder, type RealBuilderTools } from '../builders/real-builder.js';
 import { videoSceneSourceHash } from './video-verification.js';
+import { parseBuildDiagnostics } from './build-diagnostics.js';
 
 type BuildEventName = 'slide.status' | 'diagnostics.updated';
 type EventPublisher = (event: BuildEventName, data: unknown) => void;
@@ -56,7 +57,7 @@ export class BuildService {
       ? [createDiagnostic(
         'info',
         'toolchain',
-        'Mock builder is active. Generated outputs are placeholders, not real renders.',
+        'Mock builder is active. Generated outputs are placeholders; LaTeX/Manim validation and visual previews are unavailable.',
       )]
       : []);
   }
@@ -137,6 +138,72 @@ export class BuildService {
     return this.diagnostics.list(slideId);
   }
 
+  async previewArtifact(slideId: string): Promise<{
+    slide: SlideMetadata;
+    inputHash: string;
+    builtAt: string;
+    quality: JobQuality;
+    output?: Uint8Array;
+    videoPath?: string;
+  }> {
+    if (this.builderMode === 'mock') {
+      throw new ProjectError(
+        'PREVIEW_UNAVAILABLE',
+        'Visual previews are unavailable in mock mode because its outputs are placeholders.',
+      );
+    }
+
+    const slide = await this.project.readSlide(slideId);
+    const status = await this.buildStatus(slideId);
+    if (status.status === 'building') {
+      throw new ProjectError('BUILD_IN_PROGRESS', 'The slide is still building; retry the preview when the job finishes.');
+    }
+    if (status.status === 'failed') {
+      throw new ProjectError('OUTPUT_FAILED', 'The latest build failed; inspect get_diagnostics and job logs before previewing.');
+    }
+
+    const metadata = await this.readMetadata(slideId);
+    if (!metadata) {
+      throw new ProjectError('OUTPUT_MISSING', 'No successful build output exists for this slide.');
+    }
+    const currentHash = await this.inputHash(slide);
+    if (metadata.inputHash !== currentHash || metadata.builderMode !== 'real') {
+      throw new ProjectError('OUTPUT_STALE', 'The latest build output does not match the current slide source.');
+    }
+
+    const quality = slide.type === 'video' ? metadata.quality ?? 'low' : 'low';
+    const outputPath = slide.type === 'text'
+      ? `slides/${slideId}/build/slide.pdf`
+      : `slides/${slideId}/build/scene.${quality}.mp4`;
+    if (!(await this.store.exists(outputPath))) {
+      throw new ProjectError('OUTPUT_MISSING', `The built ${slide.type} output is missing.`);
+    }
+    const maximumBytes = slide.type === 'text' ? 32 * 1024 * 1024 : 64 * 1024 * 1024;
+    if (await this.store.fileSize(outputPath) > maximumBytes) {
+      throw new ProjectError('PREVIEW_LIMIT', `The built ${slide.type} output exceeds the preview size limit.`);
+    }
+    if (slide.type === 'text') {
+      const output = await this.store.readBinary(outputPath);
+      if (output.byteLength > maximumBytes) {
+        throw new ProjectError('PREVIEW_LIMIT', 'The built PDF exceeds the preview size limit.');
+      }
+      return {
+        slide,
+        inputHash: metadata.inputHash,
+        builtAt: metadata.builtAt,
+        quality,
+        output,
+      };
+    }
+    return {
+      slide,
+      inputHash: metadata.inputHash,
+      builtAt: metadata.builtAt,
+      quality,
+      videoPath: await this.store.resolveExistingFilePath(outputPath),
+    };
+  }
+
   private async enqueueSlide(slide: SlideMetadata, force: boolean): Promise<Job> {
     const video = slide.type === 'video';
     return this.queue.enqueue({
@@ -165,13 +232,23 @@ export class BuildService {
     });
 
     let inputHash: string | null = null;
+    const buildLog: string[] = [];
+    const loggedContext: JobExecutionContext = {
+      signal: context.signal,
+      setProgress: (progress) => context.setProgress(progress),
+      log: (stream, line) => {
+        buildLog.push(line);
+        if (buildLog.length > 1_000) buildLog.splice(0, buildLog.length - 1_000);
+        context.log(stream, line);
+      },
+    };
     try {
       const sceneSourceHash = slide.type === 'video'
         ? await videoSceneSourceHash(slide, this.store)
         : undefined;
       inputHash = await this.inputHash(slide);
       if (!force && await this.canUseCache(slide, inputHash, quality)) {
-        context.log('stdout', `Build cache hit for ${slideId}.`);
+        loggedContext.log('stdout', `Build cache hit for ${slideId}.`);
         this.statusOverrides.delete(slideId);
         context.setProgress(1);
         this.observedStatuses.set(slideId, 'ready');
@@ -181,22 +258,33 @@ export class BuildService {
 
       let metadata: StoredBuildMetadata;
       if (this.builderMode === 'mock') {
-        context.log('stdout', `Starting labelled mock build for ${slideId}.`);
+        loggedContext.log('stdout', `Starting labelled mock build for ${slideId}.`);
         metadata = slide.type === 'text'
-          ? await this.mockBuilder.buildText(slide, inputHash, context)
-          : await this.mockBuilder.buildVideo(slide, quality, inputHash, context);
+          ? await this.mockBuilder.buildText(slide, inputHash, loggedContext)
+          : await this.mockBuilder.buildVideo(slide, quality, inputHash, loggedContext);
       } else {
         if (!this.getRealBuilderTools) {
           throw new ProjectError('BUILDER_NOT_IMPLEMENTED', 'Real builders are not configured for this backend.');
         }
-        context.log(
+        loggedContext.log(
           'stdout',
           `Running trusted local ${slide.type === 'text' ? 'LaTeX' : 'Python/Manim'} project source.`,
         );
         const builder = new RealBuilder(this.store, await this.getRealBuilderTools());
         metadata = slide.type === 'text'
-          ? await builder.buildText(slide, inputHash, context)
-          : await builder.buildVideo(slide, quality, inputHash, context);
+          ? await builder.buildText(slide, inputHash, loggedContext)
+          : await builder.buildVideo(slide, quality, inputHash, loggedContext);
+      }
+      if (this.builderMode === 'real' && slide.type === 'text') {
+        const parsed = await parseBuildDiagnostics(buildLog.join('\n'), slide, this.store);
+        const warnings = parsed.filter((diagnostic) => diagnostic.severity === 'warning');
+        if (warnings.length) {
+          this.diagnostics.replaceSlide(slideId, warnings);
+          this.publish('diagnostics.updated', {
+            slideId,
+            diagnostics: this.diagnostics.list(slideId),
+          });
+        }
       }
       const previousMetadata = slide.type === 'video' && quality === 'high'
         ? await this.readMetadata(slide.id)
@@ -226,10 +314,15 @@ export class BuildService {
       if (context.signal.aborted) {
         this.statusOverrides.delete(slideId);
       } else {
-        const source = slide.type === 'video' ? 'manim' : 'latex';
         const message = error instanceof Error ? error.message : 'Build failed.';
-        const diagnostic = createDiagnostic('error', source, message, { slideId });
-        this.diagnostics.replaceSlide(slideId, [diagnostic]);
+        const diagnostics = this.builderMode === 'real'
+          ? await parseBuildDiagnostics(`${buildLog.join('\n')}\n${message}`, slide, this.store)
+          : [];
+        if (diagnostics.length === 0) {
+          const source = slide.type === 'video' ? 'manim' : 'latex';
+          diagnostics.push(createDiagnostic('error', source, message.slice(0, 500), { slideId }));
+        }
+        this.diagnostics.replaceSlide(slideId, diagnostics);
         this.failedInputHashes.set(slideId, inputHash);
         this.setStatus(slideId, 'failed');
         this.publish('diagnostics.updated', {

@@ -13,6 +13,8 @@ export class NodeProjectStore implements ProjectStore {
 
   readText(path: string): Promise<string>;
   readBinary(path: string): Promise<Uint8Array>;
+  fileSize(path: string): Promise<number>;
+  resolveExistingFilePath(path: string): Promise<string>;
   writeTextAtomic(path: string, contents: string): Promise<void>;
   writeBinaryAtomic(path: string, contents: Uint8Array): Promise<void>;
   exists(path: string): Promise<boolean>;

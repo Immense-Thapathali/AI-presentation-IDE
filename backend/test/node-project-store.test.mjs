@@ -25,6 +25,7 @@ test('Node project store performs atomic writes and safely lists project files',
     await store.readBinary('slides/001-title/build/slide.pdf'),
     Buffer.from([1, 2, 3]),
   );
+  assert.equal(await store.fileSize('slides/001-title/build/slide.pdf'), 3);
   await store.writeTextAtomic('template/preamble.tex', 'theme');
   assert.deepEqual(await store.listFiles('slides/001-title'), ['build/slide.pdf', 'slide.tex']);
   assert.deepEqual(await store.listFiles(), [

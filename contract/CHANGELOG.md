@@ -1,5 +1,11 @@
 # Contract changelog
 
+## 1.0.6
+
+- Added `render_preview` for built real PDF pages and bounded video frames.
+- Added source-located build diagnostics with snippets and overfull-box warnings;
+  mock validation limits are explicit.
+
 ## 1.0.5
 
 - Health tool statuses now report `ready`, `missing`, or `broken` plus a
@@ -21,7 +27,7 @@
   requirement.
 - Added optional `expectedHash` to file writes for conflict-safe edits.
 - Documented 400/409 verification and high-quality render responses.
-- Defined the complete 19-tool SlideForge MCP interface contract.
+- Defined the initial SlideForge MCP interface contract.
 
 ## 1.0.2 — build artifact metadata
 
