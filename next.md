@@ -4,6 +4,7 @@
 
 - Branch: `gemini/f2-editor-milestone`
 - Latest implementation commit: `9ee0c85` (`feat: add safe MCP authoring and checkpoints`)
+- Latest handoff commit before this update: `af04b64` (`docs: update Paper OS branch handoff`)
 - Follow-up commits are pushed to `origin/gemini/f2-editor-milestone`.
 - No pull request was requested.
 - This document records follow-up work. The features below are not implemented
@@ -92,16 +93,24 @@ In branch order after `main`:
   live demo-project open; the smoke processes exited cleanly.
 - A live build attempt failed because the managed Manim version probe timed out
   and marked Manim broken. Running the same executable directly returned
-  `Manim Community v0.22.1`; the environment-specific probe discrepancy still
-  needs investigation before claiming real builds work on this machine. The
-  desktop wrapper currently uses mock mode by default.
+  `Manim Community v0.22.1`. A later real-builder MCP pass successfully built
+  nine LaTeX slides and rendered, previewed, and verified a high-quality
+  Manim video on this machine. The managed-probe discrepancy still needs
+  investigation; do not generalize from this one successful run. The desktop
+  wrapper currently uses mock mode by default.
 - Earlier baseline checks: frontend typecheck, lint, 18 unit tests, production
   build and serial E2E (19) passed.
 - Known caveat from previous full runs: the full backend suite had a
   real-toolchain timeout and a fixture test affected by generated build outputs.
-- A separate MCP-created Maxwell deck was tested outside the repository. It is
-  not a committed fixture and may not persist; do not use it as a setup
-  prerequisite.
+- On 2026-12-26, an agent used the project MCP stdio tools to create and build
+  a 10-slide Maxwell deck in a temporary project (nine LaTeX slides and one
+  Manim video). All slides reported ready, final diagnostics were empty, and
+  the video was rendered at high quality and verified in the workspace. The
+  temporary deck is not committed and is not a setup prerequisite.
+- The registered host MCP route failed before initialization with
+  `MODULE_NOT_FOUND`; direct connection to the backend CLI MCP server with the
+  installed SDK worked. The agent used a process-scoped real-builder setting;
+  no global toolchain setting was changed.
 
 ## Next-agent plan
 
@@ -148,9 +157,21 @@ supported, redistributable rendering toolchain, signing/upgrades, and a
 production Windows build remain future work. Do not claim installed-app
 support until those are validated.
 
+### Next - Make registered MCP startup reliable
+
+- Investigate why the configured host MCP route exits with `MODULE_NOT_FOUND`
+  before the initialize handshake, while directly starting the backend CLI
+  MCP server with the installed SDK works.
+- Validate the normal host route from a clean workspace, confirm it lists the
+  project tools, and exercise authoring plus preview against an isolated
+  temporary project. Do not rely on a manual SDK workaround as the final fix.
+
 ### Next - Continue UI refinement
 
 - Keep the Paper OS design system and the source-first Slide workflow.
+- Source code is already available through the workspace `View preset`
+  (`Split` or `Code only`); avoid adding a duplicate source-view control unless
+  usability testing shows the existing preset is not discoverable.
 - Prioritize a real-user pass over welcome/open/create, editing and autosave,
   rebuild/preview, video preview, presenter, and export flows.
 - Tablet-width workspace actions are fixed in `6b15922`; continue with
