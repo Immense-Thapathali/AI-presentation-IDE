@@ -154,7 +154,7 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
     logger: false,
   });
 
-  test('verification is bound to the named scene path and scene class', async (t) => {
+  await t.test('verification is bound to the named scene path and scene class', async (t) => {
     const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-video-hash-'));
     t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
     const projectPath = path.join(temporaryDirectory, 'demo-lecture');
@@ -192,7 +192,7 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
     assert.equal(slide.verified, false);
   });
 
-  test('queued high video render rechecks verification at job start', async (t) => {
+  await t.test('queued high video render rechecks verification at job start', async (t) => {
     const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-video-queued-'));
     t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
     const projectPath = path.join(temporaryDirectory, 'demo-lecture');
