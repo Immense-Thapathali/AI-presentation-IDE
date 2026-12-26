@@ -70,5 +70,9 @@ jobs:
       - name: Compile PDF, render Manim video, and convert with FFmpeg
         run: npm run toolchain:smoke
 
+      - name: Install Playwright Chromium
+        run: npx playwright install chromium
+        working-directory: frontend
+
       - name: Check workspaces and API contract
         run: npm run check
