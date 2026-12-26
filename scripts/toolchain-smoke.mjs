@@ -90,8 +90,8 @@ try {
     '-interaction=batchmode',
     '-output-format=dvi',
     '-halt-on-error',
-    `-output-directory=${manimRoot}`,
-    dviSource,
+    '-output-directory=.',
+    path.basename(dviSource),
   ], { cwd: manimRoot, env: childEnv });
   await access(dviPath);
   console.log(`PASS LaTeX DVI: ${formatBytes((await stat(dviPath)).size)}.`);
@@ -117,8 +117,8 @@ try {
     '-m', 'manim',
     '-ql',
     '--disable_caching',
-    '--media_dir', manimRoot,
-    scenePath,
+    '--media_dir', '.',
+    path.basename(scenePath),
     'ToolchainSmoke',
   ], { cwd: manimRoot, env: childEnv });
   const mp4Files = await findFilesWithExtension(manimRoot, '.mp4');

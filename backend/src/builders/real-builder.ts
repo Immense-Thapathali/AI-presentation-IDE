@@ -102,8 +102,8 @@ export class RealBuilder {
           '-interaction=nonstopmode',
           '-halt-on-error',
           '-file-line-error',
-          `-output-directory=${relativeTexPath(workspace, outputDirectory)}`,
-          relativeTexPath(workspace, wrapperPath),
+          `-output-directory=${relativeToolPath(workspace, outputDirectory)}`,
+          relativeToolPath(workspace, wrapperPath),
         ],
         workspace,
         this.environment(workspace),
@@ -154,8 +154,8 @@ export class RealBuilder {
           quality === 'high' ? '-qk' : '-ql',
           '--disable_caching',
           '--media_dir',
-          mediaDirectory,
-          scenePath,
+          relativeToolPath(workspace, mediaDirectory),
+          relativeToolPath(workspace, scenePath),
           slide.sceneClass,
         ],
         workspace,
@@ -271,8 +271,8 @@ export class RealBuilder {
             '-interaction=nonstopmode',
             '-halt-on-error',
             '-file-line-error',
-            `-output-directory=${relativeTexPath(workspace, outputFigures)}`,
-            relativeTexPath(workspace, wrapperPath),
+            `-output-directory=${relativeToolPath(workspace, outputFigures)}`,
+            relativeToolPath(workspace, wrapperPath),
           ],
           workspace,
           this.environment(workspace),
@@ -475,7 +475,7 @@ function abortError(): Error {
   return error;
 }
 
-function relativeTexPath(root: string, target: string): string {
+function relativeToolPath(root: string, target: string): string {
   return relative(root, target).split(sep).join('/');
 }
 
