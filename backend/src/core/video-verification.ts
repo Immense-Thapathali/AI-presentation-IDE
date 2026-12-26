@@ -7,13 +7,14 @@ export async function videoSceneSourceHash(
   slide: VideoSlide,
   store: ProjectStore,
 ): Promise<string> {
-  const contents = await store.readBinary(`slides/${slide.id}/${slide.scene}`);
+  const contents = (await store.readText(`slides/${slide.id}/${slide.scene}`))
+    .replace(/\r\n?/g, '\n');
   const digest = createHash('sha256');
   digest.update(slide.scene, 'utf8');
   digest.update('\0');
   digest.update(slide.sceneClass, 'utf8');
   digest.update('\0');
-  digest.update(contents);
+  digest.update(contents, 'utf8');
   return digest.digest('hex');
 }
 

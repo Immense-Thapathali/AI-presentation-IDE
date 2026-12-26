@@ -5,6 +5,7 @@ import { fileURLToPath } from 'node:url';
 import test from 'node:test';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
 import { ProjectService } from '../.build/core/project-service.js';
+import { videoSceneSourceHash } from '../.build/core/video-verification.js';
 
 const root = fileURLToPath(new URL('../../fixtures/demo-lecture/', import.meta.url));
 
@@ -54,6 +55,19 @@ test('project service opens the checked-in demo lecture fixture from disk', asyn
   assert.equal(project.manifest.title, 'Electromagnetic Induction');
   assert.equal(project.slides.length, 6);
   assert.equal(project.slides[3].type, 'video');
+});
+
+test('video source hashes are stable across platform line endings', async () => {
+  const slide = {
+    id: '001-demo',
+    scene: 'scene.py',
+    sceneClass: 'DemoScene',
+  };
+  const source = 'class DemoScene:\n    pass\n';
+  const hash = (contents) =>
+    videoSceneSourceHash(slide, { readText: async () => contents });
+
+  assert.equal(await hash(source), await hash(source.replace(/\n/g, '\r\n')));
 });
 
 test('Maxwell demo includes ten ordered slides with real build outputs', async () => {

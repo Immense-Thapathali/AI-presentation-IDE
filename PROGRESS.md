@@ -51,11 +51,11 @@ This is the shared status board. Detailed logs are kept separately so the two ag
   protection flags, baseline guides, and both branch progress logs.
 - Open PR #9 conflicts with `main`; its F7 source is superseded by the newer
   Paper OS baseline and will be resolved when the old branch is removed.
-- Latest observed `main` CI failed on the MCP contract checker expecting object
-  tool definitions instead of the current string-name contract, a Windows
-  nested-test cleanup race, and a tracked mock environment file absent from
-  the Paper OS baseline. The workflow and test fixes pass local validation;
-  final `main` CI is pending.
+- The first `main` CI rerun also exposed missing Playwright browser installs
+  and a Windows CRLF mismatch in the Maxwell demo's verified-source hash.
+  CI now installs Chromium on both runners, and source verification hashes
+  normalize platform line endings. These fixes pass local validation; the
+  next `main` CI run is pending.
 - `npm ci` completed with 0 reported vulnerabilities. `npm audit
   --audit-level=high` reported 0 vulnerabilities.
 - `npm run check` passed after integration: backend 63 passed/1 toolchain-
