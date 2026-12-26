@@ -99,13 +99,17 @@ async function waitForBackend(child) {
     if (child.exitCode !== null || child.signalCode !== null) {
       throw new Error('The SlideForge backend exited before becoming ready.');
     }
+    let response;
     try {
-      const response = await fetch('http://127.0.0.1:4317/api/health', {
-        signal: AbortSignal.timeout(1_000),
+      response = await fetch('http://127.0.0.1:4317/api/project', {
+        signal: AbortSignal.timeout(5_000),
       });
-      if (response.ok) return;
     } catch {
-      // The backend is still starting.
+      response = null;
+    }
+    if (response?.ok) return;
+    if (response) {
+      throw new Error(`The SlideForge project endpoint returned HTTP ${response.status}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
@@ -137,7 +141,11 @@ try {
     start(
       process.execPath,
       [viteCli, '--host', '127.0.0.1', '--port', '5173', '--strictPort'],
-      { ...process.env, VITE_API_MODE: 'live' },
+      {
+        ...process.env,
+        VITE_API_MODE: 'live',
+        VITE_DEMO_PROJECT_PATH: process.env.VITE_DEMO_PROJECT_PATH || projectPath,
+      },
       true,
       path.join(repoRoot, 'frontend'),
     );

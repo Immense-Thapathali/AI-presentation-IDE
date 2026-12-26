@@ -6,7 +6,7 @@ import {
   waitFor,
 } from '@testing-library/react'
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
-import { api, ApiClientError } from '../api'
+import { api, apiMode, ApiClientError } from '../api'
 import { useWorkspaceStore } from '../store/workspace'
 import { Welcome } from './Welcome'
 
@@ -32,6 +32,9 @@ describe('Welcome', () => {
     expect(
       screen.getByRole('button', { name: 'Create project' }),
     ).toBeInTheDocument()
+    expect(screen.getByLabelText('Project path')).toHaveValue(
+      apiMode === 'mock' ? './demo-lecture' : './fixtures/demo-lecture',
+    )
     expect(screen.getByText('No recent projects')).toBeInTheDocument()
     expect(screen.getByLabelText('New project path')).toHaveValue(
       './new-lecture',

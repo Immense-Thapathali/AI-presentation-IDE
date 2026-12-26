@@ -11,7 +11,7 @@ const recentKey = 'slideforge.recentProjects'
 const demoPath =
   apiMode === 'mock'
     ? './demo-lecture'
-    : import.meta.env.VITE_DEMO_PROJECT_PATH || '../fixtures/demo-lecture'
+    : import.meta.env.VITE_DEMO_PROJECT_PATH || './fixtures/demo-lecture'
 function recentProjects(): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]')
