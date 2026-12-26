@@ -201,7 +201,7 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
     payload: '{',
   });
 
-  test('REST file routes reject symlink targets inside a project', async (t) => {
+  await t.test('REST file routes reject symlink targets inside a project', async (t) => {
     const app = await makeApp(t);
     const directory = await temporaryDirectory(t);
     const projectPath = path.join(directory, 'lecture');

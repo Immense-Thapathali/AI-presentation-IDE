@@ -367,7 +367,7 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
     arguments: { path: 'slides/001-title/slide.tex' },
   });
 
-  test('MCP file tools reject project symlinks and concurrent writes stay atomic', async (t) => {
+  await t.test('MCP file tools reject project symlinks and concurrent writes stay atomic', async (t) => {
     const fixture = await mkdtemp(path.join(os.tmpdir(), 'slideforge-mcp-files-'));
     await cp(path.join(repositoryRoot, 'fixtures/demo-lecture'), fixture, { recursive: true });
     t.after(() => rm(fixture, { recursive: true, force: true }));

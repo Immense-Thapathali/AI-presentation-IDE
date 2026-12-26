@@ -109,7 +109,7 @@ test('running job cancellation reaches a terminal cancelled state', async (t) =>
     },
   });
 
-  test('cancelled process-backed job waits for its child process to exit', async (t) => {
+  await t.test('cancelled process-backed job waits for its child process to exit', async (t) => {
     const queue = new JobQueue(() => {});
     t.after(() => queue.close());
     let child;
