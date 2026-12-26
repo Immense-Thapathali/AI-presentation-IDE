@@ -16,7 +16,7 @@ if (!npmCli) {
   throw new Error('Run this launcher through npm so npm_execpath is available.');
 }
 
-const require = createRequire(import.meta.url);
+const require = createRequire(path.join(repoRoot, 'frontend', 'package.json'));
 const viteCli = path.resolve(path.dirname(require.resolve('vite')), '../../bin/vite.js');
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-dev-'));
 const projectPath = path.join(tempRoot, 'demo-lecture');
