@@ -39,6 +39,7 @@ const childEnv = {
   openout_any: 'p',
 };
 const workRoot = await mkdtemp(path.join(os.tmpdir(), 'SlideForge smoke é '));
+const manimRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-manim-smoke-'));
 let succeeded = false;
 
 try {
@@ -78,9 +79,9 @@ try {
   if (pdfContent.pages !== 1) throw new Error(`Expected a one-page PDF, found ${pdfContent.pages} pages.`);
   console.log(`PASS LaTeX PDF: one page; extracted expected text (${formatBytes((await stat(pdfPath)).size)}).`);
 
-  const manimRoot = path.join(workRoot, 'manim output');
-  await mkdir(manimRoot);
-  const scenePath = path.join(manimRoot, 'scene.py');
+  const sceneDirectory = path.join(workRoot, 'manim output');
+  await mkdir(sceneDirectory);
+  const scenePath = path.join(sceneDirectory, 'scene.py');
   await writeFile(
     scenePath,
     [
@@ -143,8 +144,12 @@ try {
   succeeded = true;
   console.log(`Smoke tests passed. Temporary files used a path with spaces and a non-ASCII character: ${workRoot}`);
 } finally {
-  if (succeeded) await rm(workRoot, { recursive: true, force: true });
-  else console.error(`Smoke test artifacts preserved at ${workRoot}`);
+  if (succeeded) {
+    await rm(workRoot, { recursive: true, force: true });
+    await rm(manimRoot, { recursive: true, force: true });
+  } else {
+    console.error(`Smoke test artifacts preserved at ${workRoot} and ${manimRoot}`);
+  }
 }
 
 function getToolchainRoot() {
