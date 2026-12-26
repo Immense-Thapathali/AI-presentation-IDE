@@ -155,15 +155,20 @@ jobs:
           const mcp = JSON.parse(await readFile(mcpFile, 'utf8'));
           const tools = Array.isArray(mcp) ? mcp : mcp?.tools;
           assert(Array.isArray(tools) && tools.length > 0, `${mcpFile} must define at least one MCP tool`);
+          const optionalTools = mcp?.optionalTools ?? [];
+          assert(Array.isArray(optionalTools), `${mcpFile} optionalTools must be an array`);
 
           const toolNames = new Set();
-          for (const tool of tools) {
-            assert(typeof tool.name === 'string' && tool.name.trim().length > 0, 'MCP tool missing name');
-            assert(!toolNames.has(tool.name), `Duplicate MCP tool name: ${tool.name}`);
-            toolNames.add(tool.name);
-            assert(typeof tool.description === 'string' && tool.description.trim().length > 0, `MCP tool "${tool.name}" missing description`);
-            if (tool.inputSchema !== undefined) {
-              assert(tool.inputSchema && typeof tool.inputSchema === 'object', `MCP tool "${tool.name}" has invalid inputSchema`);
+          for (const tool of [...tools, ...optionalTools]) {
+            const name = typeof tool === 'string' ? tool : tool?.name;
+            assert(typeof name === 'string' && name.trim().length > 0, 'MCP tool missing name');
+            assert(!toolNames.has(name), `Duplicate MCP tool name: ${name}`);
+            toolNames.add(name);
+            if (typeof tool === 'object' && tool !== null) {
+              assert(typeof tool.description === 'string' && tool.description.trim().length > 0, `MCP tool "${name}" missing description`);
+              if (tool.inputSchema !== undefined) {
+                assert(tool.inputSchema && typeof tool.inputSchema === 'object', `MCP tool "${name}" has invalid inputSchema`);
+              }
             }
           }
           console.log(`Valid MCP contract: ${toolNames.size} unique tools`);

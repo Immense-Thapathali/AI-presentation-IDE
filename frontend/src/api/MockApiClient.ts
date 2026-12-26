@@ -10,6 +10,7 @@ import type {
   CreateSlideRequest,
   FileContent,
   FileNode,
+  FileWriteResult,
   Diagnostic,
   ExportOptions,
   Health,
@@ -506,7 +507,7 @@ export class MockApiClient implements ApiClient {
     return { path, content: files[path] }
   }
 
-  async writeFile({ path, content }: FileContent): Promise<void> {
+  async writeFile({ path, content }: FileContent): Promise<FileWriteResult> {
     await this.readFile(path)
     const slide = path.startsWith('slides/') ? find(path.split('/')[1]) : null
     if (slide && path.endsWith('/slide.json')) {
@@ -547,6 +548,7 @@ export class MockApiClient implements ApiClient {
     }
     emit({ name: 'file.changed', data: { path, origin: 'app' } })
     reloaded()
+    return { path, written: true }
   }
 
   async buildSlide(id: SlideId): Promise<Job> {

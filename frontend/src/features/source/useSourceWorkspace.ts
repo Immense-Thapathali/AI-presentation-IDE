@@ -1,6 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
-import { api, ApiClientError } from '../../api'
+import { api, apiMode, ApiClientError } from '../../api'
 import type {
   ApiEvent,
   FileNode,
@@ -14,9 +14,15 @@ export interface SourceBuffer {
   path: string
   saved: string
   content: string
+  expectedHash?: string | null
   loading: boolean
   saving: boolean
   error: string | null
+}
+
+export interface ExternalFileConflict {
+  content: string | null
+  expectedHash?: string | null
 }
 
 export interface SourceJump {
@@ -34,6 +40,7 @@ export interface SourceFileTarget {
 
 interface SourceState {
   buffers: Record<string, SourceBuffer>
+  externalChanges: Record<string, ExternalFileConflict>
   openPaths: string[]
   activePath: string | null
   jump: SourceJump | null
@@ -47,6 +54,9 @@ interface SourceState {
   setContent: (path: string, content: string) => void
   save: (path?: string) => Promise<boolean>
   saveAll: () => Promise<void>
+  checkExternalChanges: (paths?: string[]) => Promise<void>
+  reloadExternal: (path: string) => void
+  keepLocal: (path: string) => void
   setAutosave: (value: boolean) => void
   loadTree: () => Promise<void>
   setMessage: (message: string | null) => void
@@ -59,9 +69,10 @@ const describe = (caught: unknown) =>
 
 let nonce = 0
 let projectGeneration = 0
+const checkingPaths = new Set<string>()
 
 export const isDirty = (buffer: SourceBuffer | undefined) =>
-  !!buffer && buffer.content !== buffer.saved
+  !!buffer && (buffer.content !== buffer.saved || buffer.expectedHash === null)
 
 const failed = (path: string, error: string): SourceBuffer => ({
   path,
@@ -74,6 +85,7 @@ const failed = (path: string, error: string): SourceBuffer => ({
 
 export const useSourceStore = create<SourceState>((set, get) => ({
   buffers: {},
+  externalChanges: {},
   openPaths: [],
   activePath: null,
   jump: null,
@@ -111,6 +123,7 @@ export const useSourceStore = create<SourceState>((set, get) => ({
                   path,
                   saved: file.content,
                   content: file.content,
+                  expectedHash: file.expectedHash,
                   loading: false,
                   saving: false,
                   error: null,
@@ -132,9 +145,12 @@ export const useSourceStore = create<SourceState>((set, get) => ({
       const openPaths = s.openPaths.filter((item) => item !== path)
       const buffers = { ...s.buffers }
       delete buffers[path]
+      const externalChanges = { ...s.externalChanges }
+      delete externalChanges[path]
       return {
         openPaths,
         buffers,
+        externalChanges,
         activePath:
           s.activePath === path
             ? (openPaths[Math.min(index, openPaths.length - 1)] ?? null)
@@ -156,7 +172,14 @@ export const useSourceStore = create<SourceState>((set, get) => ({
     const generation = projectGeneration
     const target = path ?? get().activePath
     const buffer = target ? get().buffers[target] : undefined
-    if (!target || !buffer || buffer.saving || buffer.loading) return false
+    if (
+      !target ||
+      !buffer ||
+      buffer.saving ||
+      buffer.loading ||
+      get().externalChanges[target]
+    )
+      return false
     if (!isDirty(buffer)) return true
     const content = buffer.content
     const patch = (change: Partial<SourceBuffer>) =>
@@ -172,14 +195,32 @@ export const useSourceStore = create<SourceState>((set, get) => ({
       )
     patch({ saving: true })
     try {
-      await api.writeFile({ path: target, content })
+      const result = await api.writeFile({
+        path: target,
+        content,
+        ...(buffer.expectedHash !== undefined
+          ? { expectedHash: buffer.expectedHash }
+          : {}),
+      })
       if (generation !== projectGeneration) return false
-      patch({ saved: content, saving: false })
+      patch({
+        saved: content,
+        expectedHash: result.expectedHash,
+        saving: false,
+      })
+      set((s) => {
+        const externalChanges = { ...s.externalChanges }
+        delete externalChanges[target]
+        return { externalChanges }
+      })
       set({ message: null })
       return true
     } catch (caught) {
       if (generation !== projectGeneration) return false
       patch({ saving: false })
+      if (caught instanceof ApiClientError && caught.code === 'CONFLICT') {
+        await get().checkExternalChanges([target])
+      }
       set({ message: `Save failed for ${target}. ${describe(caught)}` })
       return false
     }
@@ -187,9 +228,160 @@ export const useSourceStore = create<SourceState>((set, get) => ({
   async saveAll() {
     await Promise.all(
       Object.values(get().buffers)
-        .filter(isDirty)
+        .filter(
+          (buffer) => isDirty(buffer) && !get().externalChanges[buffer.path],
+        )
         .map((buffer) => get().save(buffer.path)),
     )
+  },
+  async checkExternalChanges(paths) {
+    const generation = projectGeneration
+    const targets = paths ?? get().openPaths
+    await Promise.all(
+      targets.map(async (path) => {
+        const initial = get().buffers[path]
+        if (
+          !initial ||
+          initial.loading ||
+          initial.saving ||
+          checkingPaths.has(path)
+        )
+          return
+        checkingPaths.add(path)
+        try {
+          const file = await api.readFile(path)
+          if (generation !== projectGeneration) return
+          set((s) => {
+            const current = s.buffers[path]
+            if (!current || current.saving) return s
+            const externalChanges = { ...s.externalChanges }
+            if (file.content === current.saved) {
+              delete externalChanges[path]
+              if (
+                current.expectedHash === file.expectedHash &&
+                !s.externalChanges[path]
+              )
+                return s
+              return {
+                externalChanges,
+                buffers: {
+                  ...s.buffers,
+                  [path]: { ...current, expectedHash: file.expectedHash },
+                },
+              }
+            }
+            if (file.content === current.content) {
+              delete externalChanges[path]
+              return {
+                externalChanges,
+                buffers: {
+                  ...s.buffers,
+                  [path]: {
+                    ...current,
+                    saved: file.content,
+                    expectedHash: file.expectedHash,
+                  },
+                },
+              }
+            }
+            if (!isDirty(current)) {
+              delete externalChanges[path]
+              return {
+                externalChanges,
+                buffers: {
+                  ...s.buffers,
+                  [path]: {
+                    ...current,
+                    saved: file.content,
+                    content: file.content,
+                    expectedHash: file.expectedHash,
+                  },
+                },
+              }
+            }
+            return {
+              externalChanges: {
+                ...externalChanges,
+                [path]: {
+                  content: file.content,
+                  expectedHash: file.expectedHash,
+                },
+              },
+            }
+          })
+        } catch (caught) {
+          if (generation !== projectGeneration) return
+          if (
+            caught instanceof ApiClientError &&
+            caught.code === 'FILE_NOT_FOUND'
+          ) {
+            set((s) =>
+              s.buffers[path] &&
+              !s.buffers[path].saving &&
+              s.buffers[path].expectedHash !== null
+                ? {
+                    externalChanges: {
+                      ...s.externalChanges,
+                      [path]: { content: null },
+                    },
+                  }
+                : s,
+            )
+            return
+          }
+          set({
+            message: `Could not check ${path} for external changes. ${describe(caught)}`,
+          })
+        } finally {
+          checkingPaths.delete(path)
+        }
+      }),
+    )
+  },
+  reloadExternal(path) {
+    const conflict = get().externalChanges[path]
+    if (!conflict || conflict.content === null) return
+    set((s) => {
+      const current = s.buffers[path]
+      if (!current) return s
+      const externalChanges = { ...s.externalChanges }
+      delete externalChanges[path]
+      return {
+        externalChanges,
+        buffers: {
+          ...s.buffers,
+          [path]: {
+            ...current,
+            saved: conflict.content,
+            content: conflict.content,
+            expectedHash: conflict.expectedHash,
+          },
+        },
+        message: null,
+      }
+    })
+  },
+  keepLocal(path) {
+    const conflict = get().externalChanges[path]
+    if (!conflict) return
+    set((s) => {
+      const current = s.buffers[path]
+      if (!current) return s
+      const externalChanges = { ...s.externalChanges }
+      delete externalChanges[path]
+      return {
+        externalChanges,
+        buffers: {
+          ...s.buffers,
+          [path]: {
+            ...current,
+            expectedHash:
+              conflict.content === null ? null : conflict.expectedHash,
+          },
+        },
+        message: null,
+      }
+    })
   },
   setAutosave(autosave) {
     set({ autosave })
@@ -215,6 +407,7 @@ useWorkspaceStore.subscribe((next, previous) => {
   projectGeneration++
   useSourceStore.setState({
     buffers: {},
+    externalChanges: {},
     openPaths: [],
     activePath: null,
     jump: null,
@@ -243,35 +436,7 @@ function onEvent(event: ApiEvent) {
       if (id && !ids.has(id)) store.closeFile(path)
     }
   } else if (event.name === 'file.changed' && event.data.origin !== 'app') {
-    const generation = projectGeneration
-    const buffer = store.buffers[event.data.path]
-    if (buffer && !isDirty(buffer)) {
-      void api
-        .readFile(event.data.path)
-        .then((file) => {
-          if (generation !== projectGeneration) return
-          const current = useSourceStore.getState().buffers[file.path]
-          if (current && !isDirty(current)) {
-            useSourceStore.setState((s) => ({
-              buffers: {
-                ...s.buffers,
-                [file.path]: {
-                  ...s.buffers[file.path],
-                  saved: file.content,
-                  content: file.content,
-                },
-              },
-            }))
-          }
-        })
-        .catch((caught: unknown) => {
-          if (generation === projectGeneration) {
-            store.setMessage(
-              `Could not reload ${event.data.path}. ${describe(caught)}`,
-            )
-          }
-        })
-    }
+    void store.checkExternalChanges([event.data.path])
   }
 }
 
@@ -281,7 +446,16 @@ export function useSourceSession() {
   useEffect(() => {
     if (!projectLoaded) return
     void useSourceStore.getState().loadTree()
-    return api.subscribe(onEvent)
+    const unsubscribe = api.subscribe(onEvent)
+    if (apiMode !== 'live') return unsubscribe
+    const timer = window.setInterval(
+      () => void useSourceStore.getState().checkExternalChanges(),
+      3000,
+    )
+    return () => {
+      unsubscribe()
+      window.clearInterval(timer)
+    }
   }, [loadedPath, projectLoaded])
 }
 

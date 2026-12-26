@@ -8,6 +8,7 @@ import type {
   FileNode,
   Health,
   Job,
+  FileWriteResult,
   Project,
   ProjectCreateRequest,
   ProjectOpenRequest,
@@ -23,7 +24,7 @@ export interface ApiClient {
   createProject(request: ProjectCreateRequest): Promise<Project>
   fileTree(): Promise<FileNode>
   readFile(path: string): Promise<FileContent>
-  writeFile(file: FileContent): Promise<void>
+  writeFile(file: FileContent): Promise<FileWriteResult>
   createSlide(request: CreateSlideRequest): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>

@@ -17,6 +17,7 @@ export type JobLog = Schemas['JobLogEventData']
 export type Diagnostic = Schemas['Diagnostic']
 export type FileNode = Schemas['FileNode']
 export type FileContent = Schemas['FileContent']
+export type FileWriteResult = Schemas['FileWriteResult']
 export type ProjectManifest = Omit<Schemas['slideforge.schema'], '$defs'>
 export type Project = Omit<Schemas['Project'], 'manifest'> & {
   manifest: ProjectManifest

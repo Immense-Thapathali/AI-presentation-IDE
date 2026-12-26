@@ -86,10 +86,13 @@ describe('MockApiClient', () => {
   it('publishes progress and a diagnostic for MOCK_ERROR', async () => {
     const names: string[] = []
     client.subscribe((event) => names.push(event.name))
-    await client.writeFile({
-      path: 'slides/001-title/slide.tex',
-      content: 'one\nMOCK_ERROR\n',
-    })
+    const path = 'slides/001-title/slide.tex'
+    await expect(
+      client.writeFile({
+        path,
+        content: 'one\nMOCK_ERROR\n',
+      }),
+    ).resolves.toEqual({ path, written: true })
     const job = await client.buildSlide('001-title')
     await vi.advanceTimersByTimeAsync(30)
     const finished = (await client.jobs()).find((item) => item.id === job.id)
@@ -98,6 +101,7 @@ describe('MockApiClient', () => {
       expect.arrayContaining([
         'job.created',
         'job.updated',
+        'file.changed',
         'slide.status',
         'diagnostics.updated',
         'project.reloaded',

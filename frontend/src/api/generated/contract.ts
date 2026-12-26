@@ -425,6 +425,14 @@ export interface components {
         FileContent: {
             path: string;
             content: string;
+            /** @description SHA-256 of the previously read content; null asserts the file does not exist. Omit only when no optimistic check is needed. */
+            expectedHash?: string | null;
+        };
+        FileWriteResult: {
+            path: string;
+            /** @constant */
+            written: true;
+            /** @description SHA-256 of the content written by this request. */
             expectedHash?: string;
         };
         BuildMetadata: {
@@ -791,11 +799,7 @@ export interface operations {
                     [name: string]: unknown;
                 };
                 content: {
-                    "application/json": {
-                        path: string;
-                        /** @constant */
-                        written: true;
-                    };
+                    "application/json": components["schemas"]["FileWriteResult"];
                 };
             };
             default: components["responses"]["Error"];

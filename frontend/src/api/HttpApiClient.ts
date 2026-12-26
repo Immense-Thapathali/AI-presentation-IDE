@@ -7,6 +7,7 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileWriteResult,
   Health,
   Job,
   Project,
@@ -97,8 +98,8 @@ export class HttpApiClient implements ApiClient {
   readFile(path: string): Promise<FileContent> {
     return this.request(`/api/files?path=${encodeURIComponent(path)}`)
   }
-  async writeFile(file: FileContent): Promise<void> {
-    await this.request('/api/files', {
+  writeFile(file: FileContent): Promise<FileWriteResult> {
+    return this.request('/api/files', {
       method: 'PUT',
       body: JSON.stringify(file),
     })

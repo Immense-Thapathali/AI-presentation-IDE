@@ -412,7 +412,11 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     if (typeof body.path !== 'string' || typeof body.content !== 'string') {
       requestError('File path and content must be strings.');
     }
-    if (body.expectedHash !== undefined && typeof body.expectedHash !== 'string') {
+    if (
+      body.expectedHash !== undefined &&
+      body.expectedHash !== null &&
+      typeof body.expectedHash !== 'string'
+    ) {
       requestError('expectedHash must be a string.');
     }
     const path = normalizeProjectPath(body.path);
@@ -428,7 +432,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       await opened.store.exists(path)
     ) {
       const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
-      if (typeof body.expectedHash === 'string' && body.expectedHash !== currentHash) {
+      if (
+        body.expectedHash === null ||
+        (typeof body.expectedHash === 'string' && body.expectedHash !== currentHash)
+      ) {
         throw new ProjectError(
           'CONFLICT',
           'The file changed since it was read.',
@@ -476,7 +483,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     }
     emit(events, 'file.changed', { path, origin: 'app' });
-    return reply.send({ path, written: true });
+    const expectedHash = createHash('sha256').update(body.content, 'utf8').digest('hex');
+    return reply.send({ path, written: true, expectedHash });
   });
 
   app.post('/api/slides', async (request, reply) => {

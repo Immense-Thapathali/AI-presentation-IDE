@@ -20,6 +20,55 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 9. Once both milestones are available, compare the actual API/data contracts, integrate, run full validation/build, and update this board.
 10. Do not claim the agents have communicated or merged until there is a recorded handoff/PR review.
 
+## Current consolidation status — 2026-12-26
+
+### Phase and decisions
+
+- The designated Paper OS baseline is `gemini/f2-editor-milestone`; its source
+  is being consolidated onto `main` without rewriting history.
+- All 14 inspected remote branch tips have a verified `archive/<branch>` tag.
+  Non-main branch deletion is pending final `main` CI.
+- Real project source is arbitrary code. `npm run dev` now defaults to labeled
+  mock output; real builds remain an explicit opt-in for trusted projects.
+- The existing Paper OS design system and screens are retained rather than
+  replacing them with the incompatible earlier SlideForge UI architecture.
+- In-app chat remains out of scope; external coding agents use the MCP server.
+
+### Branch disposition
+
+| Branches | Decision |
+|---|---|
+| `be/mcp`, `be/p1-hardening`, `be/p2-workspace-frontend`, `ci/secure-release-pipeline`, `fix/lockfile-windows` | Already contained in the latest `main` history. |
+| `gemini/f2-editor-milestone` | Product baseline and application work being merged to `main`. |
+| `ci/full-stack-pipeline` | Its earlier pipeline changes are superseded by the newer hardened workflow from `main`. |
+| `fe/f1-build-pack`, `fe/f6-live-build`, `fe/f7-polish`, `slideforge` | Earlier, incompatible SlideForge UI implementation; its accessibility, responsive, live-build, presenter, and export behavior is covered in the Paper OS baseline by its own implementation and tests. Preserve branch tips in archive tags. |
+| `integration`, `integration-m5` | Divergent full-stack implementation with different frontend/API structure; do not merge wholesale. Preserve tags; baseline includes source editing, real builders, diagnostics, presenter, MCP authoring/preview, and corresponding tests. |
+| `main` | Keep as the sole final remote branch. |
+
+### Audit and verification evidence
+
+- Inspected all 14 branch tips, all pull requests, recent workflow runs, branch
+  protection flags, baseline guides, and both branch progress logs.
+- Open PR #9 conflicts with `main`; its F7 source is superseded by the newer
+  Paper OS baseline and will be resolved when the old branch is removed.
+- Latest observed `main` CI failed on the MCP contract checker expecting object
+  tool definitions instead of the current string-name contract, a Windows
+  nested-test cleanup race, and a tracked mock environment file absent from
+  the Paper OS baseline. The workflow and test fixes pass local validation;
+  final `main` CI is pending.
+- `npm ci` completed with 0 reported vulnerabilities. `npm audit
+  --audit-level=high` reported 0 vulnerabilities.
+- `npm run check` passed after integration: backend 63 passed/1 toolchain-
+  dependent skip, frontend 28 unit tests, production build, and 20 Chromium
+  E2E tests.
+- Live mock-mode acceptance passed against a disposable project: HTTP/SSE,
+  source save, clean-buffer refresh, dirty-buffer conflict resolution,
+  hash-guarded writes, deletion recovery, PDF build/preview, presenter
+  synchronization, and video output. The harness requires an explicit
+  disposable project path to avoid modifying the checked-in fixture.
+- The local launcher returned `builderMode: mock` with no opt-in environment
+  value. Windows, macOS, and real toolchain execution were not run locally.
+
 ## Baseline audit — 2026-12-21
 
 ### Present in the inspected main branch
@@ -61,6 +110,26 @@ change during integration. Propose other changes here with:
 - Required behavior and exact request/response shape
 - Reason and compatibility impact
 - Acknowledgement from the owning agent
+
+### Accepted for this integration — file-save conflict handling
+
+- Requesting agent: Paper OS integration.
+- Existing behavior: `GET /api/files` returns `expectedHash`, and `PUT
+  /api/files` accepts it, but the UI does not send it and cannot update its hash
+  after a save. Dirty buffers ignore external changes without a conflict
+  prompt. The live acceptance test can target the checked-in demo if its path
+  is omitted.
+- Required behavior: UI writes send the last-read `expectedHash`; successful
+  writes return the new `expectedHash`; stale writes return the existing
+  contract's `CONFLICT` error. `expectedHash: null` asserts that a file does
+  not exist for safe recreation. The editor detects changes to open files,
+  reloads clean buffers, preserves dirty buffers, and requires an explicit
+  reload-or-keep decision before saving. Live E2E requires a disposable
+  project path.
+- Reason/compatibility: avoid silent source loss when an external MCP editor
+  writes the project. The new response field is additive; existing requests
+  without hashes remain accepted.
+- Acknowledgement: implemented as part of this main-branch consolidation.
 
 ## Integration log
 

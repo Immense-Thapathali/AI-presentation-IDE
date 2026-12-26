@@ -1,5 +1,6 @@
-import { randomUUID } from 'node:crypto'
-import { writeFile } from 'node:fs/promises'
+import { createHash, randomUUID } from 'node:crypto'
+import { unlink, writeFile } from 'node:fs/promises'
+import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Page, type Response } from '@playwright/test'
 
@@ -186,13 +187,36 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     await editor.press('Control+Home')
     await page.keyboard.insertText(comment)
 
+    const externalContent = `% F6 external editor ${randomUUID()}\n${content}`
+    const projectPath = process.env.VITE_DEMO_PROJECT_PATH
+    if (!projectPath)
+      throw new Error('A disposable demo project path is required.')
+    await writeFile(join(projectPath, sourcePath), externalContent)
+    const conflict = page
+      .getByRole('alert')
+      .filter({ hasText: 'changed outside Paper OS' })
+    await expect(conflict).toBeVisible({ timeout: 10_000 })
+
     const save = page.getByRole('button', { name: 'Save', exact: true })
+    await expect(save).toBeDisabled()
+    await conflict.getByRole('button', { name: 'Keep my version' }).click()
     const [saved] = await Promise.all([
       responseFor(page, 'PUT', '/api/files'),
       save.click(),
     ])
     expect(saved.status()).toBe(200)
-    expect(await saved.json()).toEqual({ path: sourcePath, written: true })
+    expect(saved.request().postDataJSON()).toEqual({
+      path: sourcePath,
+      content: comment + content,
+      expectedHash: createHash('sha256')
+        .update(externalContent, 'utf8')
+        .digest('hex'),
+    })
+    expect(await saved.json()).toMatchObject({
+      path: sourcePath,
+      written: true,
+      expectedHash: expect.any(String),
+    })
     await expect(save).toBeDisabled()
     const persisted = await page.request.get(fileUrl)
     expect(persisted.status()).toBe(200)
@@ -200,6 +224,43 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       path: sourcePath,
       content: comment + content,
     })
+
+    const cleanExternalContent = `% F6 clean external update ${randomUUID()}\n${content}`
+    await writeFile(join(projectPath, sourcePath), cleanExternalContent)
+    await expect(editor).toContainText(cleanExternalContent.split('\n')[0])
+    await expect(save).toBeDisabled()
+
+    await unlink(join(projectPath, sourcePath))
+    const deletedConflict = page
+      .getByRole('alert')
+      .filter({ hasText: 'was deleted outside Paper OS' })
+    await expect(deletedConflict).toBeVisible({ timeout: 10_000 })
+    await deletedConflict
+      .getByRole('button', { name: 'Restore my version' })
+      .click()
+    const [restored] = await Promise.all([
+      responseFor(page, 'PUT', '/api/files'),
+      save.click(),
+    ])
+    expect(restored.status()).toBe(200)
+    expect(restored.request().postDataJSON()).toMatchObject({
+      path: sourcePath,
+      expectedHash: null,
+    })
+    await expect(save).toBeDisabled()
+    expect(await (await page.request.get(fileUrl)).json()).toMatchObject({
+      content: cleanExternalContent,
+    })
+
+    const refreshedContent = `% F6 refreshed externally ${randomUUID()}\n${content}`
+    await editor.click()
+    await editor.press('Control+Home')
+    await page.keyboard.insertText(`% local draft ${randomUUID()}\n`)
+    await writeFile(join(projectPath, sourcePath), refreshedContent)
+    await expect(conflict).toBeVisible({ timeout: 10_000 })
+    await conflict.getByRole('button', { name: 'Reload from disk' }).click()
+    await expect(editor).toContainText(refreshedContent.split('\n')[0])
+    await expect(save).toBeDisabled()
   })
 
   await test.step('build a labelled PDF and navigate the three real overlay pages', async () => {

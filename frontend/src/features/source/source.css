@@ -248,6 +248,15 @@
   color: inherit;
   cursor: pointer;
 }
+.source-conflict {
+  background: var(--warn-tint);
+  color: var(--text-1);
+}
+.source-conflict-actions {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+}
 .source-body {
   position: relative;
   min-height: 0;

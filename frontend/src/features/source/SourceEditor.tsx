@@ -142,6 +142,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     const {
       activePath,
       buffers,
+      externalChanges,
       openPaths,
       jump,
       autosave,
@@ -155,6 +156,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     const shown = useRef<string | null>(null)
     const token = useRef(0)
     const active = activePath ? buffers[activePath] : undefined
+    const conflict = activePath ? externalChanges[activePath] : undefined
     const ready = !!active && !active.loading && !active.error
 
     const allDiagnostics = Object.values(ws.diagnostics).flat()
@@ -304,13 +306,19 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     }, [jump, activePath])
 
     useEffect(() => {
-      if (!autosave || ws.message || !Object.values(buffers).some(isDirty))
+      if (
+        !autosave ||
+        ws.message ||
+        !Object.values(buffers).some(
+          (buffer) => isDirty(buffer) && !externalChanges[buffer.path],
+        )
+      )
         return
       const timer = window.setTimeout(() => {
         void useSourceStore.getState().saveAll()
       }, autosaveDelayMs)
       return () => window.clearTimeout(timer)
-    }, [autosave, buffers, autosaveDelayMs, ws.message])
+    }, [autosave, buffers, externalChanges, autosaveDelayMs, ws.message])
 
     const close = (path: string) => {
       if (
@@ -418,12 +426,51 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           <button
             type="button"
             className="source-save"
-            disabled={!isDirty(active) || active?.saving}
+            disabled={!isDirty(active) || active?.saving || !!conflict}
             onClick={() => void ws.save()}
           >
             {active?.saving ? 'Saving…' : 'Save'}
           </button>
         </div>
+        {conflict && activePath && (
+          <div className="source-banner source-conflict" role="alert">
+            <span>
+              {conflict.content === null
+                ? `${baseName(activePath)} was deleted outside Paper OS. Your version is preserved.`
+                : `${baseName(activePath)} changed outside Paper OS. Choose which version to keep.`}
+            </span>
+            <div className="source-conflict-actions">
+              {conflict.content === null ? (
+                <>
+                  <button type="button" onClick={() => close(activePath)}>
+                    Close file
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ws.keepLocal(activePath)}
+                  >
+                    Restore my version
+                  </button>
+                </>
+              ) : (
+                <>
+                  <button
+                    type="button"
+                    onClick={() => ws.reloadExternal(activePath)}
+                  >
+                    Reload from disk
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => ws.keepLocal(activePath)}
+                  >
+                    Keep my version
+                  </button>
+                </>
+              )}
+            </div>
+          </div>
+        )}
         {ws.message && (
           <div className="source-banner" role="alert">
             {ws.message}

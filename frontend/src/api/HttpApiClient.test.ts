@@ -48,4 +48,38 @@ describe('HttpApiClient build metadata', () => {
       message: 'No route',
     })
   })
+
+  describe('HttpApiClient file writes', () => {
+    it('sends the last-read hash and returns the hash for the saved version', async () => {
+      const expectedHash = '1'.repeat(64)
+      const nextHash = '2'.repeat(64)
+      const file = {
+        path: 'slides/001-title/slide.tex',
+        content: 'updated source',
+        expectedHash,
+      }
+      const fetch = vi.fn().mockResolvedValue(
+        Response.json({
+          path: file.path,
+          written: true,
+          expectedHash: nextHash,
+        }),
+      )
+      vi.stubGlobal('fetch', fetch)
+      const client = new HttpApiClient('/slideforge/')
+
+      await expect(client.writeFile(file)).resolves.toEqual({
+        path: file.path,
+        written: true,
+        expectedHash: nextHash,
+      })
+      expect(fetch).toHaveBeenCalledWith(
+        '/slideforge/api/files',
+        expect.objectContaining({
+          method: 'PUT',
+          body: JSON.stringify(file),
+        }),
+      )
+    })
+  })
 })

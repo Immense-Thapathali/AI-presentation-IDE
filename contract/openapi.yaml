@@ -201,11 +201,7 @@ paths:
           content:
             application/json:
               schema:
-                type: object
-                required: [path, written]
-                properties:
-                  path: { type: string }
-                  written: { type: boolean, const: true }
+                $ref: '#/components/schemas/FileWriteResult'
         default:
           $ref: '#/components/responses/Error'
 
@@ -814,6 +810,18 @@ components:
         path: { type: string, minLength: 1 }
         content: { type: string }
         expectedHash:
+          description: SHA-256 of the previously read content; null asserts the file does not exist. Omit only when no optimistic check is needed.
+          type: [string, 'null']
+          pattern: '^[a-f0-9]{64}$'
+    FileWriteResult:
+      type: object
+      additionalProperties: false
+      required: [path, written]
+      properties:
+        path: { type: string }
+        written: { type: boolean, const: true }
+        expectedHash:
+          description: SHA-256 of the content written by this request.
           type: string
           pattern: '^[a-f0-9]{64}$'
     BuildMetadata:

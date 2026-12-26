@@ -280,16 +280,17 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
     url: '/api/files',
     payload: { path: 'slides/001-changing-flux/slide.tex', content: '\\begin{frame}Flux\\end{frame}' },
   });
+  const sourcePath = 'slides/001-changing-flux/slide.tex';
+  const sourceContent = '\\begin{frame}Flux\\end{frame}';
   assert.deepEqual(write.json(), {
-    path: 'slides/001-changing-flux/slide.tex',
+    path: sourcePath,
     written: true,
+    expectedHash: createHash('sha256').update(sourceContent, 'utf8').digest('hex'),
   });
   const read = await app.inject({
     method: 'GET',
-    url: '/api/files?path=slides%2F001-changing-flux%2Fslide.tex',
+    url: `/api/files?path=${encodeURIComponent(sourcePath)}`,
   });
-  const sourcePath = 'slides/001-changing-flux/slide.tex';
-  const sourceContent = '\\begin{frame}Flux\\end{frame}';
   assert.equal(read.json().content, sourceContent);
   assert.equal(
     read.json().expectedHash,
@@ -302,6 +303,23 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   });
   assert.equal(staleWrite.statusCode, 409);
   assert.equal(staleWrite.json().error.code, 'CONFLICT');
+  const unexpectedCreate = await app.inject({
+    method: 'PUT',
+    url: '/api/files',
+    payload: { path: sourcePath, content: 'must not overwrite', expectedHash: null },
+  });
+  assert.equal(unexpectedCreate.statusCode, 409);
+  assert.equal(unexpectedCreate.json().error.code, 'CONFLICT');
+  const expectedCreate = await app.inject({
+    method: 'PUT',
+    url: '/api/files',
+    payload: { path: 'notes.md', content: 'new file', expectedHash: null },
+  });
+  assert.equal(expectedCreate.statusCode, 200, expectedCreate.body);
+  assert.equal(
+    expectedCreate.json().expectedHash,
+    createHash('sha256').update('new file', 'utf8').digest('hex'),
+  );
   const unchanged = await app.inject({
     method: 'GET',
     url: `/api/files?path=${encodeURIComponent(sourcePath)}`,
