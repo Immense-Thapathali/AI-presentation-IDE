@@ -196,25 +196,58 @@ export function PreviewPane({
           padding: 'var(--space-3)',
           overflow: 'auto',
           height: '100%',
+          minHeight: 0,
+          minWidth: 0,
+          boxSizing: 'border-box',
         }}
       >
-        <video
-          key={`${slide.id}:${version}`}
-          controls
-          preload="metadata"
-          poster={poster}
-          src={mediaUrl}
-          style={{ width: '100%', background: '#000', borderRadius: 4 }}
-          onError={() =>
-            fail(new Error(`Could not load the ${quality} quality video`))
-          }
-        />
-        {caption ? <p style={{ margin: 0 }}>{caption}</p> : null}
+        <div
+          data-testid="preview-video-viewport"
+          style={{
+            display: 'flex',
+            flex: '1 1 0%',
+            alignItems: 'center',
+            justifyContent: 'center',
+            minHeight: 120,
+            minWidth: 0,
+            overflow: 'hidden',
+          }}
+        >
+          <video
+            key={`${slide.id}:${version}`}
+            controls
+            preload="metadata"
+            poster={poster}
+            src={mediaUrl}
+            style={{
+              width: '100%',
+              height: '100%',
+              maxWidth: '100%',
+              maxHeight: '100%',
+              minWidth: 0,
+              minHeight: 0,
+              objectFit: 'contain',
+              background: '#000',
+              borderRadius: 4,
+            }}
+            onError={() =>
+              fail(new Error(`Could not load the ${quality} quality video`))
+            }
+          />
+        </div>
+        {caption ? (
+          <p style={{ flex: '0 0 auto', margin: 0, overflowWrap: 'anywhere' }}>
+            {caption}
+          </p>
+        ) : null}
         <div
           style={{
             display: 'flex',
+            flex: '0 0 auto',
+            flexWrap: 'wrap',
             gap: 'var(--space-2)',
             alignItems: 'center',
+            minWidth: 0,
           }}
         >
           <Badge tone={quality === 'high' ? 'complete' : 'muted'}>
