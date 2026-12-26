@@ -530,6 +530,8 @@ test('video verification gates high rendering and source writes reset verificati
     payload: { quality: 'high' },
   });
   assert.equal(high.statusCode, 202);
+  const highJob = await waitForJob(app, high.json().id);
+  assert.equal(highJob.status, 'succeeded');
 
   const source = await app.inject({
     method: 'PUT',
@@ -539,7 +541,7 @@ test('video verification gates high rendering and source writes reset verificati
       content: 'class ChangedScene: pass\n',
     },
   });
-  assert.equal(source.statusCode, 200);
+  assert.equal(source.statusCode, 200, source.body);
   const project = await app.inject({ method: 'GET', url: '/api/project' });
   assert.equal(
     project.json().slides.find((slide) => slide.id === slideId).verified,
