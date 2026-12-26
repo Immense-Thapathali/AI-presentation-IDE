@@ -26,8 +26,9 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 
 - The designated Paper OS baseline is `gemini/f2-editor-milestone`; its source
   is being consolidated onto `main` without rewriting history.
-- All 14 inspected remote branch tips have a verified `archive/<branch>` tag.
-  Non-main branch deletion is pending final `main` CI.
+- All 14 inspected branch tips have verified `archive/<branch>` tags. The 13
+  non-main remote branches have been deleted after CI passed; `main` is the
+  only remaining remote branch.
 - Real project source is arbitrary code. `npm run dev` now defaults to labeled
   mock output; real builds remain an explicit opt-in for trusted projects.
 - The existing Paper OS design system and screens are retained rather than
@@ -39,7 +40,7 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 | Branches | Decision |
 |---|---|
 | `be/mcp`, `be/p1-hardening`, `be/p2-workspace-frontend`, `ci/secure-release-pipeline`, `fix/lockfile-windows` | Already contained in the latest `main` history. |
-| `gemini/f2-editor-milestone` | Product baseline and application work being merged to `main`. |
+| `gemini/f2-editor-milestone` | Product baseline and application work merged to `main`; its tip remains in the archive tag. |
 | `ci/full-stack-pipeline` | Its earlier pipeline changes are superseded by the newer hardened workflow from `main`. |
 | `fe/f1-build-pack`, `fe/f6-live-build`, `fe/f7-polish`, `slideforge` | Earlier, incompatible SlideForge UI implementation; its accessibility, responsive, live-build, presenter, and export behavior is covered in the Paper OS baseline by its own implementation and tests. Preserve branch tips in archive tags. |
 | `integration`, `integration-m5` | Divergent full-stack implementation with different frontend/API structure; do not merge wholesale. Preserve tags; baseline includes source editing, real builders, diagnostics, presenter, MCP authoring/preview, and corresponding tests. |
@@ -49,17 +50,17 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 
 - Inspected all 14 branch tips, all pull requests, recent workflow runs, branch
   protection flags, baseline guides, and both branch progress logs.
-- Open PR #9 conflicts with `main`; its F7 source is superseded by the newer
-  Paper OS baseline and will be resolved when the old branch is removed.
-- The first `main` CI rerun also exposed missing Playwright browser installs
-  and Windows line-ending mismatches in both Prettier checks and the Maxwell
-  demo's verified-source hash. CI now installs Chromium on both runners,
-  Prettier preserves each file's existing line ending, and source verification
-  hashes normalize platform line endings. These fixes pass local validation;
-  the next `main` CI run is pending.
+- PR #9 was automatically closed when its superseded `fe/f7-polish` head was
+  deleted; the branch tip remains available as `archive/fe/f7-polish`.
+- CI exposed missing Playwright installs, Windows line-ending mismatches,
+  delivery-package metadata validation, and Windows tool argument paths. The
+  fixes are on `main`; run `51988742617` (CI, delivery, and attestation) and
+  run `51988742656` (Windows managed toolchain) both passed on `c746387`.
+- All 14 archive tags remain after branch cleanup; the remote now has only
+  `main`.
 - `npm ci` completed with 0 reported vulnerabilities. `npm audit
   --audit-level=high` reported 0 vulnerabilities.
-- `npm run check` passed after integration: backend 63 passed/1 toolchain-
+- `npm run check` passed after integration: backend 64 passed/1 toolchain-
   dependent skip, frontend 28 unit tests, production build, and 20 Chromium
   E2E tests.
 - Live mock-mode acceptance passed against a disposable project: HTTP/SSE,
@@ -68,7 +69,8 @@ This is the shared status board. Detailed logs are kept separately so the two ag
   synchronization, and video output. The harness requires an explicit
   disposable project path to avoid modifying the checked-in fixture.
 - The local launcher returned `builderMode: mock` with no opt-in environment
-  value. Windows, macOS, and real toolchain execution were not run locally.
+  value. The Windows x64 managed toolchain smoke passed in GitHub Actions;
+  macOS toolchain execution was not run.
 
 ## Baseline audit — 2026-12-21
 
