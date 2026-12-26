@@ -79,6 +79,23 @@ try {
   if (pdfContent.pages !== 1) throw new Error(`Expected a one-page PDF, found ${pdfContent.pages} pages.`);
   console.log(`PASS LaTeX PDF: one page; extracted expected text (${formatBytes((await stat(pdfPath)).size)}).`);
 
+  const dviPath = path.join(manimRoot, 'latex-smoke.dvi');
+  const dviSource = path.join(manimRoot, 'latex-smoke.tex');
+  await writeFile(
+    dviSource,
+    '\\documentclass{article}\\begin{document}$E=mc^2$\\end{document}\n',
+    'utf8',
+  );
+  await run(paths.latex, [
+    '-interaction=batchmode',
+    '-output-format=dvi',
+    '-halt-on-error',
+    `-output-directory=${manimRoot}`,
+    dviSource,
+  ], { cwd: manimRoot, env: childEnv });
+  await access(dviPath);
+  console.log(`PASS LaTeX DVI: ${formatBytes((await stat(dviPath)).size)}.`);
+
   const scenePath = path.join(manimRoot, 'scene.py');
   await writeFile(
     scenePath,
