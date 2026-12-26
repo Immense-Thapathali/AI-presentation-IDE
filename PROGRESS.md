@@ -52,10 +52,11 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 - Open PR #9 conflicts with `main`; its F7 source is superseded by the newer
   Paper OS baseline and will be resolved when the old branch is removed.
 - The first `main` CI rerun also exposed missing Playwright browser installs
-  and a Windows CRLF mismatch in the Maxwell demo's verified-source hash.
-  CI now installs Chromium on both runners, and source verification hashes
-  normalize platform line endings. These fixes pass local validation; the
-  next `main` CI run is pending.
+  and Windows line-ending mismatches in both Prettier checks and the Maxwell
+  demo's verified-source hash. CI now installs Chromium on both runners,
+  Prettier preserves each file's existing line ending, and source verification
+  hashes normalize platform line endings. These fixes pass local validation;
+  the next `main` CI run is pending.
 - `npm ci` completed with 0 reported vulnerabilities. `npm audit
   --audit-level=high` reported 0 vulnerabilities.
 - `npm run check` passed after integration: backend 63 passed/1 toolchain-
