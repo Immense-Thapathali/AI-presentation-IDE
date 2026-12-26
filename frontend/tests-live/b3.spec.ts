@@ -1,0 +1,349 @@
+import { randomUUID } from 'node:crypto'
+import { writeFile } from 'node:fs/promises'
+import { fileURLToPath } from 'node:url'
+import { expect, test, type Page, type Response } from '@playwright/test'
+
+const title = '001-title'
+const faraday = '003-faradays-law'
+const coil = '004-coil-demo'
+const sourcePath = `slides/${faraday}/slide.tex`
+const artifact = (slideId: string, file: string) =>
+  `/artifacts/${slideId}/build/${file}`
+
+type Job = {
+  id: string
+  slideId: string
+  kind: string
+  quality: 'low' | null
+  status: string
+  progress: number
+}
+
+const responseFor = (page: Page, method: string, path: string) =>
+  page.waitForResponse((response) => {
+    const url = new URL(response.url())
+    return url.pathname === path && response.request().method() === method
+  })
+
+async function watchJobEvents(page: Page) {
+  const session = await page.context().newCDPSession(page)
+  const eventRequests = new Set<string>()
+  const events: { name: string; job: Job }[] = []
+  session.on('Network.requestWillBeSent', ({ requestId, request }) => {
+    if (new URL(request.url).pathname === '/api/events') {
+      eventRequests.add(requestId)
+    }
+  })
+  session.on(
+    'Network.eventSourceMessageReceived',
+    ({ requestId, eventName, data }) => {
+      if (
+        eventRequests.has(requestId) &&
+        (eventName === 'job.created' || eventName === 'job.updated')
+      ) {
+        events.push({
+          name: eventName,
+          job: (JSON.parse(data) as { job: Job }).job,
+        })
+      }
+    },
+  )
+  await session.send('Network.enable')
+  return events
+}
+
+async function expectB3Pdf(response: Response) {
+  expect(response.status()).toBe(200)
+  expect(response.headers()['content-type']).toContain('application/pdf')
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs')
+  const load = getDocument({
+    data: new Uint8Array(await response.body()),
+    standardFontDataUrl: fileURLToPath(
+      new URL(
+        './standard_fonts/',
+        import.meta.resolve('pdfjs-dist/package.json'),
+      ),
+    ),
+  })
+  try {
+    const pdf = await load.promise
+    expect(pdf.numPages).toBe(3)
+    for (let number = 1; number <= pdf.numPages; number++) {
+      const page = await pdf.getPage(number)
+      const text = (await page.getTextContent()).items
+        .flatMap((item) => ('str' in item ? [item.str] : []))
+        .join(' ')
+      expect(text).toContain('MOCK BUILD')
+      expect(text).toContain(`Placeholder page ${number} of 3`)
+    }
+  } finally {
+    await load.destroy()
+  }
+}
+
+test('edits, builds and presents the B3 demo over the live API', async ({
+  page,
+}) => {
+  expect(
+    process.env.SLIDEFORGE_LIVE_DISPOSABLE,
+    'Start B3 with a disposable demo copy and opt in with SLIDEFORGE_LIVE_DISPOSABLE=1.',
+  ).toBe('1')
+
+  const events = await watchJobEvents(page)
+  const controls = page.getByRole('navigation', { name: 'Workspace controls' })
+  const slides = page.getByRole('list', { name: 'Slides' })
+  const preview = page.locator('.studio-preview')
+  const screenshots: { name: string; bytes: Buffer }[] = []
+  const capture = async (target: Page, name: string) => {
+    if (process.env.SLIDEFORGE_LIVE_SCREENSHOTS === '1') {
+      screenshots.push({ name, bytes: await target.screenshot() })
+    }
+  }
+
+  async function build(slideId: string, quality: Job['quality'] = null) {
+    const [accepted] = await Promise.all([
+      responseFor(page, 'POST', '/api/builds'),
+      controls
+        .getByRole('button', { name: 'Build slide', exact: true })
+        .click(),
+    ])
+    expect(accepted.request().postDataJSON()).toMatchObject({
+      scope: 'slide',
+      slideId,
+    })
+    expect(accepted.status()).toBe(202)
+    const job = (await accepted.json()) as Job
+    expect(job).toMatchObject({ kind: 'build-slide', slideId, quality })
+    expect(['queued', 'running']).toContain(job.status)
+    await expect
+      .poll(() =>
+        events
+          .filter((event) => event.job.id === job.id)
+          .map((event) => `${event.name}:${event.job.status}`),
+      )
+      .toEqual(
+        expect.arrayContaining([
+          'job.created:queued',
+          'job.updated:running',
+          'job.updated:succeeded',
+        ]),
+      )
+    const row = page
+      .getByRole('region', { name: 'Build console' })
+      .getByRole('listitem')
+      .filter({
+        has: page.getByLabel(`Progress for ${job.id}`, { exact: true }),
+      })
+    await expect(row.getByText('succeeded', { exact: true })).toBeVisible()
+  }
+
+  await test.step('open the six-slide demo through Welcome and connect SSE', async () => {
+    await page.goto('/')
+    await expect(page.getByText('LIVE API', { exact: true })).toBeVisible()
+    const [opened, stream] = await Promise.all([
+      responseFor(page, 'POST', '/api/project/open'),
+      responseFor(page, 'GET', '/api/events'),
+      page.getByRole('button', { name: 'Open demo project' }).click(),
+    ])
+    expect(opened.status()).toBe(200)
+    expect(await opened.json()).toMatchObject({
+      manifest: {
+        title: 'Electromagnetic Induction',
+        slides: [
+          title,
+          '002-magnetic-flux',
+          faraday,
+          coil,
+          '005-lenzs-law',
+          '006-summary',
+        ],
+      },
+    })
+    expect(stream.status()).toBe(200)
+    expect(stream.headers()['content-type']).toContain('text/event-stream')
+    await expect(page).toHaveURL(/\/workspace$/)
+    await expect(page.getByText('LIVE API · MOCK BUILDER')).toBeVisible()
+  })
+
+  await test.step('edit Faraday’s source and re-read the saved bytes from B3', async () => {
+    await slides.getByRole('button', { name: /Faraday.s Law/ }).click()
+    const editor = page.locator('.cm-content')
+    await expect(editor).toHaveAttribute(
+      'aria-label',
+      `Source editor: ${sourcePath}`,
+    )
+    await page.getByRole('checkbox', { name: 'Autosave' }).uncheck()
+
+    const fileUrl = `/api/files?path=${encodeURIComponent(sourcePath)}`
+    const original = await page.request.get(fileUrl)
+    expect(original.status()).toBe(200)
+    const { content } = (await original.json()) as { content: string }
+    const comment = `% F6 live acceptance ${randomUUID()}\n`
+    await editor.press('Control+Home')
+    await page.keyboard.insertText(comment)
+
+    const save = page.getByRole('button', { name: 'Save', exact: true })
+    const [saved] = await Promise.all([
+      responseFor(page, 'PUT', '/api/files'),
+      save.click(),
+    ])
+    expect(saved.status()).toBe(200)
+    expect(await saved.json()).toEqual({ path: sourcePath, written: true })
+    await expect(save).toBeDisabled()
+    const persisted = await page.request.get(fileUrl)
+    expect(persisted.status()).toBe(200)
+    expect(await persisted.json()).toMatchObject({
+      path: sourcePath,
+      content: comment + content,
+    })
+  })
+
+  await test.step('build a labelled PDF and navigate the three real overlay pages', async () => {
+    const [pdf] = await Promise.all([
+      responseFor(page, 'GET', artifact(faraday, 'slide.pdf')),
+      build(faraday),
+    ])
+    await expectB3Pdf(pdf)
+    await expect(
+      preview.getByText('Mock output', { exact: true }),
+    ).toBeVisible()
+    const next = preview.getByRole('button', { name: 'Next page' })
+    const previous = preview.getByRole('button', { name: 'Previous page' })
+    await expect(previous).toBeDisabled()
+    for (const number of [1, 2, 3]) {
+      await expect(
+        preview.getByRole('img', {
+          name: `Faraday's Law, page ${number} of 3`,
+        }),
+      ).toBeVisible()
+      if (number < 3) await next.click()
+    }
+    await expect(next).toBeDisabled()
+    const launcher = controls.getByRole('button', { name: 'Command palette' })
+    await launcher.click()
+    const search = page.getByRole('combobox', { name: 'Search commands' })
+    await search.fill('previous pdf overlay')
+    await search.press('Enter')
+    await expect(preview.getByText('Page 2 / 3', { exact: true })).toBeVisible()
+    await expect(launcher).toBeFocused()
+    await capture(page, 'f6-live-overlays.png')
+  })
+
+  await test.step('present fullscreen with notes, a running timer and a synced second window', async () => {
+    await slides
+      .getByRole('button', { name: /Electromagnetic Induction/ })
+      .click()
+    await build(title)
+    await controls.getByRole('button', { name: 'Present', exact: true }).click()
+    const preflight = page.getByRole('dialog', {
+      name: 'Presentation preflight',
+    })
+    await preflight.getByLabel('Slide depth').selectOption('core')
+    await expect(preflight.getByText('2 of 4 slides available')).toBeVisible()
+    await expect(preflight.getByLabel('Start in fullscreen')).toBeChecked()
+    await preflight.getByRole('button', { name: 'Start presentation' }).click()
+    await expect(page).toHaveURL(/\/present$/)
+    await expect
+      .poll(() => page.evaluate(() => !!document.fullscreenElement))
+      .toBe(true)
+    await expect(
+      page.getByRole('img', { name: 'Electromagnetic Induction, page 1 of 1' }),
+    ).toBeVisible()
+
+    await page.getByRole('button', { name: /^Notes/ }).click()
+    await page.getByRole('button', { name: /^Timer/ }).click()
+    const audienceNotes = page.getByRole('complementary', {
+      name: 'Speaker notes',
+    })
+    await expect(audienceNotes).toContainText(
+      'changing magnetic flux produces an electromotive force',
+    )
+    const timer = page.getByRole('timer', { name: 'Elapsed time' })
+    await expect(timer).toHaveText(/\d{2}:\d{2}:\d{2}/)
+    await expect(timer).not.toHaveText(await timer.innerText())
+
+    const [monitor] = await Promise.all([
+      page.waitForEvent('popup'),
+      page.getByRole('button', { name: 'Presenter view', exact: true }).click(),
+    ])
+    await expect(monitor).toHaveURL(/\/presenter-view\?session=/)
+    await expect(
+      monitor.getByText('Slide 1 / 2', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      monitor.getByRole('timer', { name: 'Elapsed time' }),
+    ).toBeVisible()
+    await page.bringToFront()
+    await page.keyboard.press('ArrowRight')
+    await expect(page.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
+    await expect(
+      monitor.getByText('Slide 2 / 2', { exact: true }),
+    ).toBeVisible()
+    const notes = 'Build the equation across the overlays'
+    await expect(audienceNotes).toContainText(notes)
+    await expect(
+      monitor.getByRole('complementary', { name: 'Speaker notes' }),
+    ).toContainText(notes)
+    await expect(page.getByText('Page 1 / 3', { exact: true })).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    const overlay = "Faraday's Law, page 2 of 3"
+    await expect(page.getByRole('img', { name: overlay })).toBeVisible()
+    await expect(
+      monitor
+        .getByRole('region', { name: 'Current slide' })
+        .getByRole('img', { name: overlay }),
+    ).toBeVisible()
+    await capture(monitor, 'f6-live-presenter-view.png')
+    await monitor.close()
+    await page.getByRole('button', { name: /^Exit/ }).click()
+    await expect(page).toHaveURL(/\/workspace$/)
+  })
+
+  await test.step('build and play the B3 low-quality MP4 and load its poster', async () => {
+    await slides.getByRole('button', { name: /Coil Demonstration/ }).click()
+    const [mp4, poster] = await Promise.all([
+      responseFor(page, 'GET', artifact(coil, 'scene.low.mp4')),
+      responseFor(page, 'GET', artifact(coil, 'poster.png')),
+      build(coil, 'low'),
+    ])
+    expect([200, 206]).toContain(mp4.status())
+    expect(mp4.headers()['content-type']).toContain('video/mp4')
+    if (mp4.status() === 206) {
+      expect(mp4.headers()['content-range']).toMatch(/^bytes \d+-\d+\/\d+$/)
+    }
+    expect(poster.status()).toBe(200)
+    expect(poster.headers()['content-type']).toContain('image/png')
+    await expect(
+      preview.getByText('Mock output', { exact: true }),
+    ).toBeVisible()
+    await expect(
+      preview.getByText('Low quality', { exact: true }),
+    ).toBeVisible()
+    const video = preview.locator('video')
+    await expect(video).toBeVisible()
+    await expect
+      .poll(() =>
+        video.evaluate((element: HTMLVideoElement) => [
+          element.videoWidth,
+          element.videoHeight,
+        ]),
+      )
+      .toEqual([640, 360])
+    await video.evaluate((element: HTMLVideoElement) => element.play())
+    await expect
+      .poll(() =>
+        video.evaluate((element: HTMLVideoElement) => element.currentTime),
+      )
+      .toBeGreaterThan(0.1)
+    await capture(page, 'f6-live-video.png')
+  })
+
+  await Promise.all(
+    screenshots.map(({ name, bytes }) =>
+      writeFile(
+        new URL(`../../docs/progress/screens/${name}`, import.meta.url),
+        bytes,
+      ),
+    ),
+  )
+})

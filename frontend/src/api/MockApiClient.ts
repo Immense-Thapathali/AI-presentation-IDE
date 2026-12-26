@@ -1,0 +1,706 @@
+import type { ApiClient } from './client'
+import { ApiClientError } from './client'
+import mockPdf from '../assets/mock/mock-slide.pdf'
+import mockVideo from '../assets/mock/mock-slide.mp4'
+import mockPoster from '../assets/mock/poster.png'
+import { mockHandout } from './mockHandout'
+import type {
+  ApiEvent,
+  BuildMetadata,
+  CreateSlideRequest,
+  FileContent,
+  FileNode,
+  Diagnostic,
+  ExportOptions,
+  Health,
+  Job,
+  Project,
+  ProjectCreateRequest,
+  ProjectOpenRequest,
+  SlideId,
+  SlideSummary,
+  VideoQuality,
+} from './types'
+
+// In-memory mock of the Paper OS contract. Nothing here compiles or renders;
+// "builds" only simulate job state transitions and scan sources for a marker.
+const apiError = (code: string, message: string) =>
+  new ApiClientError(code, message)
+
+const mockHealth: Health = {
+  builderMode: 'mock',
+  builderModeReason: 'Mock builder mode was explicitly requested.',
+  tools: {
+    latex: {
+      found: false,
+      state: 'missing',
+      version: null,
+      path: null,
+      error: null,
+    },
+    python: {
+      found: false,
+      state: 'missing',
+      version: null,
+      path: null,
+      error: null,
+    },
+    manim: {
+      found: false,
+      state: 'missing',
+      version: null,
+      path: null,
+      error: null,
+    },
+    ffmpeg: {
+      found: false,
+      state: 'missing',
+      version: null,
+      path: null,
+      error: null,
+    },
+  },
+}
+
+const videoStub =
+  'from manim import *\n\nclass Scene(Scene):\n    def construct(self):\n        pass\n'
+
+const initialFiles = (): Record<string, string> => ({
+  'template/preamble.tex':
+    '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+  'slides/001-title/slide.tex': '\\begin{frame}\\titlepage\\end{frame}\n',
+  'slides/002-magnetic-flux/slide.tex':
+    '\\begin{frame}{Magnetic Flux}\n$\\Phi = BA\\cos\\theta$\n\\end{frame}\n',
+  'slides/003-faradays-law/scene.py': videoStub,
+})
+
+const initialSlides = (): SlideSummary[] => [
+  {
+    id: '001-title',
+    type: 'text',
+    title: 'Electromagnetic Induction',
+    depth: 'core',
+    status: 'ready',
+    pageCount: 1,
+    verified: null,
+  },
+  {
+    id: '002-magnetic-flux',
+    type: 'text',
+    title: 'Magnetic Flux',
+    depth: 'core',
+    status: 'stale',
+    pageCount: 1,
+    verified: null,
+  },
+  {
+    id: '003-faradays-law',
+    type: 'video',
+    title: "Faraday's Law",
+    depth: 'deep-dive',
+    status: 'never-built',
+    pageCount: null,
+    verified: false,
+  },
+]
+
+let slides = initialSlides()
+let jobs: Job[] = []
+let diagnostics: Record<SlideId, Diagnostic[]> = {}
+let jobCounter = 0
+let stepMs = 250
+let projectTitle = 'Electromagnetic Induction'
+let projectPath = './demo-lecture'
+let qualities = new Map<SlideId, VideoQuality>()
+let exportUrl: string | null = null
+const projects = new Map<
+  string,
+  {
+    title: string
+    slides: SlideSummary[]
+    files: Record<string, string>
+    jobs: Job[]
+    diagnostics: Record<SlideId, Diagnostic[]>
+    qualities: Map<SlideId, VideoQuality>
+    exportUrl: string | null
+  }
+>()
+const listeners = new Set<(event: ApiEvent) => void>()
+
+const emit = (event: ApiEvent) =>
+  listeners.forEach((listener) => listener(event))
+const sourcePath = (slide: Pick<SlideSummary, 'id' | 'type'>) =>
+  `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : 'slide.tex'}`
+const directory = (id: SlideId) => `slides/${id}/`
+const metadata = (slide: SlideSummary) =>
+  JSON.stringify(
+    {
+      id: slide.id,
+      type: slide.type,
+      title: slide.title,
+      notes: '',
+      depth: slide.depth,
+      durationSec: null,
+      video: null,
+      ...(slide.type === 'video'
+        ? {
+            scene: 'scene.py',
+            sceneClass: 'Scene',
+            caption: '',
+            verified: false,
+          }
+        : { source: 'slide.tex', override: null }),
+    },
+    null,
+    2,
+  ) + '\n'
+
+function demoFiles() {
+  const result = initialFiles()
+  for (const slide of initialSlides())
+    result[`${directory(slide.id)}slide.json`] = metadata(slide)
+  return result
+}
+
+let files = demoFiles()
+
+function saveProject() {
+  for (const job of jobs) {
+    if (job.status !== 'running' && job.status !== 'queued') continue
+    job.status = 'cancelled'
+    job.finishedAt = new Date().toISOString()
+  }
+  for (const slide of slides) {
+    if (slide.status === 'building') slide.status = 'stale'
+  }
+  projects.set(projectPath, {
+    title: projectTitle,
+    slides,
+    files,
+    jobs,
+    diagnostics,
+    qualities,
+    exportUrl,
+  })
+}
+const snapshot = (): Project => ({
+  manifest: {
+    version: 1,
+    title: projectTitle,
+    author: 'STEM Lecturer',
+    slides: slides.map((slide) => slide.id),
+    settings: {
+      aspectRatio: '16:9',
+      previewVideoQuality: 'low',
+      finalVideoQuality: 'high',
+    },
+  },
+  slides: slides.map((slide) => ({ ...slide })),
+})
+const find = (id: SlideId) => {
+  const slide = slides.find((item) => item.id === id)
+  if (!slide) throw apiError('SLIDE_NOT_FOUND', `No slide with id ${id}.`)
+  return slide
+}
+const reloaded = () =>
+  emit({ name: 'project.reloaded', data: { project: snapshot() } })
+const setStatus = (slide: SlideSummary, status: SlideSummary['status']) => {
+  slide.status = status
+  emit({ name: 'slide.status', data: { slideId: slide.id, status } })
+}
+
+const slugify = (title: string) =>
+  title
+    .toLowerCase()
+    .replace(/[^a-z0-9]+/g, '-')
+    .replace(/^-|-$/g, '')
+    .slice(0, 40) || 'slide'
+const nextId = (title: string) => {
+  const highest = slides.reduce(
+    (max, slide) => Math.max(max, Number(slide.id.split('-')[0])),
+    0,
+  )
+  return `${String(highest + 1).padStart(3, '0')}-${slugify(title)}`
+}
+
+function scan(slide: SlideSummary): Diagnostic[] {
+  const path = sourcePath(slide)
+  const index = (files[path] ?? '')
+    .split('\n')
+    .findIndex((line) => line.includes('MOCK_ERROR'))
+  if (index === -1) return []
+  return [
+    {
+      id: `${slide.id}-mock-error`,
+      slideId: slide.id,
+      severity: 'error',
+      source: slide.type === 'video' ? 'manim' : 'latex',
+      message:
+        'Mock diagnostic: MOCK_ERROR marker found. No real compiler ran.',
+      file: path,
+      line: index + 1,
+    },
+  ]
+}
+
+function runJob(
+  kind: Job['kind'],
+  slide: SlideSummary | null,
+  quality: Job['quality'] = null,
+  complete?: () => void,
+): Job {
+  if (jobs.some((job) => job.status === 'queued' || job.status === 'running')) {
+    throw apiError(
+      'JOB_ACTIVE',
+      'Wait for the current mock job to finish or cancel it.',
+    )
+  }
+  const job: Job = {
+    id: `job-${++jobCounter}`,
+    kind,
+    slideId: slide?.id ?? null,
+    quality,
+    status: 'queued',
+    progress: 0,
+    startedAt: null,
+    finishedAt: null,
+  }
+  jobs = [job, ...jobs]
+  emit({ name: 'job.created', data: { job: { ...job } } })
+  const update = (patch: Partial<Job>) => {
+    Object.assign(job, patch)
+    emit({ name: 'job.updated', data: { job: { ...job } } })
+  }
+  const targetIds =
+    kind === 'export-pdf'
+      ? []
+      : slide
+        ? [slide.id]
+        : slides.map((item) => item.id)
+  setTimeout(() => {
+    if (job.status !== 'queued') return
+    update({
+      status: 'running',
+      progress: 0.3,
+      startedAt: new Date().toISOString(),
+    })
+    targetIds.forEach((id) => {
+      const target = slides.find((item) => item.id === id)
+      if (target) setStatus(target, 'building')
+    })
+    emit({
+      name: 'job.log',
+      data: {
+        jobId: job.id,
+        stream: 'stdout',
+        line: '[mock] simulated build, no real render',
+      },
+    })
+  }, stepMs)
+  setTimeout(() => {
+    if (job.status !== 'running') return
+    let failed = false
+    targetIds.forEach((id) => {
+      const target = slides.find((item) => item.id === id)
+      if (!target) return
+      const found = scan(target)
+      diagnostics[id] = found
+      emit({
+        name: 'diagnostics.updated',
+        data: { slideId: id, diagnostics: found.map((item) => ({ ...item })) },
+      })
+      const bad = found.some((item) => item.severity === 'error')
+      failed ||= bad
+      if (!bad && target.type === 'text') target.pageCount = 1
+      if (!bad && target.type === 'video') {
+        qualities.set(id, quality ?? 'low')
+        if (quality !== 'high') target.verified = false
+      }
+      setStatus(target, bad ? 'failed' : 'ready')
+    })
+    complete?.()
+    update({
+      status: failed ? 'failed' : 'succeeded',
+      progress: failed ? job.progress : 1,
+      finishedAt: new Date().toISOString(),
+    })
+    reloaded()
+  }, stepMs * 3)
+  return { ...job }
+}
+
+export class MockApiClient implements ApiClient {
+  async health(): Promise<Health> {
+    return mockHealth
+  }
+
+  async openProject({ path }: ProjectOpenRequest): Promise<Project> {
+    path = path.trim()
+    if (!path) throw apiError('VALIDATION_ERROR', 'Project path is required.')
+    if (path === projectPath) return snapshot()
+    saveProject()
+    const saved = projects.get(path)
+    projectPath = path
+    slides = saved?.slides ?? initialSlides()
+    files = saved?.files ?? demoFiles()
+    jobs = saved?.jobs ?? []
+    diagnostics = saved?.diagnostics ?? {}
+    qualities = saved?.qualities ?? new Map()
+    exportUrl = saved?.exportUrl ?? null
+    projectTitle = saved?.title ?? 'Electromagnetic Induction'
+    return snapshot()
+  }
+
+  async createProject(request: ProjectCreateRequest): Promise<Project> {
+    const path = request.path.trim()
+    const title = request.title.trim()
+    if (!path || !title)
+      throw apiError('VALIDATION_ERROR', 'Project path and title are required.')
+    if (path === projectPath || projects.has(path)) {
+      throw apiError(
+        'PROJECT_EXISTS',
+        'A mock project already exists at that path.',
+      )
+    }
+    saveProject()
+    projectPath = path
+    projectTitle = title
+    slides = [
+      {
+        id: '001-title',
+        type: 'text',
+        title,
+        depth: 'core',
+        status: 'never-built',
+        pageCount: null,
+        verified: null,
+      },
+    ]
+    files = {
+      'template/preamble.tex':
+        '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+      'slides/001-title/slide.json': metadata(slides[0]),
+      'slides/001-title/slide.tex': `\\begin{frame}\n${title}\n\\end{frame}\n`,
+    }
+    jobs = []
+    diagnostics = {}
+    qualities = new Map()
+    exportUrl = null
+    return snapshot()
+  }
+
+  async fileTree(): Promise<FileNode> {
+    const root: FileNode = {
+      name: projectPath.split(/[/\\]/).filter(Boolean).at(-1) ?? 'project',
+      path: '',
+      type: 'directory',
+      children: [],
+    }
+    for (const path of Object.keys(files).sort()) {
+      const parts = path.split('/')
+      let parent = root
+      parts.forEach((name, index) => {
+        const children = (parent.children ??= [])
+        let node = children.find((child) => child.name === name)
+        if (!node) {
+          node = {
+            name,
+            path: parts.slice(0, index + 1).join('/'),
+            type: index === parts.length - 1 ? 'file' : 'directory',
+          }
+          children.push(node)
+        }
+        parent = node
+      })
+    }
+    return root
+  }
+  async project(): Promise<Project> {
+    return snapshot()
+  }
+
+  async createSlide({
+    type,
+    title,
+    afterId,
+  }: CreateSlideRequest): Promise<SlideSummary> {
+    const clean = title.trim()
+    if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
+    const slide: SlideSummary = {
+      id: nextId(clean),
+      type,
+      title: clean,
+      depth: 'core',
+      status: 'never-built',
+      pageCount: null,
+      verified: type === 'video' ? false : null,
+    }
+    const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
+    slides.splice(at, 0, slide)
+    files[sourcePath(slide)] =
+      type === 'video' ? videoStub : `\\begin{frame}{${clean}}\n\\end{frame}\n`
+    files[`${directory(slide.id)}slide.json`] = metadata(slide)
+    reloaded()
+    return { ...slide }
+  }
+
+  async duplicateSlide(id: SlideId): Promise<SlideSummary> {
+    const source = find(id)
+    const copy = await this.createSlide({
+      type: source.type,
+      title: `${source.title} copy`,
+      afterId: id,
+    })
+    for (const [path, content] of Object.entries(files)) {
+      if (!path.startsWith(directory(id))) continue
+      const name = path.slice(directory(id).length)
+      if (name === 'slide.json') {
+        files[`${directory(copy.id)}${name}`] =
+          JSON.stringify(
+            {
+              ...JSON.parse(content),
+              id: copy.id,
+              title: copy.title,
+            },
+            null,
+            2,
+          ) + '\n'
+      } else {
+        files[`${directory(copy.id)}${name}`] = content
+      }
+    }
+    reloaded()
+    return copy
+  }
+
+  async deleteSlide(id: SlideId): Promise<void> {
+    find(id)
+    slides = slides.filter((item) => item.id !== id)
+    for (const path of Object.keys(files)) {
+      if (path.startsWith(directory(id))) delete files[path]
+    }
+    qualities.delete(id)
+    delete diagnostics[id]
+    reloaded()
+  }
+
+  async reorderSlides(ids: SlideId[]): Promise<void> {
+    if (
+      ids.length !== slides.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !slides.some((slide) => slide.id === id))
+    ) {
+      throw apiError(
+        'VALIDATION_ERROR',
+        'Slide order must contain every slide exactly once.',
+      )
+    }
+    slides = ids.map((id) => find(id))
+    reloaded()
+  }
+
+  async readFile(path: string): Promise<{ path: string; content: string }> {
+    if (!Object.hasOwn(files, path)) {
+      throw apiError('FILE_NOT_FOUND', `No file at ${path}.`)
+    }
+    return { path, content: files[path] }
+  }
+
+  async writeFile({ path, content }: FileContent): Promise<void> {
+    await this.readFile(path)
+    const slide = path.startsWith('slides/') ? find(path.split('/')[1]) : null
+    if (slide && path.endsWith('/slide.json')) {
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(content)
+      } catch {
+        throw apiError('VALIDATION_ERROR', 'Slide metadata must be valid JSON.')
+      }
+      if (
+        !parsed ||
+        typeof parsed !== 'object' ||
+        !('id' in parsed) ||
+        parsed.id !== slide.id ||
+        !('type' in parsed) ||
+        parsed.type !== slide.type ||
+        !('title' in parsed) ||
+        typeof parsed.title !== 'string' ||
+        !parsed.title.trim() ||
+        !('depth' in parsed) ||
+        (parsed.depth !== 'core' &&
+          parsed.depth !== 'deep-dive' &&
+          parsed.depth !== 'appendix')
+      )
+        throw apiError(
+          'VALIDATION_ERROR',
+          'Keep the slide id and type, and supply a title and valid depth.',
+        )
+      slide.title = parsed.title
+      slide.depth = parsed.depth
+    }
+    files[path] = content
+    for (const target of slide ? [slide] : slides) {
+      if (target.status === 'building' || target.status === 'never-built')
+        continue
+      if (target.type === 'video') target.verified = false
+      setStatus(target, 'stale')
+    }
+    emit({ name: 'file.changed', data: { path, origin: 'app' } })
+    reloaded()
+  }
+
+  async buildSlide(id: SlideId): Promise<Job> {
+    return runJob('build-slide', find(id))
+  }
+
+  async buildAll(): Promise<Job> {
+    return runJob('build-all', null)
+  }
+
+  async renderVideo(id: SlideId, quality: VideoQuality): Promise<Job> {
+    const slide = find(id)
+    if (slide.type !== 'video')
+      throw apiError('VALIDATION_ERROR', 'Select a video slide to render.')
+    if (quality === 'high' && (!slide.verified || slide.status !== 'ready')) {
+      throw apiError(
+        'VIDEO_NOT_VERIFIED',
+        'Verify the current preview before rendering final quality.',
+      )
+    }
+    return runJob('render-video', slide, quality)
+  }
+
+  async verifyVideo(id: SlideId, verified: boolean): Promise<SlideSummary> {
+    const slide = find(id)
+    if (
+      slide.type !== 'video' ||
+      slide.status !== 'ready' ||
+      !qualities.has(id)
+    ) {
+      throw apiError(
+        'VALIDATION_ERROR',
+        'Build the video before marking it verified.',
+      )
+    }
+    slide.verified = verified
+    reloaded()
+    return { ...slide }
+  }
+
+  async exportPdf(options: ExportOptions): Promise<Job> {
+    const eligible = slides.filter(
+      (slide) =>
+        (options.depthFilter === 'full' ||
+          (options.depthFilter === 'core'
+            ? slide.depth === 'core'
+            : slide.depth !== 'appendix')) &&
+        (slide.pageCount ||
+          (slide.type === 'video' &&
+            options.videoSlides === 'placeholder' &&
+            qualities.has(slide.id))),
+    )
+    if (!eligible.length)
+      throw apiError(
+        'NOTHING_TO_EXPORT',
+        'Build an included slide before exporting.',
+      )
+    return runJob('export-pdf', null, null, () => {
+      if (exportUrl) URL.revokeObjectURL(exportUrl)
+      exportUrl = URL.createObjectURL(mockHandout(projectTitle, eligible))
+    })
+  }
+
+  latestExportUrl() {
+    if (!exportUrl)
+      throw apiError('EXPORT_NOT_FOUND', 'No completed handout is available.')
+    return exportUrl
+  }
+
+  artifactUrl(_id: SlideId, file: string) {
+    if (file === 'slide.pdf') return mockPdf
+    if (file === 'scene.low.mp4' || file === 'scene.high.mp4') return mockVideo
+    if (file === 'poster.png') return mockPoster
+    throw apiError('ARTIFACT_NOT_FOUND', `No mock fixture for ${file}.`)
+  }
+
+  async buildMetadata(id: SlideId): Promise<BuildMetadata | null> {
+    const slide = find(id)
+    const hasOutput =
+      slide.type === 'video' ? qualities.has(id) : Boolean(slide.pageCount)
+    if (!hasOutput) return null
+    const build = jobs.find(
+      (job) =>
+        job.status === 'succeeded' &&
+        (job.slideId === id || job.kind === 'build-all'),
+    )
+    return {
+      inputHash: '0'.repeat(64),
+      builderMode: 'mock',
+      builtAt: build?.finishedAt ?? new Date(0).toISOString(),
+      pageCount: slide.pageCount,
+      quality: qualities.get(id),
+    }
+  }
+
+  async jobs(): Promise<Job[]> {
+    return jobs.map((job) => ({ ...job }))
+  }
+
+  async cancelJob(id: string): Promise<void> {
+    const job = jobs.find((item) => item.id === id)
+    if (!job || (job.status !== 'queued' && job.status !== 'running')) return
+    job.status = 'cancelled'
+    job.finishedAt = new Date().toISOString()
+    emit({ name: 'job.updated', data: { job: { ...job } } })
+    slides
+      .filter(
+        (slide) =>
+          slide.status === 'building' &&
+          (!job.slideId || slide.id === job.slideId),
+      )
+      .forEach((slide) => setStatus(slide, 'stale'))
+  }
+
+  async diagnostics(id?: SlideId): Promise<Diagnostic[]> {
+    const items =
+      id === undefined
+        ? Object.values(diagnostics).flat()
+        : (diagnostics[id] ?? [])
+    return items.map((item) => ({ ...item }))
+  }
+
+  subscribe(
+    listener: (event: ApiEvent) => void,
+    onConnectionChange?: (connected: boolean) => void,
+  ): () => void {
+    listeners.add(listener)
+    onConnectionChange?.(true)
+    return () => {
+      listeners.delete(listener)
+    }
+  }
+}
+
+export const mockControls = {
+  setStepMs(ms: number) {
+    stepMs = ms
+  },
+  reset() {
+    slides = initialSlides()
+    files = demoFiles()
+    jobs = []
+    diagnostics = {}
+    jobCounter = 0
+    stepMs = 250
+    projectTitle = 'Electromagnetic Induction'
+    projectPath = './demo-lecture'
+    for (const saved of projects.values()) {
+      if (saved.exportUrl) URL.revokeObjectURL(saved.exportUrl)
+    }
+    if (exportUrl) URL.revokeObjectURL(exportUrl)
+    exportUrl = null
+    projects.clear()
+    qualities = new Map()
+    listeners.clear()
+  },
+}

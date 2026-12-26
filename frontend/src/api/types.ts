@@ -1,12 +1,42 @@
-import type { components } from './schema';
+import type { components } from './generated/contract'
 
-export type SlideType = components['schemas']['SlideType'];
-export type SlideDepth = components['schemas']['SlideDepth'];
-export type SlideStatus = components['schemas']['SlideStatus'];
-export type SlideSummary = components['schemas']['SlideSummary'];
-export type ProjectManifest = Omit<components['schemas']['slideforge.schema'], '$defs'>;
-export type Project = Omit<components['schemas']['Project'], 'manifest'> & { manifest: ProjectManifest };
-export type Health = components['schemas']['Health'];
-export type FileNode = components['schemas']['FileNode'];
-export type FileContent = components['schemas']['FileContent'];
-export type Job = components['schemas']['Job'];
+export type Schemas = components['schemas']
+export type SlideId = Schemas['SlideId']
+export type SlideType = Schemas['SlideType']
+export type SlideStatus = Schemas['SlideStatus']
+export type SlideSummary = Schemas['SlideSummary']
+export type BuildMetadata = Schemas['BuildMetadata']
+export type Health = Schemas['Health']
+export type Job = Schemas['Job']
+export type VideoQuality = NonNullable<Job['quality']>
+export type ExportOptions = {
+  depthFilter: 'full' | 'core' | 'skip-appendix'
+  videoSlides: 'skip' | 'placeholder'
+}
+export type JobLog = Schemas['JobLogEventData']
+export type Diagnostic = Schemas['Diagnostic']
+export type FileNode = Schemas['FileNode']
+export type FileContent = Schemas['FileContent']
+export type ProjectManifest = Omit<Schemas['slideforge.schema'], '$defs'>
+export type Project = Omit<Schemas['Project'], 'manifest'> & {
+  manifest: ProjectManifest
+}
+export type ApiError = Schemas['Error']
+export type ProjectOpenRequest = { path: string }
+export type ProjectCreateRequest = { path: string; title: string }
+export type CreateSlideRequest = {
+  type: SlideType
+  title: string
+  afterId?: SlideId | null
+}
+
+export type ApiEvent =
+  | { name: 'job.created' | 'job.updated'; data: Schemas['JobEventData'] }
+  | { name: 'job.log'; data: Schemas['JobLogEventData'] }
+  | { name: 'slide.status'; data: Schemas['SlideStatusEventData'] }
+  | {
+      name: 'diagnostics.updated'
+      data: Schemas['DiagnosticsUpdatedEventData']
+    }
+  | { name: 'file.changed'; data: Schemas['FileChangedEventData'] }
+  | { name: 'project.reloaded'; data: { project: Project } }

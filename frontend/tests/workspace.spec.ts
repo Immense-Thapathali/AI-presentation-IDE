@@ -1,0 +1,146 @@
+import { test, expect, type Page } from '@playwright/test'
+
+async function openWorkspace(page: Page) {
+  await page.goto('/workspace')
+  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(
+    page.getByRole('button', { name: /Magnetic Flux/ }),
+  ).toBeVisible()
+}
+
+test('renders built mock PDF and exposes keyboard-resizable panels at 1100px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1100, height: 760 })
+  await openWorkspace(page)
+  await expect(page.locator('.studio-preview canvas')).toBeVisible()
+  await expect(page.getByText('Mock output', { exact: true })).toBeVisible()
+  const separator = page.getByRole('separator', { name: 'Resize slides panel' })
+  await separator.focus()
+  const before = await separator.getAttribute('aria-valuenow')
+  await separator.press('ArrowRight')
+  await expect(separator).not.toHaveAttribute('aria-valuenow', before ?? '')
+  await expect(
+    page.getByRole('button', { name: 'Present', exact: true }),
+  ).toBeInViewport()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    1100,
+  )
+  await page.screenshot({ path: '../docs/progress/screens/f2-workspace.png' })
+})
+
+test('opens a nested file, saves a change and jumps to its mock diagnostic', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: /Magnetic Flux/ }).click()
+  await page.getByRole('tab', { name: 'Files' }).click()
+  await expect(page.getByRole('tree')).toBeVisible()
+  const editor = page.locator('.cm-content')
+  await expect(editor).toHaveAttribute(
+    'aria-label',
+    /002-magnetic-flux\/slide.tex/,
+  )
+  await page.getByRole('checkbox', { name: 'Autosave' }).uncheck()
+  await editor.fill('safe text\nMOCK_ERROR\n')
+  await expect(
+    page.getByRole('button', { name: 'Save', exact: true }),
+  ).toBeEnabled()
+  await editor.press('Control+s')
+  await expect(
+    page.getByRole('button', { name: 'Save', exact: true }),
+  ).toBeDisabled()
+  await editor.press('Control+Enter')
+  await expect(page.getByText('failed', { exact: true }).first()).toBeVisible()
+  await page.getByRole('tab', { name: 'Problems' }).click()
+  await page.getByRole('button', { name: /MOCK_ERROR/ }).click()
+  await expect(editor).toBeFocused()
+  await expect(page.getByLabel('error on this line').first()).toBeVisible()
+  await page.screenshot({ path: '../docs/progress/screens/f3-problems.png' })
+})
+
+test('creates and reorders a slide from the explorer', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Text', exact: true }).click()
+  await page.getByRole('dialog').getByRole('textbox').fill('A new example')
+  await page
+    .getByRole('dialog')
+    .getByRole('button', { name: 'Create', exact: true })
+    .click()
+  const row = page.getByRole('button', { name: /A new example/ })
+  await expect(row).toHaveAttribute('aria-current', 'true')
+  await page.getByRole('button', { name: 'Move slide up' }).click()
+  await expect(
+    page.getByRole('list', { name: 'Slides' }).getByRole('button').first(),
+  ).toContainText('A new example')
+})
+
+test('builds a mock video and renders final quality', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: /Faraday.s Law/ }).click()
+  await page
+    .getByRole('navigation', { name: 'Workspace controls' })
+    .getByRole('button', { name: 'Build slide' })
+    .click()
+  await expect(page.getByText('Low quality', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Mark verified' }).click()
+  await page.getByRole('button', { name: 'Render final quality' }).click()
+  await expect(page.getByText('High quality', { exact: true })).toBeVisible()
+  await expect
+    .poll(() =>
+      page
+        .locator('video')
+        .evaluate((video: HTMLVideoElement) => video.readyState),
+    )
+    .toBeGreaterThan(0)
+  await page.screenshot({ path: '../docs/progress/screens/f3-video.png' })
+})
+
+test('presents built output and handles keyboard movement and blackout', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Start in fullscreen' }).uncheck()
+  await page.getByRole('button', { name: /start presentation/i }).click()
+  await expect(page).toHaveURL(/\/present$/)
+  await expect(page.locator('canvas').first()).toBeVisible()
+  const [monitor] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('button', { name: 'Presenter view', exact: true }).click(),
+  ])
+  await expect(monitor.getByText('Slide 1 / 2', { exact: true })).toBeVisible()
+  await page.bringToFront()
+  await page.keyboard.press('ArrowRight')
+  await expect(page.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
+  await expect(monitor.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
+  await page.screenshot({ path: '../docs/progress/screens/f4-presenter.png' })
+  await monitor.screenshot({
+    path: '../docs/progress/screens/f4-presenter-view.png',
+  })
+  await page.keyboard.press('b')
+  await expect(
+    page.getByRole('button', { name: /restore output/i }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+  await expect(page).toHaveURL(/\/workspace$/)
+})
+
+test('finds export in the command palette and downloads only after completion', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.keyboard.press('Control+k')
+  await page.getByRole('combobox', { name: 'Search commands' }).fill('export')
+  await page.keyboard.press('Enter')
+  const dialog = page.getByRole('dialog')
+  await expect(dialog).toBeVisible()
+  await dialog.getByRole('button', { name: /export pdf/i }).click()
+  await expect(dialog.getByRole('link', { name: /download/i })).toBeVisible()
+  const [download] = await Promise.all([
+    page.waitForEvent('download'),
+    dialog.getByRole('link', { name: /download/i }).click(),
+  ])
+  expect(download.suggestedFilename()).toMatch(/\.pdf$/)
+  await page.screenshot({ path: '../docs/progress/screens/f5-export.png' })
+})

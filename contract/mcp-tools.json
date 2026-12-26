@@ -20,5 +20,8 @@
     "get_job",
     "list_jobs",
     "cancel_job"
+  ],
+  "optionalTools": [
+    "terminal_run"
   ]
 }

@@ -1,4 +1,15 @@
-import { access, lstat, mkdir, mkdtemp, readFile, readdir, rm, writeFile } from 'node:fs/promises';
+import {
+  access,
+  lstat,
+  mkdir,
+  mkdtemp,
+  readFile,
+  readdir,
+  realpath,
+  rm,
+  stat,
+  writeFile,
+} from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { dirname, join } from 'node:path';
 
@@ -25,6 +36,14 @@ export async function removeTemporaryDirectory(path: string): Promise<void> {
 
 export async function accessPath(path: string): Promise<void> {
   await access(path);
+}
+
+export async function resolveRealPath(path: string): Promise<string> {
+  return realpath(path);
+}
+
+export async function isDirectoryPath(path: string): Promise<boolean> {
+  return (await stat(path)).isDirectory();
 }
 
 export async function readRegularTextFile(path: string): Promise<string> {

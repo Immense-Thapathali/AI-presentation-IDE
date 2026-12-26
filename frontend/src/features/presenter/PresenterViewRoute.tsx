@@ -1,0 +1,134 @@
+import { useEffect, useState } from 'react'
+import { Badge, Button } from '../../ui'
+import { ElapsedTimer } from './ElapsedTimer'
+import type { ViewState } from './model'
+import { openChannel, type SessionMessage } from './session'
+import { SlideFrame } from './SlideFrame'
+import './presenter.css'
+
+type Connection =
+  'waiting' | 'disconnected' | 'ended' | 'unsupported' | 'connected'
+
+export function PresenterViewRoute() {
+  const id = new URLSearchParams(window.location.search).get('session')
+  return (
+    <PresenterMonitor
+      key={id}
+      id={id && /^[a-f0-9]{32}$/.test(id) ? id : null}
+    />
+  )
+}
+
+function PresenterMonitor({ id }: { id: string | null }) {
+  const [connection, setConnection] = useState<Connection>('waiting')
+  const [view, setView] = useState<ViewState | null>(null)
+  useEffect(() => {
+    if (!id) return
+    const channel = openChannel(id)
+    if (!channel) {
+      const unavailable = window.setTimeout(
+        () => setConnection('unsupported'),
+        0,
+      )
+      return () => window.clearTimeout(unavailable)
+    }
+    const timeout = window.setTimeout(() => setConnection('disconnected'), 4000)
+    const receive = (event: MessageEvent<SessionMessage>) => {
+      if (event.data?.type === 'state') {
+        window.clearTimeout(timeout)
+        setView(event.data.state)
+        setConnection('connected')
+      } else if (event.data?.type === 'ended') {
+        window.clearTimeout(timeout)
+        setView(null)
+        setConnection('ended')
+      }
+    }
+    channel.addEventListener('message', receive)
+    channel.postMessage({ type: 'request' } satisfies SessionMessage)
+    const onPageShow = () =>
+      channel.postMessage({ type: 'request' } satisfies SessionMessage)
+    window.addEventListener('pageshow', onPageShow)
+    return () => {
+      window.clearTimeout(timeout)
+      window.removeEventListener('pageshow', onPageShow)
+      channel.close()
+    }
+  }, [id])
+
+  if (!view) {
+    const message = !id
+      ? 'Open this view from a running presentation.'
+      : connection === 'unsupported'
+        ? 'This browser does not support presenter view synchronization.'
+        : connection === 'ended'
+          ? 'The presentation has ended.'
+          : connection === 'disconnected'
+            ? 'No presentation responded. Reopen this view from the audience window.'
+            : 'Waiting for the audience window…'
+    return (
+      <main className="presenter-shell presenter-standby">
+        <span className="presenter-section-label">Presentation monitor</span>
+        <h1>Presenter view</h1>
+        <p className="presenter-muted" role="status">
+          {message}
+        </p>
+        <Button onClick={() => window.close()}>Close window</Button>
+      </main>
+    )
+  }
+
+  const { current, next } = view
+  return (
+    <main className="presenter-shell presenter-monitor">
+      <header className="presenter-bar">
+        <div className="presenter-identity">
+          <span className="presenter-section-label">Presenter view</span>
+          <h1>{view.title}</h1>
+          {current.slide.mock && <Badge tone="warning">Mock output</Badge>}
+          {view.blackout && <Badge tone="warning">Audience blackout</Badge>}
+        </div>
+        <div className="presenter-controls">
+          <span className="presenter-readout" aria-live="polite">
+            Slide {current.cursor.index + 1} / {view.count}
+          </span>
+          <ElapsedTimer startedAt={view.startedAt} />
+          <Button size="small" onClick={() => window.close()}>
+            Close window
+          </Button>
+        </div>
+      </header>
+      <div className="presenter-monitor-grid">
+        <section className="presenter-monitor-panel" aria-label="Current slide">
+          <header>
+            <span className="presenter-section-label">Current slide</span>
+            {current.pages > 1 && (
+              <span className="presenter-readout">
+                Page {current.cursor.page} / {current.pages}
+              </span>
+            )}
+          </header>
+          <div className="presenter-monitor-frame">
+            <SlideFrame key={current.slide.id} frame={current} preview />
+          </div>
+        </section>
+        <section className="presenter-monitor-panel" aria-label="Next slide">
+          <header>
+            <span className="presenter-section-label">Next slide</span>
+          </header>
+          <div className="presenter-monitor-frame">
+            {next ? (
+              <SlideFrame key={next.slide.id} frame={next} preview />
+            ) : (
+              <p className="presenter-frame-empty">End of presentation</p>
+            )}
+          </div>
+        </section>
+      </div>
+      <aside className="presenter-monitor-notes" aria-label="Speaker notes">
+        <h2>Speaker notes</h2>
+        <p>{view.notes || 'No notes for this slide.'}</p>
+      </aside>
+    </main>
+  )
+}

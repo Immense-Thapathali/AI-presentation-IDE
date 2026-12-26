@@ -11,7 +11,14 @@ export async function createSlideForgeMcp(projectPath: string): Promise<{
     name: 'slideforge',
     version: '1.0.5',
   });
-  const context = await createMcpContext(resolve(projectPath), server);
+  const context = await createMcpContext(resolve(projectPath), server, {
+    terminal: {
+      enabled: process.env.SLIDEFORGE_ENABLE_TERMINAL === '1',
+      ...(process.env.SLIDEFORGE_BASH_PATH
+        ? { bashPath: process.env.SLIDEFORGE_BASH_PATH }
+        : {}),
+    },
+  });
   await server.connect(new StdioServerTransport());
   return {
     server,

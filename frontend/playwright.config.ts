@@ -1,22 +1,18 @@
-import { defineConfig, devices } from '@playwright/test';
-import { fileURLToPath } from 'node:url';
-
-const reuseExternalServer = process.env.FRONTEND_E2E_EXTERNAL === '1';
+import { defineConfig, devices } from '@playwright/test'
 
 export default defineConfig({
-  testDir: './e2e',
-  fullyParallel: false,
-  reporter: 'list',
+  testDir: './tests',
+  fullyParallel: true,
+  reporter: 'line',
   use: {
-    baseURL: 'http://127.0.0.1:5173',
-    ...devices['Desktop Chrome'],
-    screenshot: 'only-on-failure',
+    baseURL: 'http://127.0.0.1:4173',
+    trace: 'retain-on-failure',
   },
+  projects: [{ name: 'chromium', use: { ...devices['Desktop Chrome'] } }],
   webServer: {
-    command: 'npm run dev',
-    cwd: fileURLToPath(new URL('..', import.meta.url)),
-    url: 'http://127.0.0.1:5173',
-    timeout: 180_000,
-    reuseExistingServer: reuseExternalServer,
+    command:
+      'npm run dev -- --host 127.0.0.1 --port 4173 --strictPort --bypass-lock',
+    url: 'http://127.0.0.1:4173',
+    reuseExistingServer: true,
   },
-});
+})

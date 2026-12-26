@@ -34,6 +34,11 @@ export const fileWriteSchema = z.object({
   content: z.string(),
   expectedHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
+export const terminalRunSchema = z.object({
+  command: z.string().min(1).max(10_000),
+  cwd: z.string().min(1).max(512).optional(),
+  timeoutMs: z.number().int().min(1_000).max(60_000).optional(),
+});
 export const listFilesSchema = z.object({
   depth: z.number().int().min(1).max(20).optional(),
   limit: z.number().int().min(1).max(10_000).optional(),

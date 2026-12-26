@@ -1,0 +1,13 @@
+{
+  "version": 1,
+  "title": "My STEM lecture",
+  "author": "",
+  "slides": [
+    "001-electromagnetic-induction"
+  ],
+  "settings": {
+    "aspectRatio": "16:9",
+    "previewVideoQuality": "low",
+    "finalVideoQuality": "high"
+  }
+}

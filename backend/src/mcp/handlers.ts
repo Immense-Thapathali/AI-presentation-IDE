@@ -18,6 +18,7 @@ import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
 import * as schemas from './schemas.js';
+import { runTerminalCommand } from './terminal.js';
 
 export interface McpContext {
   server: McpServer;
@@ -83,7 +84,11 @@ async function waitForJob(queue: JobQueue, job: Job, waitSeconds: number): Promi
 export async function createMcpContext(
   projectPath: string,
   server: McpServer,
-  options: { detectTools?: () => Promise<ToolchainStatus>; builderMode?: 'real' | 'mock' } = {},
+  options: {
+    detectTools?: () => Promise<ToolchainStatus>;
+    builderMode?: 'real' | 'mock';
+    terminal?: { enabled?: boolean; bashPath?: string };
+  } = {},
 ): Promise<McpContext> {
   const absolute = resolve(projectPath);
   const store = await NodeProjectStore.open(absolute) as unknown as ProjectStore;
@@ -342,6 +347,27 @@ export async function createMcpContext(
     if (!job) throw new ProjectError('JOB_NOT_FOUND', 'The requested job does not exist.');
     return { job, summary: `Job ${jobId} is ${job.status}.` };
   });
+
+  if (options.terminal?.enabled) {
+    register(
+      'terminal_run',
+      'Run one non-interactive Bash command from a project-root working directory. Commands run with the MCP server user permissions and can access files outside the project; this is not a sandbox. Enable only for trusted MCP clients. Each call starts a fresh process, with a 60-second maximum and bounded output.',
+      schemas.terminalRunSchema,
+      async ({ command, cwd, timeoutMs }) => {
+        const result = await runTerminalCommand(
+          context.rootPath,
+          command,
+          cwd,
+          timeoutMs,
+          options.terminal?.bashPath,
+        );
+        return {
+          ...result,
+          summary: `Bash command completed in ${result.cwd}.`,
+        };
+      },
+    );
+  }
 
   return {
     server,

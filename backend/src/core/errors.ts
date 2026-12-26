@@ -17,7 +17,11 @@ export type ProjectErrorCode =
   | 'SLIDE_NOT_FOUND'
   | 'SLIDE_ALREADY_EXISTS'
   | 'INVALID_ORDER'
-  | 'STORAGE_ERROR';
+  | 'STORAGE_ERROR'
+  | 'TERMINAL_UNAVAILABLE'
+  | 'COMMAND_TIMEOUT'
+  | 'OUTPUT_LIMIT'
+  | 'COMMAND_FAILED';
 
 export class ProjectError extends Error {
   readonly details?: Record<string, unknown> | undefined;

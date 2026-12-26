@@ -125,7 +125,7 @@ try {
     [path.join(repoRoot, 'backend/.build/cli/main.js'), 'serve', projectPath],
     {
       ...process.env,
-      SLIDEFORGE_BUILDER: process.env.SLIDEFORGE_BUILDER || 'mock',
+      SLIDEFORGE_BUILDER: process.env.SLIDEFORGE_BUILDER || 'real',
       SLIDEFORGE_HOST: '127.0.0.1',
       SLIDEFORGE_PORT: '4317',
     },

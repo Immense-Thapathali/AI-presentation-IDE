@@ -177,6 +177,14 @@ function contentType(path: string): string {
   }
 }
 
+function matchesIfNoneMatch(value: string | undefined, etag: string): boolean {
+  if (!value) return false;
+  return value.split(',').some((candidate) => {
+    const trimmed = candidate.trim();
+    return trimmed === '*' || trimmed === etag || trimmed === `W/${etag}`;
+  });
+}
+
 function parseByteRange(value: string, length: number): [number, number] | null {
   const match = /^bytes=(\d*)-(\d*)$/.exec(value);
   if (!match || length === 0 || (!match[1] && !match[2])) return null;
@@ -611,10 +619,28 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       await opened.project.readSlide(slideId);
       const filePath = normalizeProjectPath(request.params['*']);
       const path = `slides/${slideId}/build/${filePath}`;
-      const data = Buffer.from(await opened.store.readBinary(path));
       const type = contentType(filePath);
       const isVideo = type === 'video/mp4';
       const range = request.headers.range;
+      const metadataPath = `slides/${slideId}/build/meta.json`;
+      let data: Buffer | undefined;
+      let etag: string;
+      if (filePath !== 'meta.json' && await opened.store.exists(metadataPath)) {
+        const metadata = await opened.store.readBinary(metadataPath);
+        etag = `"${createHash('sha256').update(filePath).update('\0').update(metadata).digest('hex')}"`;
+      } else {
+        data = Buffer.from(await opened.store.readBinary(path));
+        etag = `"${createHash('sha256').update(data).digest('hex')}"`;
+      }
+      reply
+        .header('Cache-Control', 'private, no-cache')
+        .header('ETag', etag);
+
+      if (range === undefined && matchesIfNoneMatch(request.headers['if-none-match'], etag)) {
+        return reply.code(304).send();
+      }
+      data ??= Buffer.from(await opened.store.readBinary(path));
+
       if (isVideo) reply.header('Accept-Ranges', 'bytes');
 
       if (isVideo && range !== undefined) {

@@ -24,6 +24,24 @@ The project root is fixed at startup, and file tools cannot escape or access
 `.git`, `node_modules`, `.slideforge`, `build/`, absolute paths, symlinks,
 Windows drives or UNC paths.
 
+## Optional Bash terminal
+
+The `terminal_run` tool is disabled by default. To expose it, set
+`SLIDEFORGE_ENABLE_TERMINAL=1` in the MCP server environment. On Windows, make
+Git Bash available as `bash.exe` on `PATH`, or set `SLIDEFORGE_BASH_PATH` to its
+full path (for example, `C:\Program Files\Git\bin\bash.exe`).
+
+Each call starts a fresh, non-interactive Bash process in the project root or a
+validated project-relative subdirectory. Commands have a 60-second maximum and
+32 KB output limit per stream. It is not a persistent terminal session.
+
+**Security:** Bash commands run with the same operating-system permissions as
+the MCP server and can read or modify anything that account can access. The
+working-directory restriction is not a filesystem sandbox; a command can
+change directories or access paths outside the project. Enable this only for
+trusted MCP clients and models. The tool is opt-in to avoid granting shell
+access merely by connecting to the project MCP server.
+
 Mock builds produce placeholder output; they do not compile or validate LaTeX
 or Manim sources. Use a copy of `fixtures/demo-lecture` so MCP edits cannot
 change the checked-in demo.
@@ -83,6 +101,7 @@ Windows:
 | `get_job` | Get status, progress and last 50 log lines. |
 | `list_jobs` | List all jobs. |
 | `cancel_job` | Cancel a queued or running job. |
+| `terminal_run` (optional) | Run one bounded Bash command when explicitly enabled. |
 
 Every tool returns structured content and a short text summary. Failures return
 `isError: true`, a stable code and a readable message.
@@ -104,7 +123,9 @@ Copy the demo lecture as described above, then save this as
         "${workspaceFolder}/.slideforge-demo-lecture"
       ],
       "env": {
-        "SLIDEFORGE_BUILDER": "mock"
+        "SLIDEFORGE_BUILDER": "mock",
+        "SLIDEFORGE_ENABLE_TERMINAL": "1",
+        "SLIDEFORGE_BASH_PATH": "C:\\Program Files\\Git\\bin\\bash.exe"
       }
     }
   }

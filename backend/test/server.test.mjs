@@ -544,6 +544,23 @@ test('artifact route serves safe byte ranges and rejects unsatisfiable ranges', 
   const video = Buffer.from([0, 1, 2, 3, 4, 5]);
   await writeFile(path.join(artifactDirectory, 'scene.low.mp4'), video);
 
+  const full = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+  });
+  assert.equal(full.statusCode, 200);
+  assert.equal(full.headers['cache-control'], 'private, no-cache');
+  assert.match(full.headers.etag, /^"[a-f0-9]{64}"$/);
+  assert.deepEqual(full.rawPayload, video);
+
+  const cached = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+    headers: { 'if-none-match': full.headers.etag },
+  });
+  assert.equal(cached.statusCode, 304);
+  assert.equal(cached.rawPayload.length, 0);
+
   const partial = await app.inject({
     method: 'GET',
     url: '/artifacts/001-coil-demo/build/scene.low.mp4',
@@ -552,6 +569,7 @@ test('artifact route serves safe byte ranges and rejects unsatisfiable ranges', 
   assert.equal(partial.statusCode, 206);
   assert.equal(partial.headers['content-range'], 'bytes 2-4/6');
   assert.equal(partial.headers['accept-ranges'], 'bytes');
+  assert.equal(partial.headers.etag, full.headers.etag);
   assert.deepEqual(partial.rawPayload, video.subarray(2, 5));
 
   const suffix = await app.inject({
@@ -569,6 +587,37 @@ test('artifact route serves safe byte ranges and rejects unsatisfiable ranges', 
   });
   assert.equal(invalid.statusCode, 416);
   assert.equal(invalid.headers['content-range'], 'bytes */6');
+
+  await writeFile(path.join(artifactDirectory, 'scene.low.mp4'), Buffer.concat([video, Buffer.from([6])]));
+  const changed = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+    headers: { 'if-none-match': full.headers.etag },
+  });
+  assert.equal(changed.statusCode, 200);
+  assert.notEqual(changed.headers.etag, full.headers.etag);
+
+  await writeFile(path.join(artifactDirectory, 'meta.json'), JSON.stringify({ inputHash: 'first' }));
+  const generatedArtifact = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+  });
+  assert.equal(generatedArtifact.statusCode, 200);
+  const cachedGeneratedArtifact = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+    headers: { 'if-none-match': generatedArtifact.headers.etag },
+  });
+  assert.equal(cachedGeneratedArtifact.statusCode, 304);
+
+  await writeFile(path.join(artifactDirectory, 'meta.json'), JSON.stringify({ inputHash: 'second' }));
+  const rebuiltArtifact = await app.inject({
+    method: 'GET',
+    url: '/artifacts/001-coil-demo/build/scene.low.mp4',
+    headers: { 'if-none-match': generatedArtifact.headers.etag },
+  });
+  assert.equal(rebuiltArtifact.statusCode, 200);
+  assert.notEqual(rebuiltArtifact.headers.etag, generatedArtifact.headers.etag);
 });
 
 test('event stream emits named JSON events and releases listeners on disconnect', async (t) => {

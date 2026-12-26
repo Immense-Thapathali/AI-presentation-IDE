@@ -1,0 +1,19 @@
+{
+	"mcpServers": {
+		"slideforge": {
+			"type": "stdio",
+			"command": "node",
+			"args": [
+				"${workspaceFolder}/backend/.build/cli/main.js",
+				"mcp",
+				"${workspaceFolder}/fixtures/demo-lecture"
+			],
+			"tools": [
+				"*"
+			],
+			"env": {
+				"SLIDEFORGE_BUILDER": "mock"
+			}
+		}
+	}
+}

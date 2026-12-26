@@ -1,6 +1,7 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
 import { cp, mkdtemp, readFile, rm, symlink, writeFile } from 'node:fs/promises';
+import { existsSync } from 'node:fs';
 import path from 'node:path';
 import os from 'node:os';
 import process from 'node:process';
@@ -21,11 +22,12 @@ const noTools = {
   ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
-async function createClient(t, projectPath) {
+async function createClient(t, projectPath, options = {}) {
   const server = new McpServer({ name: 'slideforge-test', version: '1.0.5' });
   const context = await createMcpContext(projectPath, server, {
     detectTools: async () => noTools,
     builderMode: 'mock',
+    terminal: options.terminal,
   });
   const [clientTransport, serverTransport] = InMemoryTransport.createLinkedPair();
   const client = new Client({ name: 'slideforge-test-client', version: '1.0.0' });
@@ -45,7 +47,86 @@ test('registered MCP tools match the 19-tool contract', async (t) => {
   const names = listed.tools.map((tool) => tool.name).sort();
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
+  assert.deepEqual(contract.optionalTools, ['terminal_run']);
   assert.equal(names.length, 19);
+});
+
+test('opt-in MCP terminal runs bounded Bash commands in the project', async (t) => {
+  const bashPath = process.env.SLIDEFORGE_BASH_PATH ??
+    (process.platform === 'win32'
+      ? path.join(process.env.ProgramFiles ?? 'C:\\Program Files', 'Git', 'bin', 'bash.exe')
+      : 'bash');
+  if (process.platform === 'win32' && !existsSync(bashPath)) {
+    t.skip('Git Bash is not installed at the default Windows path.');
+    return;
+  }
+
+  const fixture = await mkdtemp(path.join(os.tmpdir(), 'slideforge-mcp-terminal-'));
+  await cp(path.join(repositoryRoot, 'fixtures/demo-lecture'), fixture, { recursive: true });
+  t.after(() => rm(fixture, { recursive: true, force: true }));
+  const client = await createClient(t, fixture, {
+    terminal: { enabled: true, bashPath },
+  });
+  const listed = await client.listTools();
+  assert.ok(listed.tools.some((tool) => tool.name === 'terminal_run'));
+
+  const result = await client.callTool({
+    name: 'terminal_run',
+    arguments: {
+      command: 'test -f slide.tex && printf terminal-ok',
+      cwd: 'slides/001-title',
+    },
+  });
+  assert.equal(result.isError, false);
+  assert.equal(result.structuredContent?.cwd, 'slides/001-title');
+  assert.equal(result.structuredContent?.stdout, 'terminal-ok');
+  assert.equal(result.structuredContent?.exitCode, 0);
+
+  const traversal = await client.callTool({
+    name: 'terminal_run',
+    arguments: { command: 'pwd', cwd: '../' },
+  });
+  assert.equal(traversal.isError, true);
+  assert.equal(traversal.structuredContent?.error.code, 'INVALID_PATH');
+
+  const failed = await client.callTool({
+    name: 'terminal_run',
+    arguments: { command: 'exit 7' },
+  });
+  assert.equal(failed.isError, true);
+  assert.equal(failed.structuredContent?.error.code, 'COMMAND_FAILED');
+  assert.equal(failed.structuredContent?.error.details.exitCode, 7);
+
+  const timedOut = await client.callTool({
+    name: 'terminal_run',
+    arguments: { command: 'sleep 5', timeoutMs: 1_000 },
+  });
+  assert.equal(timedOut.isError, true);
+  assert.equal(timedOut.structuredContent?.error.code, 'COMMAND_TIMEOUT');
+
+  const outputLimit = await client.callTool({
+    name: 'terminal_run',
+    arguments: { command: 'yes | head -c 40000' },
+  });
+  assert.equal(outputLimit.isError, true);
+  assert.equal(outputLimit.structuredContent?.error.code, 'OUTPUT_LIMIT');
+  assert.equal(outputLimit.structuredContent?.error.details.outputTruncated, true);
+});
+
+test('opt-in MCP terminal reports an unavailable Bash executable', async (t) => {
+  const fixture = path.join(repositoryRoot, 'fixtures/demo-lecture');
+  const client = await createClient(t, fixture, {
+    terminal: {
+      enabled: true,
+      bashPath: path.join(os.tmpdir(), 'slideforge-missing-bash-executable'),
+    },
+  });
+  const result = await client.callTool({
+    name: 'terminal_run',
+    arguments: { command: 'printf unreachable' },
+  });
+  assert.equal(result.isError, true);
+  assert.equal(result.structuredContent?.error.code, 'TERMINAL_UNAVAILABLE');
 });
 
 test('stdio MCP smoke lists tools and reports project health', async (t) => {

@@ -1,86 +1,179 @@
-import { cloneElement, forwardRef, isValidElement, useEffect, useId, useRef, useState, type ButtonHTMLAttributes, type ReactElement, type ReactNode } from 'react';
-import { X } from 'lucide-react';
-import paperOsAppIcon from '../../Assets/paperos-app-icon-graphite.svg';
+import {
+  useEffect,
+  useId,
+  useLayoutEffect,
+  useRef,
+  useState,
+  type ButtonHTMLAttributes,
+  type CSSProperties,
+  type ReactNode,
+} from 'react'
+import { Group, Panel, Separator } from 'react-resizable-panels'
 
-type ButtonProps = ButtonHTMLAttributes<HTMLButtonElement> & {
-  variant?: 'primary' | 'secondary' | 'ghost' | 'danger';
-};
-
-export function Button({ variant = 'secondary', className = '', ...props }: ButtonProps) {
-  return <button className={`button button-${variant} ${className}`} {...props} />;
+interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  tone?: 'primary' | 'secondary' | 'danger'
+  size?: 'small' | 'medium'
+}
+export function Button({
+  children,
+  className = '',
+  tone = 'secondary',
+  size = 'medium',
+  ...props
+}: ButtonProps) {
+  return (
+    <button
+      className={`button button-${tone} button-${size} ${className}`}
+      type="button"
+      {...props}
+    >
+      {children}
+    </button>
+  )
 }
 
-export const IconButton = forwardRef<
-  HTMLButtonElement,
-  ButtonHTMLAttributes<HTMLButtonElement> & { label: string; children: ReactNode }
->(function IconButton({ label, children, className = '', ...props }, ref) {
-  return <button ref={ref} className={`icon-button ${className}`} aria-label={label} title={label} {...props}>{children}</button>;
-});
+interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
+  label: string
+}
+export function IconButton({ label, children, ...props }: IconButtonProps) {
+  return (
+    <button
+      className="icon-button"
+      type="button"
+      aria-label={label}
+      title={label}
+      {...props}
+    >
+      {children}
+    </button>
+  )
+}
 
-export function Tabs({
-  tabs,
+export function Tabs<Value extends string>({
+  items,
   value,
   onChange,
-  label,
+  label = 'Sections',
+  children,
+  panelClassName,
+  panelStyle,
+  focusPanel = false,
 }: {
-  tabs: Array<{ value: string; label: string }>;
-  value: string;
-  onChange: (value: string) => void;
-  label: string;
+  items: readonly { value: Value; label: string }[]
+  value: Value
+  onChange: (value: Value) => void
+  label?: string
+  children: ReactNode
+  panelClassName?: string
+  panelStyle?: CSSProperties
+  focusPanel?: boolean
 }) {
+  const id = useId()
   return (
-    <div className="tabs" role="tablist" aria-label={label}>
-      {tabs.map((tab) => (
-        <button
-          key={tab.value}
-          id={`tab-${tab.value}`}
-          className="tab"
-          role="tab"
-          type="button"
-          aria-selected={value === tab.value}
-          tabIndex={value === tab.value ? 0 : -1}
-          onClick={() => onChange(tab.value)}
-          onKeyDown={(event) => {
-            const currentIndex = tabs.findIndex((entry) => entry.value === value);
-            const nextIndex = event.key === 'ArrowRight'
-              ? (currentIndex + 1) % tabs.length
-              : event.key === 'ArrowLeft'
-                ? (currentIndex - 1 + tabs.length) % tabs.length
-                : event.key === 'Home'
-                  ? 0
-                  : event.key === 'End'
-                    ? tabs.length - 1
-                    : currentIndex;
-            if (nextIndex !== currentIndex) {
-              event.preventDefault();
-              onChange(tabs[nextIndex].value);
-              document.getElementById(`tab-${tabs[nextIndex].value}`)?.focus();
-            }
-          }}
+    <>
+      <div className="tabs" role="tablist" aria-label={label}>
+        {items.map((item, index) => (
+          <button
+            id={`${id}-tab-${item.value}`}
+            role="tab"
+            aria-selected={value === item.value}
+            aria-controls={`${id}-panel-${item.value}`}
+            tabIndex={value === item.value ? 0 : -1}
+            type="button"
+            key={item.value}
+            onClick={() => onChange(item.value)}
+            onKeyDown={(event) => {
+              let next: number
+              switch (event.key) {
+                case 'ArrowLeft':
+                  next = (index - 1 + items.length) % items.length
+                  break
+                case 'ArrowRight':
+                  next = (index + 1) % items.length
+                  break
+                case 'Home':
+                  next = 0
+                  break
+                case 'End':
+                  next = items.length - 1
+                  break
+                default:
+                  return
+              }
+              event.preventDefault()
+              onChange(items[next].value)
+              document.getElementById(`${id}-tab-${items[next].value}`)?.focus()
+            }}
+          >
+            {item.label}
+          </button>
+        ))}
+      </div>
+      {items.map((item) => (
+        <div
+          id={`${id}-panel-${item.value}`}
+          role="tabpanel"
+          aria-labelledby={`${id}-tab-${item.value}`}
+          hidden={value !== item.value}
+          tabIndex={value === item.value && focusPanel ? 0 : undefined}
+          className={value === item.value ? panelClassName : undefined}
+          style={value === item.value ? panelStyle : undefined}
+          key={item.value}
         >
-          {tab.label}
-        </button>
+          {value === item.value ? children : undefined}
+        </div>
       ))}
-    </div>
-  );
+    </>
+  )
 }
 
-export function Tooltip({ label, children }: { label: string; children: ReactNode }) {
-  const tooltipId = useId();
-  const trigger = isValidElement(children)
-    ? cloneElement(children as ReactElement<{ 'aria-describedby'?: string }>, {
-      'aria-describedby': [
-        (children.props as { 'aria-describedby'?: string })['aria-describedby'],
-        tooltipId,
-      ].filter(Boolean).join(' '),
-    })
-    : children;
+export function Tooltip({
+  label,
+  children,
+}: {
+  label: string
+  children: (props: { 'aria-describedby': string }) => ReactNode
+}) {
+  const id = useId()
+  const [hovered, setHovered] = useState(false)
+  const [focused, setFocused] = useState(false)
+  const [dismissed, setDismissed] = useState(false)
+  const visible = (hovered || focused) && !dismissed
+
+  useEffect(() => {
+    if (!visible) return
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.key === 'Escape') setDismissed(true)
+    }
+    window.addEventListener('keydown', onKeyDown)
+    return () => window.removeEventListener('keydown', onKeyDown)
+  }, [visible])
+
   return (
-    <span className="tooltip-wrap">
-      {trigger}
-      <span id={tooltipId} className="tooltip-content" role="tooltip">{label}</span>
+    <span
+      className="tooltip-wrap"
+      onMouseEnter={() => setHovered(true)}
+      onMouseLeave={() => {
+        setHovered(false)
+        if (!focused) setDismissed(false)
+      }}
+      onFocus={() => setFocused(true)}
+      onBlur={() => {
+        setFocused(false)
+        if (!hovered) setDismissed(false)
+      }}
+    >
+      {children({ 'aria-describedby': id })}
+      <span
+        className="tooltip"
+        role="tooltip"
+        data-visible={visible || undefined}
+        id={id}
+      >
+        {label}
+      </span>
     </span>
-  );
+  )
 }
 
 export function Dialog({
@@ -88,173 +181,220 @@ export function Dialog({
   title,
   onClose,
   children,
-  className = '',
 }: {
-  open: boolean;
-  title: string;
-  onClose: () => void;
-  children: ReactNode;
-  className?: string;
+  open: boolean
+  title: string
+  onClose: () => void
+  children: ReactNode
 }) {
-  const closeRef = useRef<HTMLButtonElement>(null);
-  const panelRef = useRef<HTMLElement>(null);
-  const onCloseRef = useRef(onClose);
-  onCloseRef.current = onClose;
-  useEffect(() => {
-    if (!open) return;
-    closeRef.current?.focus();
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.key === 'Escape') onCloseRef.current();
-      if (event.key === 'Tab') {
-        const focusable = panelRef.current?.querySelectorAll<HTMLElement>(
-          'button:not(:disabled), input:not(:disabled), textarea:not(:disabled), select:not(:disabled), [href], [tabindex]:not([tabindex="-1"])',
-        );
-        if (!focusable?.length) return;
-        const first = focusable[0];
-        const last = focusable[focusable.length - 1];
-        if (event.shiftKey && document.activeElement === first) {
-          event.preventDefault();
-          last.focus();
-        } else if (!event.shiftKey && document.activeElement === last) {
-          event.preventDefault();
-          first.focus();
-        }
-      }
-    };
-    document.addEventListener('keydown', onKeyDown);
-    return () => document.removeEventListener('keydown', onKeyDown);
-  }, [open]);
-  if (!open) return null;
+  const ref = useRef<HTMLDialogElement>(null)
+  const titleId = useId()
+
+  useLayoutEffect(() => {
+    const dialog = ref.current
+    if (!open || !dialog) return
+
+    const opener = document.activeElement
+    dialog.showModal()
+    dialog.querySelector<HTMLElement>('[data-dialog-initial-focus]')?.focus()
+
+    return () => {
+      dialog.close()
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus()
+    }
+  }, [open])
+
   return (
-    <div className="dialog-backdrop" onMouseDown={(event) => {
-      if (event.target === event.currentTarget) onClose();
-    }}>
-      <section ref={panelRef} className={`dialog-panel ${className}`} role="dialog" aria-modal="true" aria-labelledby="dialog-title">
-        <header className="dialog-heading">
-          <h2 id="dialog-title">{title}</h2>
-          <IconButton ref={closeRef} label="Close dialog" onClick={onClose}><X size={16} /></IconButton>
-        </header>
-        {children}
-      </section>
-    </div>
-  );
+    <dialog
+      ref={ref}
+      className="dialog"
+      aria-labelledby={titleId}
+      onCancel={(event) => {
+        event.preventDefault()
+        onClose()
+      }}
+      onMouseDown={(event) => {
+        if (event.target !== event.currentTarget) return
+        const { left, right, top, bottom } =
+          event.currentTarget.getBoundingClientRect()
+        if (
+          event.clientX < left ||
+          event.clientX > right ||
+          event.clientY < top ||
+          event.clientY > bottom
+        )
+          onClose()
+      }}
+      onKeyDown={(event) => {
+        if (event.key !== 'Tab' || event.defaultPrevented) return
+        const items = Array.from(
+          event.currentTarget.querySelectorAll<HTMLElement>(
+            'a[href], button, input, select, textarea, summary, [contenteditable], [tabindex]',
+          ),
+        ).filter(
+          (element) =>
+            element.tabIndex >= 0 &&
+            !element.matches(':disabled') &&
+            !element.closest('[inert]') &&
+            element.getClientRects().length > 0 &&
+            getComputedStyle(element).visibility === 'visible',
+        )
+        const first = items[0]
+        const last = items.at(-1)
+        const leaving = event.shiftKey ? first : last
+        if (document.activeElement !== leaving) return
+        event.preventDefault()
+        const next = event.shiftKey ? last : first
+        next?.focus()
+      }}
+    >
+      {open && (
+        <>
+          <div className="dialog-heading">
+            <h2 id={titleId}>{title}</h2>
+            <Button onClick={onClose}>Close</Button>
+          </div>
+          {children}
+        </>
+      )}
+    </dialog>
+  )
 }
 
-export function Menu({ label, children }: { label: string; children: ReactNode }) {
-  const [open, setOpen] = useState(false);
+export function Menu({
+  label,
+  children,
+}: {
+  label: string
+  children: ReactNode
+}) {
   return (
-    <div className="menu-wrap">
-      <Button aria-haspopup="menu" aria-expanded={open} onClick={() => setOpen((current) => !current)}>
-        {label}
-      </Button>
-      {open && <div role="menu" className="menu-popover" onClick={() => setOpen(false)}>{children}</div>}
-    </div>
-  );
+    <details className="menu">
+      <summary>{label}</summary>
+      <div className="menu-items">{children}</div>
+    </details>
+  )
 }
 
-export function Toast({ message, onDismiss }: { message: string; onDismiss?: () => void }) {
-  if (!message) return null;
+export function Toast({ message }: { message: string }) {
   return (
-    <div className="toast" role="status" aria-live="polite">
-      <span>{message}</span>
-      {onDismiss && <IconButton label="Dismiss notification" onClick={onDismiss}><X size={14} /></IconButton>}
+    <div className="toast" role="status">
+      {message}
     </div>
-  );
+  )
 }
-
-export function Badge({ children, tone = 'neutral' }: { children: ReactNode; tone?: 'neutral' | 'success' | 'warning' | 'danger' }) {
-  return <span className={`badge badge-${tone}`}>{children}</span>;
+export function Badge({
+  children,
+  tone = 'muted',
+}: {
+  children: ReactNode
+  tone?: string
+}) {
+  const glyphs: Record<string, string> = {
+    recorded: '○',
+    ready: '○',
+    muted: '○',
+    complete: '✓',
+    verified: '●✓',
+    available: '◐',
+    building: '◐',
+    stale: '◇',
+    warning: '◇',
+    incomplete: '◔',
+    unknown: '?',
+    failed: '×',
+    danger: '×',
+  }
+  return (
+    <span className={`badge badge-${tone}`}>
+      <span className="status-glyph" aria-hidden="true">
+        {glyphs[tone] ?? '○'}
+      </span>
+      <span>{children}</span>
+    </span>
+  )
 }
-
 export function Kbd({ children }: { children: ReactNode }) {
-  return <kbd className="kbd">{children}</kbd>;
+  return <kbd>{children}</kbd>
 }
-
 export function Spinner({ label = 'Loading' }: { label?: string }) {
-  return <span className="spinner" role="status" aria-label={label} />;
+  return <span className="spinner" role="status" aria-label={label} />
 }
-
-export function Skeleton({ className = '' }: { className?: string }) {
-  return <span className={`skeleton ${className}`} aria-hidden="true" />;
+export function Skeleton() {
+  return <span className="skeleton" aria-hidden="true" />
 }
-
 export function EmptyState({
   title,
-  description,
+  detail,
   action,
 }: {
-  title: string;
-  description: string;
-  action?: ReactNode;
+  title: string
+  detail: string
+  action?: ReactNode
 }) {
   return (
     <div className="empty-state">
-      <img className="empty-mark" src={paperOsAppIcon} alt="" />
-      <h2>{title}</h2>
-      <p>{description}</p>
+      <h3>{title}</h3>
+      <p>{detail}</p>
       {action}
     </div>
-  );
+  )
 }
 
 export function SplitPane({
   left,
+  middle,
   right,
-  label = 'Resize panes',
-  initial = 24,
 }: {
-  left: ReactNode;
-  right: ReactNode;
-  label?: string;
-  initial?: number;
+  left: ReactNode
+  middle: ReactNode
+  right?: ReactNode
 }) {
-  const [ratio, setRatio] = useState(initial);
-  const layoutRef = useRef<HTMLDivElement>(null);
-  const activePointer = useRef<number | null>(null);
-  const updateRatio = (clientX: number) => {
-    const bounds = layoutRef.current?.getBoundingClientRect();
-    if (!bounds || bounds.width <= 0) return;
-    setRatio(Math.max(15, Math.min(42, ((clientX - bounds.left) / bounds.width) * 100)));
-  };
-  const resizeFromPointer = (event: React.PointerEvent<HTMLDivElement>) => {
-    event.currentTarget.setPointerCapture(event.pointerId);
-    activePointer.current = event.pointerId;
-    updateRatio(event.clientX);
-  };
-  const resizeFromKeyboard = (event: React.KeyboardEvent<HTMLDivElement>) => {
-    if (event.key === 'ArrowLeft') setRatio((current) => Math.max(15, current - 2));
-    else if (event.key === 'ArrowRight') setRatio((current) => Math.min(42, current + 2));
-    else return;
-    event.preventDefault();
-  };
   return (
-    <div className="split-layout" ref={layoutRef} style={{ gridTemplateColumns: `${ratio}fr 6px ${100 - ratio}fr` }}>
-      <div className="split-content">{left}</div>
-      <div
-        className="split-handle"
-        role="separator"
-        aria-label={label}
-        aria-orientation="vertical"
-        aria-valuemin={15}
-        aria-valuemax={42}
-        aria-valuenow={Math.round(ratio)}
-        tabIndex={0}
-        onPointerDown={resizeFromPointer}
-        onPointerMove={(event) => {
-          if (activePointer.current === event.pointerId) updateRatio(event.clientX);
-        }}
-        onPointerUp={(event) => {
-          if (activePointer.current === event.pointerId) activePointer.current = null;
-        }}
-        onPointerCancel={(event) => {
-          if (activePointer.current === event.pointerId) activePointer.current = null;
-        }}
-        onLostPointerCapture={() => {
-          activePointer.current = null;
-        }}
-        onKeyDown={resizeFromKeyboard}
+    <Group
+      className="resizable-workspace"
+      orientation="horizontal"
+      defaultLayout={
+        right === undefined
+          ? { slides: 20, editor: 80 }
+          : { slides: 20, editor: 44, inspector: 36 }
+      }
+    >
+      <Panel id="slides" minSize="16%" className="resizable-panel">
+        {left}
+      </Panel>
+      <Separator
+        className="resize-separator"
+        aria-label="Resize slides panel"
       />
-      <div className="split-content">{right}</div>
-    </div>
-  );
+      <Panel id="editor" minSize="35%" className="resizable-panel">
+        {middle}
+      </Panel>
+      {right !== undefined && (
+        <>
+          <Separator
+            className="resize-separator"
+            aria-label="Resize preview panel"
+          />
+          <Panel id="inspector" minSize="20%" className="resizable-panel">
+            {right}
+          </Panel>
+        </>
+      )}
+    </Group>
+  )
+}
+
+export function SplitPaneDemo() {
+  const [active, setActive] = useState(false)
+  return (
+    <>
+      <Button onClick={() => setActive(true)}>Open split pane demo</Button>
+      {active && (
+        <div className="split-demo">
+          <SplitPane left="Left" middle="Middle" right="Right" />
+        </div>
+      )}
+    </>
+  )
 }
