@@ -35,6 +35,18 @@ test('Node project store performs atomic writes and safely lists project files',
   ]);
 });
 
+test('Node project store bounds source-tree listings when a limit is provided', async (t) => {
+  const root = path.join(await temporaryDirectory(t), 'project');
+  const store = await NodeProjectStore.open(root, { createIfMissing: true });
+  await Promise.all([
+    store.writeTextAtomic('a.txt', 'a'),
+    store.writeTextAtomic('b.txt', 'b'),
+    store.writeTextAtomic('c.txt', 'c'),
+  ]);
+  assert.equal((await store.listFiles('', 2)).length, 2);
+  await assert.rejects(() => store.listFiles('', 0), ProjectError);
+});
+
 test('process crash after temp write and before rename leaves the previous file intact', async (t) => {
   const root = path.join(await temporaryDirectory(t), 'project');
   const store = await NodeProjectStore.open(root, { createIfMissing: true });

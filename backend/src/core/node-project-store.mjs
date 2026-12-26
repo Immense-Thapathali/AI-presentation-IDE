@@ -151,13 +151,19 @@ export class NodeProjectStore {
     }
   }
 
-  async listFiles(directory = '') {
+  async listFiles(directory = '', limit = Number.POSITIVE_INFINITY) {
+    if (!(limit > 0)) {
+      throw new ProjectError('INVALID_REQUEST', 'File listing limit must be positive.');
+    }
     const base = directory === '' ? this.#rootRealPath : await this.#existingPath(directory);
     if (!(await lstat(base)).isDirectory()) {
       throw new ProjectError('INVALID_PATH', 'Only project directories can be listed.');
     }
     const files = [];
+    let visitedEntries = 0;
+    let stopped = false;
     const visit = async (current) => {
+      if (stopped) return;
       await this.#assertNoSymlinkComponents(current);
       const currentRealPath = await realpath(current);
       await this.#assertInside(currentRealPath);
@@ -165,6 +171,11 @@ export class NodeProjectStore {
         throw new ProjectError('INVALID_PATH', 'Project source tree changed while it was being listed.');
       }
       for (const entry of await readdir(current, { withFileTypes: true })) {
+        if (stopped) break;
+        visitedEntries += 1;
+        if (Number.isFinite(limit) && visitedEntries > Math.max(10_000, limit * 16)) {
+          throw new ProjectError('SEARCH_LIMIT', 'Project tree traversal exceeded the bounded listing limit.');
+        }
         const absolute = join(current, entry.name);
         if (entry.isSymbolicLink()) {
           throw new ProjectError('INVALID_PATH', 'Symbolic links are not allowed in project source trees.');
@@ -172,6 +183,10 @@ export class NodeProjectStore {
           await visit(absolute);
         } else if (entry.isFile()) {
           files.push(relative(base, absolute).split(sep).join('/'));
+          if (files.length >= limit) {
+            stopped = true;
+            break;
+          }
         }
       }
     };

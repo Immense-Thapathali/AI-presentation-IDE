@@ -23,6 +23,12 @@ The stdio transport reserves stdout for MCP protocol messages; logs go to stderr
 The project root is fixed at startup, and file tools cannot escape or access
 `.git`, `node_modules`, `.slideforge`, `build/`, absolute paths, symlinks,
 Windows drives or UNC paths.
+Authoring changes made through MCP save a bounded checkpoint under the
+project-internal `.slideforge/checkpoints` directory before editing or deleting.
+File tools cannot read, write or search that internal directory.
+Reserved path segments are checked case-insensitively, and same-path
+`write_file`, `edit_file` and `add_asset` calls are serialized so hash/existence
+checks remain valid through the write.
 
 ## Optional Bash terminal
 
@@ -88,6 +94,11 @@ Windows:
 | `list_files` | Bounded project tree with relative paths, sizes and types. |
 | `read_file` | Read UTF-8 text up to 1 MB. |
 | `write_file` | Atomic conflict-aware text write with optional expected SHA-256 hash. |
+| `edit_file` | Replace one unique exact-text occurrence with a required current SHA-256 hash. |
+| `add_asset` | Import a new PNG, JPEG, WebP or self-contained SVG asset (8 MB maximum). |
+| `search_files` | Literal text search with file, byte and result limits. |
+| `list_checkpoints` | List recent checkpoint metadata without exposing saved file contents. |
+| `restore_checkpoint` | Restore a checkpoint only with explicit `confirm: true`; first saves the current state. |
 | `create_slide` | Create a text or video slide. |
 | `update_slide` | Patch title, notes, depth, caption or scene class. |
 | `duplicate_slide` | Duplicate a slide. |
@@ -115,6 +126,12 @@ to 15 seconds; PDF loading, page loading and rasterization are each limited to
 dimensions and video frame timestamps. Mock mode does not validate LaTeX or
 Manim; `get_diagnostics` reports that limitation and `get_job` retains bounded
 raw build-log access.
+`edit_file` requires the SHA-256 returned by `read_file` and refuses missing or
+ambiguous fragments. `add_asset` validates MIME type against the extension and
+content signature; SVG imports reject active content and external references.
+`search_files` scans no more than 2,000 files or 2 MB (with a 256 KB per-file
+limit). Checkpoints are limited to 16 MB per file and 32 MB total, retain the
+latest 100, and restore only project-relative validated paths.
 
 ## VS Code
 
@@ -147,9 +164,11 @@ Copy the demo lecture as described above, then save this as
 1. Call `create_slide` with `type: "text"` and a title.
 2. Call `list_slides` to obtain the generated slide id.
 3. Call `read_file` with `path: "slides/<id>/slide.tex"` and save its `hash`.
-4. Call `write_file` with `path: "slides/<id>/slide.tex"`, Beamer body
-   `content`, and `expectedHash` set to the hash from `read_file`.
+4. Call `edit_file` with the exact `oldText`, replacement `newText`, and
+   `expectedHash` set to the hash from `read_file`; or use `write_file` to
+   replace the full file.
 5. Call `build_slide` with `slideId`, `force: true`, and `waitSeconds: 60`.
 6. If the build failed, call `get_diagnostics` with `slideId`.
-7. Re-read the source to get its current hash before another edit, then call
-   `write_file` with that hash as `expectedHash` and build again.
+7. Re-read the source to get its current hash before another edit. Use
+   `list_checkpoints` and `restore_checkpoint` with `confirm: true` to recover a
+   prior edit or deleted slide.

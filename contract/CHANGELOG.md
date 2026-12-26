@@ -1,5 +1,12 @@
 # Contract changelog
 
+## 1.0.7 — MCP authoring and checkpoints
+
+- Added conflict-guarded exact-text edits, bounded image/diagram imports,
+  bounded text search, and safe checkpoint listing/restoration.
+- Defined snapshots before file edits, slide metadata changes, reordering and
+  slide deletion.
+
 ## 1.0.6
 
 - Added `render_preview` for built real PDF pages and bounded video frames.

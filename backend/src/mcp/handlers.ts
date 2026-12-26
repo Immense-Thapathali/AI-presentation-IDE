@@ -17,6 +17,7 @@ import { detectToolchain, selectBuilderMode, type ToolchainStatus } from '../ser
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
+import { CheckpointService } from './checkpoints.js';
 import * as schemas from './schemas.js';
 import { runTerminalCommand } from './terminal.js';
 import {
@@ -68,11 +69,97 @@ function safeError(error: unknown): string {
 }
 
 function reservedPath(path: string): boolean {
-  const parts = path.split('/');
+  const parts = path.split('/').map((part) => part.toLowerCase());
   return parts.some((part) =>
     part === '.git' || part === 'node_modules' || part === '.slideforge' ||
     part === 'build',
   );
+}
+
+class PathMutationQueue {
+  private readonly tails = new Map<string, Promise<void>>();
+
+  async run<T>(path: string, action: () => Promise<T>): Promise<T> {
+    const key = path.toLowerCase();
+    const previous = this.tails.get(key) ?? Promise.resolve();
+    let release!: () => void;
+    const current = new Promise<void>((resolvePromise) => {
+      release = resolvePromise;
+    });
+    const tail = previous.then(() => current);
+    this.tails.set(key, tail);
+    await previous;
+    try {
+      return await action();
+    } finally {
+      release();
+      if (this.tails.get(key) === tail) this.tails.delete(key);
+    }
+  }
+}
+
+const MAX_ASSET_BYTES = 8 * 1024 * 1024;
+const MAX_SEARCH_FILE_BYTES = 256 * 1024;
+const MAX_SEARCH_BYTES = 2 * 1024 * 1024;
+const MAX_SEARCH_FILES = 2_000;
+
+function validUtf8(bytes: Buffer): string | null {
+  const text = bytes.toString('utf8');
+  return text.includes('\0') || !Buffer.from(text, 'utf8').equals(bytes) ? null : text;
+}
+
+function validateAsset(path: string, mimeType: string, content: Buffer): void {
+  const extension = path.slice(path.lastIndexOf('.') + 1).toLowerCase();
+  const expected = {
+    png: 'image/png',
+    jpg: 'image/jpeg',
+    jpeg: 'image/jpeg',
+    webp: 'image/webp',
+    svg: 'image/svg+xml',
+  }[extension];
+  if (expected !== mimeType) {
+    throw new ProjectError('ASSET_INVALID', 'The asset MIME type must match its file extension.');
+  }
+  if (content.byteLength === 0 || content.byteLength > MAX_ASSET_BYTES) {
+    throw new ProjectError('ASSET_TOO_LARGE', 'Assets must be between 1 byte and 8 MB.');
+  }
+
+  if (mimeType === 'image/png') {
+    if (!content.subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+      throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid PNG signature.');
+    }
+    return;
+  }
+  if (mimeType === 'image/jpeg') {
+    if (content[0] !== 0xff || content[1] !== 0xd8 || content[2] !== 0xff) {
+      throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid JPEG signature.');
+    }
+    return;
+  }
+  if (mimeType === 'image/webp') {
+    if (
+      content.toString('ascii', 0, 4) !== 'RIFF' ||
+      content.toString('ascii', 8, 12) !== 'WEBP'
+    ) {
+      throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid WebP signature.');
+    }
+    return;
+  }
+
+  const svg = validUtf8(content);
+  if (
+    svg === null ||
+    !/<svg(?:\s|>)/i.test(svg) ||
+    !/<\/svg\s*>/i.test(svg) ||
+    /<!DOCTYPE|<!ENTITY|<script\b|<foreignObject\b|<iframe\b|<object\b|<embed\b|on[a-z]+\s*=|javascript\s*:|@import|url\(\s*["']?(?!#)/i.test(svg) ||
+    /\b(?:href|src)\s*=\s*["']\s*(?:https?:|\/\/|data:)/i.test(svg)
+  ) {
+    throw new ProjectError('ASSET_INVALID', 'SVG assets must be well-formed, self-contained diagrams without active content.');
+  }
+}
+
+function regexEscape(value: string): string {
+  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 async function waitForJob(queue: JobQueue, job: Job, waitSeconds: number): Promise<Job> {
@@ -131,6 +218,8 @@ export async function createMcpContext(
     builderMode,
     builderModeReason: selection.reason,
   };
+  const checkpoints = new CheckpointService(store);
+  const pathMutations = new PathMutationQueue();
 
   const register = <Args extends z.ZodObject<z.ZodRawShape>>(
     name: string,
@@ -261,7 +350,7 @@ export async function createMcpContext(
     if (reservedPath(safe)) throw new ProjectError('INVALID_PATH', 'This project area is not accessible through file tools.');
     if (safe.includes('\0')) throw new ProjectError('INVALID_PATH', 'Path contains invalid characters.');
     const buffer = Buffer.from(await context.store.readBinary(safe));
-    if (buffer.length > 1024 * 1024) throw new ProjectError('STORAGE_ERROR', 'File exceeds the 1 MB read limit.');
+    if (buffer.length > 1024 * 1024) throw new ProjectError('FILE_TOO_LARGE', 'File exceeds the 1 MB read limit.');
     if (buffer.includes(0)) throw new ProjectError('BINARY_FILE', 'Binary files cannot be read as UTF-8 text.');
     const content = buffer.toString('utf8');
     if (content.includes('\uFFFD')) throw new ProjectError('BINARY_FILE', 'The file is not valid UTF-8 text.');
@@ -276,6 +365,7 @@ export async function createMcpContext(
   register('write_file', 'Atomically write UTF-8 content to a project source file. Pass expectedHash from read_file or a prior write to prevent stale overwrites. Refuses build/, .slideforge/, .git/, and node_modules/. Returns the new hash or CONFLICT with the current hash. Errors: CONFLICT, INVALID_PATH or WRITE_FORBIDDEN.', schemas.fileWriteSchema, async ({ path, content, expectedHash }) => {
     const safe = normalizeProjectPath(path);
     if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be written through file tools.');
+    return pathMutations.run(safe, async () => {
     const exists = await context.store.exists(safe);
     if (exists) {
       const current = await context.store.readText(safe);
@@ -286,8 +376,13 @@ export async function createMcpContext(
     } else if (expectedHash) {
       throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
     }
-    await context.store.writeTextAtomic(safe, content);
+    const checkpointPaths = [safe];
     const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
+    if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
+      checkpointPaths.push(`slides/${slideFileMatch[1]}/slide.json`);
+    }
+    const checkpoint = await checkpoints.create('write_file', checkpointPaths);
+    await context.store.writeTextAtomic(safe, content);
     if (slideFileMatch) {
       const slide = await context.project.readSlide(slideFileMatch[1] ?? '');
       if (
@@ -298,7 +393,167 @@ export async function createMcpContext(
       }
     }
     const hash = createHash('sha256').update(content, 'utf8').digest('hex');
-    return { path: safe, written: true, hash, summary: `Wrote ${safe}.` };
+    return { path: safe, written: true, hash, checkpointId: checkpoint.id, summary: `Wrote ${safe}.` };
+    });
+  });
+
+  register('edit_file', 'Replace one exact text occurrence in a UTF-8 project file. expectedHash is required and must match the current SHA-256; missing or repeated oldText is rejected. A checkpoint is saved before writing. Errors: CONFLICT, EDIT_NOT_FOUND, EDIT_AMBIGUOUS, INVALID_PATH or WRITE_FORBIDDEN.', schemas.editFileSchema, async ({ path, expectedHash, oldText, newText }) => {
+    const safe = normalizeProjectPath(path);
+    if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be edited through file tools.');
+    return pathMutations.run(safe, async () => {
+    if (!(await context.store.exists(safe))) {
+      throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
+    }
+    if (await context.store.fileSize(safe) > 1024 * 1024) {
+      throw new ProjectError('FILE_TOO_LARGE', 'File exceeds the 1 MB edit limit.');
+    }
+    const bytes = Buffer.from(await context.store.readBinary(safe));
+    const current = validUtf8(bytes);
+    if (current === null) throw new ProjectError('BINARY_FILE', 'Binary files cannot be edited as UTF-8 text.');
+    const currentHash = createHash('sha256').update(bytes).digest('hex');
+    if (expectedHash !== currentHash) {
+      throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash, path: safe } });
+    }
+    const firstMatch = current.indexOf(oldText);
+    if (firstMatch < 0) throw new ProjectError('EDIT_NOT_FOUND', 'The exact oldText was not found in the file.');
+    if (current.indexOf(oldText, firstMatch + oldText.length) >= 0) {
+      throw new ProjectError('EDIT_AMBIGUOUS', 'The exact oldText occurs more than once; provide a unique fragment.');
+    }
+    const content = `${current.slice(0, firstMatch)}${newText}${current.slice(firstMatch + oldText.length)}`;
+    if (Buffer.byteLength(content, 'utf8') > 1024 * 1024) {
+      throw new ProjectError('FILE_TOO_LARGE', 'Edited content exceeds the 1 MB file limit.');
+    }
+    const checkpointPaths = [safe];
+    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
+    if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
+      checkpointPaths.push(`slides/${slideFileMatch[1]}/slide.json`);
+    }
+    const checkpoint = await checkpoints.create('edit_file', checkpointPaths);
+    await context.store.writeTextAtomic(safe, content);
+    if (slideFileMatch) {
+      const slide = await context.project.readSlide(slideFileMatch[1] ?? '');
+      if (
+        slide.type === 'video' &&
+        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
+      ) {
+        await context.slides.resetVerification(slide.id);
+      }
+    }
+    const hash = createHash('sha256').update(content, 'utf8').digest('hex');
+    return { path: safe, edited: true, hash, checkpointId: checkpoint.id, summary: `Edited ${safe}.` };
+    });
+  });
+
+  register('add_asset', 'Import a new bounded PNG, JPEG, WebP or self-contained SVG asset into the project. Content must be base64, its MIME type must match the extension, and existing files are never overwritten. Maximum decoded size: 8 MB. Errors: ASSET_INVALID, ASSET_TOO_LARGE, ASSET_EXISTS or INVALID_PATH.', schemas.addAssetSchema, async ({ path, mimeType, contentBase64 }) => {
+    const safe = normalizeProjectPath(path);
+    if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be written through file tools.');
+    const bytes = Buffer.from(contentBase64, 'base64');
+    if (!bytes.length || bytes.toString('base64') !== contentBase64) {
+      throw new ProjectError('ASSET_INVALID', 'Asset content must be canonical base64.');
+    }
+    validateAsset(safe, mimeType, bytes);
+    return pathMutations.run(safe, async () => {
+    if (await context.store.exists(safe)) {
+      throw new ProjectError('ASSET_EXISTS', 'An asset already exists at the requested project path.');
+    }
+    const checkpoint = await checkpoints.create('add_asset', [safe]);
+    await context.store.writeBinaryAtomic(safe, bytes);
+    return {
+      path: safe,
+      mimeType,
+      size: bytes.byteLength,
+      hash: createHash('sha256').update(bytes).digest('hex'),
+      checkpointId: checkpoint.id,
+      summary: `Added asset ${safe}.`,
+    };
+    });
+  });
+
+  register('search_files', 'Search project text files for a literal query. Generated, VCS, dependency and internal files are excluded; files above 256 KB are skipped. Scans at most 2,000 files and 2 MB, and returns at most 100 line matches.', schemas.searchFilesSchema, async ({ query, directory, caseSensitive = false, limit = 50 }) => {
+    const safeDirectory = directory === undefined ? undefined : normalizeProjectPath(directory);
+    if (safeDirectory && reservedPath(safeDirectory)) {
+      throw new ProjectError('INVALID_PATH', 'This project area is not accessible through file tools.');
+    }
+    const listedPaths = await context.store.listFiles(safeDirectory, MAX_SEARCH_FILES + 1);
+    const truncatedByFileCount = listedPaths.length > MAX_SEARCH_FILES;
+    const paths = listedPaths.slice(0, MAX_SEARCH_FILES);
+    const expression = new RegExp(regexEscape(query), caseSensitive ? 'gu' : 'giu');
+    const matches: Array<{ path: string; line: number; column: number; text: string }> = [];
+    let scannedFiles = 0;
+    let skippedFiles = 0;
+    let scannedBytes = 0;
+    let truncated = truncatedByFileCount;
+    for (const path of paths) {
+      const safe = safeDirectory ? `${safeDirectory}/${path}` : path;
+      if (reservedPath(safe)) continue;
+      if (scannedFiles >= MAX_SEARCH_FILES || scannedBytes >= MAX_SEARCH_BYTES) {
+        truncated = true;
+        break;
+      }
+      const size = await context.store.fileSize(safe);
+      if (size > MAX_SEARCH_FILE_BYTES || scannedBytes + size > MAX_SEARCH_BYTES) {
+        skippedFiles += 1;
+        continue;
+      }
+      const bytes = Buffer.from(await context.store.readBinary(safe));
+      scannedFiles += 1;
+      scannedBytes += bytes.byteLength;
+      const content = validUtf8(bytes);
+      if (content === null) {
+        skippedFiles += 1;
+        continue;
+      }
+      const lines = content.split(/\r?\n/);
+      for (let index = 0; index < lines.length; index += 1) {
+        const line = lines[index] ?? '';
+        expression.lastIndex = 0;
+        let match: RegExpExecArray | null;
+        while ((match = expression.exec(line)) !== null) {
+          if (matches.length >= limit) {
+            truncated = true;
+            break;
+          }
+          const column = (match.index ?? 0) + 1;
+          const start = Math.max(0, column - 81);
+          const end = Math.min(line.length, start + 240);
+          matches.push({
+            path: safe,
+            line: index + 1,
+            column,
+            text: `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''}`,
+          });
+        }
+        if (truncated) break;
+      }
+      if (truncated) break;
+    }
+    return {
+      query,
+      matches,
+      truncated,
+      scannedFiles,
+      skippedFiles,
+      scannedBytes,
+      summary: `Found ${matches.length} match${matches.length === 1 ? '' : 'es'} in project text.`,
+    };
+  });
+
+  register('list_checkpoints', 'List recent bounded authoring checkpoints. Only checkpoint metadata is exposed; file contents are not returned. Errors: INVALID_CHECKPOINT or STORAGE_ERROR.', schemas.listCheckpointsSchema, async ({ limit = 50 }) => {
+    const checkpointsList = await checkpoints.list(limit);
+    return {
+      checkpoints: checkpointsList,
+      summary: `Listed ${checkpointsList.length} checkpoints.`,
+    };
+  });
+
+  register('restore_checkpoint', 'Restore a project checkpoint after explicitly setting confirm to true. The current affected files are checkpointed first so the restore itself can be reversed. Errors: CHECKPOINT_NOT_FOUND, INVALID_CHECKPOINT or INVALID_PATH.', schemas.restoreCheckpointSchema, async ({ checkpointId }) => {
+    const result = await checkpoints.restore(checkpointId);
+    return {
+      checkpoint: result.restored,
+      safetyCheckpointId: result.safetyCheckpoint,
+      restored: true,
+      summary: `Restored checkpoint ${checkpointId}.`,
+    };
   });
 
   register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Use when adding a new presentation slide. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
@@ -307,9 +562,11 @@ export async function createMcpContext(
   });
 
   register('update_slide', 'Patch editable slide fields: title, notes, depth, caption and sceneClass. Use after reading the slide; sceneClass changes automatically reset video verification. Returns the updated summary. Errors: INVALID_SLIDE or SLIDE_NOT_FOUND.', schemas.slideUpdateSchema, async ({ slideId, ...patch }) => {
+    const id = validateSlideId(slideId);
+    const checkpoint = await checkpoints.create('update_slide', [`slides/${id}/slide.json`]);
     const clean = patch as SlidePatch;
-    const slide = await context.slides.patch(validateSlideId(slideId), clean);
-    return { slide, summary: `Updated slide ${slide.id}.` };
+    const slide = await context.slides.patch(id, clean);
+    return { slide, checkpointId: checkpoint.id, summary: `Updated slide ${slide.id}.` };
   });
 
   register('duplicate_slide', 'Duplicate a slide and reset verification for duplicated video slides. Use to copy an existing slide. Errors: SLIDE_NOT_FOUND or SLIDE_ALREADY_EXISTS.', schemas.slideIdSchema, async ({ slideId }) => {
@@ -318,22 +575,31 @@ export async function createMcpContext(
   });
 
   register('reorder_slides', 'Replace slide order with an exact list of every existing slide id. Use to reorder without dragging. Errors: INVALID_ORDER.', schemas.reorderSchema, async ({ ids }) => {
+    await checkpoints.create('reorder_slides', ['slideforge.json']);
     const slides = await context.slides.reorder(ids);
     return { ids: slides, summary: `Reordered ${slides.length} slides.` };
   });
 
   register('delete_slide', 'Delete a slide only when confirm is true. Use for explicit destructive removal. Returns deleted=true. Errors: INVALID_REQUEST or SLIDE_NOT_FOUND.', schemas.deleteSchema, async ({ slideId, confirm }) => {
     if (!confirm) throw new ProjectError('INVALID_REQUEST', 'Set confirm to true to delete the slide.');
-    await context.queue.cancelSlideJobs(validateSlideId(slideId), context.rootRealPath);
-    await context.slides.delete(slideId);
-    context.builds.removeSlide(slideId);
-    return { deleted: true, slideId, summary: `Deleted slide ${slideId}.` };
+    const id = validateSlideId(slideId);
+    const checkpoint = await checkpoints.create(
+      'delete_slide',
+      ['slideforge.json'],
+      [`slides/${id}`],
+    );
+    await context.queue.cancelSlideJobs(id, context.rootRealPath);
+    await context.slides.delete(id);
+    context.builds.removeSlide(id);
+    return { deleted: true, slideId: id, checkpointId: checkpoint.id, summary: `Deleted slide ${id}.` };
   });
 
   register('mark_video_verified', 'Mark a video slide verified only when a low-quality render was built from the current named scene file and class. Use only after human or agent review. Returns the slide summary. Errors: INVALID_SLIDE, NOT_RENDERED or stale_render.', schemas.markVerifiedSchema, async ({ slideId, verified }) => {
-    const slide = await context.slides.markVideoVerified(validateSlideId(slideId), verified);
+    const id = validateSlideId(slideId);
+    const checkpoint = await checkpoints.create('mark_video_verified', [`slides/${id}/slide.json`]);
+    const slide = await context.slides.markVideoVerified(id, verified);
     await context.builds.refreshStatuses();
-    return { slide, summary: `Video slide ${slide.id} verified=${verified}.` };
+    return { slide, checkpointId: checkpoint.id, summary: `Video slide ${slide.id} verified=${verified}.` };
   });
 
   register('build_slide', 'Build one slide using mock or real mode. Returns a job immediately; waitSeconds 0-60 optionally waits for completion. Use after source edits. Errors: SLIDE_NOT_FOUND or INVALID_SLIDE.', schemas.buildSlideSchema, async ({ slideId, force = false, waitSeconds = 0 }) => {

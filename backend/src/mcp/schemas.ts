@@ -34,6 +34,30 @@ export const fileWriteSchema = z.object({
   content: z.string(),
   expectedHash: z.string().regex(/^[a-f0-9]{64}$/).optional(),
 });
+export const editFileSchema = z.object({
+  path: z.string().min(1),
+  expectedHash: z.string().regex(/^[a-f0-9]{64}$/),
+  oldText: z.string().min(1).max(1024 * 1024),
+  newText: z.string().max(1024 * 1024),
+});
+export const addAssetSchema = z.object({
+  path: z.string().min(1),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']),
+  contentBase64: z.string().min(1).max(11_184_812),
+});
+export const searchFilesSchema = z.object({
+  query: z.string().min(1).max(500),
+  directory: z.string().min(1).optional(),
+  caseSensitive: z.boolean().optional(),
+  limit: z.number().int().min(1).max(100).optional(),
+});
+export const listCheckpointsSchema = z.object({
+  limit: z.number().int().min(1).max(100).optional(),
+});
+export const restoreCheckpointSchema = z.object({
+  checkpointId: z.string().regex(/^[0-9]{13}-[0-9a-f-]{36}$/),
+  confirm: z.literal(true),
+});
 export const terminalRunSchema = z.object({
   command: z.string().min(1).max(10_000),
   cwd: z.string().min(1).max(512).optional(),

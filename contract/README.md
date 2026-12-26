@@ -63,6 +63,11 @@ they must not provide arbitrary filesystem access.
 - `list_files`
 - `read_file`
 - `write_file`
+- `edit_file` (unique exact-text replacement guarded by required SHA-256)
+- `add_asset` (bounded image/diagram import with MIME, extension and content validation)
+- `search_files` (bounded literal search of project text)
+- `list_checkpoints`
+- `restore_checkpoint` (explicit confirmation; writes a safety checkpoint first)
 - `create_slide`
 - `reorder_slides`
 - `delete_slide`
@@ -84,6 +89,9 @@ than substituting placeholders. Text/PDF input is capped at 32 MB, video at
 `get_diagnostics` returns
 severity, project-relative source location and a short source excerpt when
 available; mock mode reports that LaTeX/Manim validation is unavailable.
+Authoring edits and slide deletion save bounded snapshots under the internal
+project checkpoint directory. MCP paths remain project-relative and exclude
+generated, VCS, dependency and checkpoint storage.
 
 ## Initial implementation boundary
 

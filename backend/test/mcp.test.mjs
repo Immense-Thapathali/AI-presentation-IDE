@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { createHash } from 'node:crypto';
-import { cp, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, symlink, truncate, writeFile } from 'node:fs/promises';
 import { Buffer } from 'node:buffer';
 import { existsSync } from 'node:fs';
 import path from 'node:path';
@@ -93,7 +93,7 @@ async function writeRealMetadata(fixture, slideId, pageCount = null) {
   return metadata;
 }
 
-test('registered MCP tools match the 20-tool contract', async (t) => {
+test('registered MCP tools match the contract', async (t) => {
   const fixture = path.join(repositoryRoot, 'fixtures/demo-lecture');
   const client = await createClient(t, fixture);
   const listed = await client.listTools();
@@ -101,7 +101,7 @@ test('registered MCP tools match the 20-tool contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 20);
+  assert.equal(names.length, 25);
 });
 
 test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {
@@ -339,7 +339,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   await client.connect(transport);
   t.after(async () => client.close());
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 20);
+  assert.equal(listed.tools.length, 25);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');
@@ -481,4 +481,338 @@ test('MCP happy paths and low-to-high video verification flow', async (t) => {
   });
   assert.equal(deleteDenied.isError, true);
   assert.equal(deleteDenied.structuredContent?.error.code, 'INVALID_REQUEST');
+});
+
+test('edit_file requires a current hash, edits one exact match, and restores from a checkpoint', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const sourcePath = path.join(fixture, 'slides', '001-title', 'slide.tex');
+  await writeFile(sourcePath, 'opening phrase; unique target; closing phrase\n');
+  const client = await createClient(t, fixture);
+  const read = await client.callTool({
+    name: 'read_file',
+    arguments: { path: 'slides/001-title/slide.tex' },
+  });
+  const hash = read.structuredContent?.hash;
+
+  const edited = await client.callTool({
+    name: 'edit_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      expectedHash: hash,
+      oldText: 'unique target',
+      newText: 'updated target',
+    },
+  });
+  assert.equal(edited.isError, false);
+  assert.equal(await readFile(sourcePath, 'utf8'), 'opening phrase; updated target; closing phrase\n');
+  assert.match(edited.structuredContent?.checkpointId, /^[0-9]{13}-[0-9a-f-]{36}$/);
+
+  const stale = await client.callTool({
+    name: 'edit_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      expectedHash: hash,
+      oldText: 'updated target',
+      newText: 'stale overwrite',
+    },
+  });
+  assert.equal(stale.isError, true);
+  assert.equal(stale.structuredContent?.error.code, 'CONFLICT');
+
+  const ambiguous = await client.callTool({
+    name: 'edit_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      expectedHash: edited.structuredContent?.hash,
+      oldText: 'phrase',
+      newText: 'replacement',
+    },
+  });
+  assert.equal(ambiguous.isError, true);
+  assert.equal(ambiguous.structuredContent?.error.code, 'EDIT_AMBIGUOUS');
+  const missing = await client.callTool({
+    name: 'edit_file',
+    arguments: {
+      path: 'slides/001-title/slide.tex',
+      expectedHash: edited.structuredContent?.hash,
+      oldText: 'missing fragment',
+      newText: 'replacement',
+    },
+  });
+  assert.equal(missing.isError, true);
+  assert.equal(missing.structuredContent?.error.code, 'EDIT_NOT_FOUND');
+
+  const listed = await client.callTool({ name: 'list_checkpoints', arguments: {} });
+  assert.equal(listed.isError, false);
+  assert.equal(listed.structuredContent?.checkpoints[0].id, edited.structuredContent?.checkpointId);
+  const restored = await client.callTool({
+    name: 'restore_checkpoint',
+    arguments: { checkpointId: edited.structuredContent?.checkpointId, confirm: true },
+  });
+  assert.equal(restored.isError, false);
+  assert.equal(await readFile(sourcePath, 'utf8'), 'opening phrase; unique target; closing phrase\n');
+  assert.ok(restored.structuredContent?.safetyCheckpointId);
+});
+
+test('add_asset validates media signatures, extensions, size and project paths', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const png = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 0, 1, 2, 3]);
+  const added = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: 'figures/imported.png',
+      mimeType: 'image/png',
+      contentBase64: png.toString('base64'),
+    },
+  });
+  assert.equal(added.isError, false, JSON.stringify(added.structuredContent));
+  assert.deepEqual(
+    await readFile(path.join(fixture, 'figures', 'imported.png')),
+    png,
+  );
+  const overwrite = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: 'figures/imported.png',
+      mimeType: 'image/png',
+      contentBase64: png.toString('base64'),
+    },
+  });
+  assert.equal(overwrite.isError, true);
+  assert.equal(overwrite.structuredContent?.error.code, 'ASSET_EXISTS');
+  const mismatch = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: 'figures/wrong.jpg',
+      mimeType: 'image/png',
+      contentBase64: png.toString('base64'),
+    },
+  });
+  assert.equal(mismatch.isError, true);
+  assert.equal(mismatch.structuredContent?.error.code, 'ASSET_INVALID');
+
+  const unsafeSvg = Buffer.from('<svg xmlns="http://www.w3.org/2000/svg"><script>alert(1)</script></svg>');
+  const rejectedSvg = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: 'figures/unsafe.svg',
+      mimeType: 'image/svg+xml',
+      contentBase64: unsafeSvg.toString('base64'),
+    },
+  });
+  assert.equal(rejectedSvg.isError, true);
+  assert.equal(rejectedSvg.structuredContent?.error.code, 'ASSET_INVALID');
+
+  const oversizedPng = Buffer.alloc(8 * 1024 * 1024 + 1);
+  Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).copy(oversizedPng);
+  const oversized = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: 'figures/too-large.png',
+      mimeType: 'image/png',
+      contentBase64: oversizedPng.toString('base64'),
+    },
+  });
+  assert.equal(oversized.isError, true);
+  assert.equal(oversized.structuredContent?.error.code, 'ASSET_TOO_LARGE');
+  const traversal = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: '../outside.png',
+      mimeType: 'image/png',
+      contentBase64: png.toString('base64'),
+    },
+  });
+  assert.equal(traversal.isError, true);
+  assert.equal(traversal.structuredContent?.error.code, 'INVALID_PATH');
+});
+
+test('MCP reserved path checks reject uppercase internal paths before lookup', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const internalDirectory = path.join(fixture, '.slideforge');
+  const internalFile = path.join(internalDirectory, 'internal-secret.txt');
+  await mkdir(path.join(internalDirectory, 'checkpoints'), { recursive: true });
+  await writeFile(internalFile, 'private checkpoint contents');
+  const checkpointId = '9999999999999-12345678-1234-1234-1234-123456789abc';
+  await writeFile(
+    path.join(internalDirectory, 'checkpoints', `${checkpointId}.json`),
+    JSON.stringify({
+      id: checkpointId,
+      createdAt: new Date().toISOString(),
+      operation: 'forged',
+      files: [{ path: '.SLIDEFORGE/internal-secret.txt', content: Buffer.from('overwritten').toString('base64') }],
+      replaceDirectories: [],
+      totalBytes: Buffer.byteLength('overwritten'),
+    }),
+  );
+  await mkdir(path.join(fixture, '.SLIDEFORGE'), { recursive: true });
+  await writeFile(
+    path.join(fixture, '.SLIDEFORGE', 'search-secret.txt'),
+    'private-search-term',
+  );
+  const client = await createClient(t, fixture);
+
+  const read = await client.callTool({
+    name: 'read_file',
+    arguments: { path: '.SLIDEFORGE/internal-secret.txt' },
+  });
+  assert.equal(read.isError, true);
+  assert.equal(read.structuredContent?.error.code, 'INVALID_PATH');
+  const write = await client.callTool({
+    name: 'write_file',
+    arguments: { path: '.SLIDEFORGE/new.txt', content: 'nope' },
+  });
+  assert.equal(write.isError, true);
+  assert.equal(write.structuredContent?.error.code, 'WRITE_FORBIDDEN');
+  const edit = await client.callTool({
+    name: 'edit_file',
+    arguments: {
+      path: '.SLIDEFORGE/internal-secret.txt',
+      expectedHash: createHash('sha256').update('private checkpoint contents').digest('hex'),
+      oldText: 'private',
+      newText: 'changed',
+    },
+  });
+  assert.equal(edit.isError, true);
+  assert.equal(edit.structuredContent?.error.code, 'WRITE_FORBIDDEN');
+  const asset = await client.callTool({
+    name: 'add_asset',
+    arguments: {
+      path: '.SLIDEFORGE/new.png',
+      mimeType: 'image/png',
+      contentBase64: Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]).toString('base64'),
+    },
+  });
+  assert.equal(asset.isError, true);
+  assert.equal(asset.structuredContent?.error.code, 'WRITE_FORBIDDEN');
+  const searchDirectory = await client.callTool({
+    name: 'search_files',
+    arguments: { query: 'private', directory: '.SLIDEFORGE' },
+  });
+  assert.equal(searchDirectory.isError, true);
+  assert.equal(searchDirectory.structuredContent?.error.code, 'INVALID_PATH');
+  const searchAll = await client.callTool({
+    name: 'search_files',
+    arguments: { query: 'private-search-term' },
+  });
+  assert.equal(searchAll.isError, false);
+  assert.equal(searchAll.structuredContent?.matches.length, 0);
+  const restore = await client.callTool({
+    name: 'restore_checkpoint',
+    arguments: { checkpointId, confirm: true },
+  });
+  assert.equal(restore.isError, true);
+  assert.equal(restore.structuredContent?.error.code, 'INVALID_PATH');
+  assert.equal(await readFile(internalFile, 'utf8'), 'private checkpoint contents');
+});
+
+test('same-path authoring calls serialize expectedHash and asset existence checks', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const sourcePath = path.join(fixture, 'slides', '001-title', 'slide.tex');
+  await writeFile(sourcePath, 'common edit target\n');
+  const client = await createClient(t, fixture);
+
+  const initialRead = await client.callTool({
+    name: 'read_file',
+    arguments: { path: 'slides/001-title/slide.tex' },
+  });
+  const expectedHash = initialRead.structuredContent?.hash;
+  const edits = await Promise.all([
+    client.callTool({
+      name: 'edit_file',
+      arguments: {
+        path: 'slides/001-title/slide.tex',
+        expectedHash,
+        oldText: 'common',
+        newText: 'first',
+      },
+    }),
+    client.callTool({
+      name: 'edit_file',
+      arguments: {
+        path: 'slides/001-title/slide.tex',
+        expectedHash,
+        oldText: 'common',
+        newText: 'second',
+      },
+    }),
+  ]);
+  assert.equal(edits.filter((result) => !result.isError).length, 1);
+  assert.equal(edits.find((result) => result.isError)?.structuredContent?.error.code, 'CONFLICT');
+
+  const writePath = path.join(fixture, 'concurrent-write.txt');
+  await writeFile(writePath, 'original');
+  const writeRead = await client.callTool({
+    name: 'read_file',
+    arguments: { path: 'concurrent-write.txt' },
+  });
+  const writes = await Promise.all(['first write', 'second write'].map((content) =>
+    client.callTool({
+      name: 'write_file',
+      arguments: { path: 'concurrent-write.txt', content, expectedHash: writeRead.structuredContent?.hash },
+    }),
+  ));
+  assert.equal(writes.filter((result) => !result.isError).length, 1);
+  assert.equal(writes.find((result) => result.isError)?.structuredContent?.error.code, 'CONFLICT');
+
+  const firstAsset = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 1]);
+  const secondAsset = Buffer.from([137, 80, 78, 71, 13, 10, 26, 10, 2]);
+  const assets = await Promise.all([firstAsset, secondAsset].map((content) =>
+    client.callTool({
+      name: 'add_asset',
+      arguments: {
+        path: 'figures/concurrent.png',
+        mimeType: 'image/png',
+        contentBase64: content.toString('base64'),
+      },
+    }),
+  ));
+  assert.equal(assets.filter((result) => !result.isError).length, 1);
+  assert.equal(assets.find((result) => result.isError)?.structuredContent?.error.code, 'ASSET_EXISTS');
+  const accepted = assets[0].isError ? secondAsset : firstAsset;
+  assert.ok((await readFile(path.join(fixture, 'figures', 'concurrent.png'))).equals(accepted));
+});
+
+test('search_files returns bounded project-text matches and rejects internal paths', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  await writeFile(path.join(fixture, 'search-notes.txt'), 'needle here\nsecond Needle\n');
+  await writeFile(path.join(fixture, 'large-search.txt'), 'x'.repeat(256 * 1024 + 1));
+  const client = await createClient(t, fixture);
+  const result = await client.callTool({
+    name: 'search_files',
+    arguments: { query: 'needle', limit: 10 },
+  });
+  assert.equal(result.isError, false);
+  assert.equal(result.structuredContent?.matches.length, 2);
+  assert.deepEqual(
+    result.structuredContent?.matches.map((match) => [match.path, match.line]),
+    [['search-notes.txt', 1], ['search-notes.txt', 2]],
+  );
+  assert.ok(result.structuredContent?.skippedFiles >= 1);
+  const internal = await client.callTool({
+    name: 'search_files',
+    arguments: { query: 'needle', directory: '.slideforge' },
+  });
+  assert.equal(internal.isError, true);
+  assert.equal(internal.structuredContent?.error.code, 'INVALID_PATH');
+});
+
+test('delete_slide checkpoints the slide and safe restore brings it back', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const deleted = await client.callTool({
+    name: 'delete_slide',
+    arguments: { slideId: '001-title', confirm: true },
+  });
+  assert.equal(deleted.isError, false);
+  assert.equal(await existsSync(path.join(fixture, 'slides', '001-title')), false);
+  const restored = await client.callTool({
+    name: 'restore_checkpoint',
+    arguments: { checkpointId: deleted.structuredContent?.checkpointId, confirm: true },
+  });
+  assert.equal(restored.isError, false, JSON.stringify(restored.structuredContent));
+  assert.equal(await existsSync(path.join(fixture, 'slides', '001-title', 'slide.json')), true);
+  const slides = await client.callTool({ name: 'list_slides', arguments: {} });
+  assert.ok(slides.structuredContent?.slides.some((slide) => slide.id === '001-title'));
 });

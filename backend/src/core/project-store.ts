@@ -10,7 +10,7 @@ export interface ProjectStore {
   writeTextAtomic(path: string, contents: string): Promise<void>;
   writeBinaryAtomic(path: string, contents: Uint8Array): Promise<void>;
   exists(path: string): Promise<boolean>;
-  listFiles(directory?: string): Promise<string[]>;
+  listFiles(directory?: string, limit?: number): Promise<string[]>;
   removeFile(path: string): Promise<void>;
   removeEmptyDirectory(directory: string): Promise<void>;
   removeDirectory(directory: string): Promise<void>;
