@@ -29,6 +29,31 @@ provided.
 In the live workspace, **Build all** runs the project build job, reports its
 progress, and refreshes slide statuses when it completes.
 
+## Desktop development
+
+The Electron wrapper launches an isolated live frontend/backend pair without
+affecting the browser development server:
+
+```powershell
+npm run desktop:dev
+```
+
+Desktop development requires Node.js 22.12 or newer; browser development keeps
+the Node.js 20.19 minimum above.
+It opens Paper OS in a context-isolated, sandboxed Electron window and keeps
+its demo project under `%USERPROFILE%\.paper-os\desktop-dev\demo-lecture`.
+The desktop backend defaults to mock builds; set
+`$env:SLIDEFORGE_BUILDER = 'real'` before launching to opt into real builds.
+Run `npm run desktop:smoke` for a one-shot renderer/security check.
+
+This is a development wrapper, not a distributable installer; there is
+intentionally no packaging command yet. Distribution needs a packaged
+frontend/backend runtime and a supported, redistributable toolchain. The
+desktop entry rejects startup without its development server rather than
+presenting a broken packaged app. See
+[the managed toolchain guide](./docs/TOOLCHAIN.md#scope-and-release-cautions)
+before planning distribution.
+
 ## Managed build toolchain
 
 Windows x64 users can install a pinned, per-user Python/Manim/LaTeX toolchain
