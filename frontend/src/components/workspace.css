@@ -2,6 +2,10 @@
   grid-template-columns: auto minmax(110px, 1fr) auto auto auto;
 }
 
+.slideforge-studio {
+  min-width: 0;
+}
+
 .studio-actions {
   align-items: center;
   white-space: nowrap;
@@ -25,6 +29,7 @@
 
 .studio-workspace .resizable-workspace {
   height: 100%;
+  min-width: 0;
 }
 
 .studio-console {
@@ -56,4 +61,23 @@
   text-align: center;
   color: var(--text-2);
   overflow-wrap: anywhere;
+}
+
+@media (max-width: 900px) {
+  .slideforge-studio .studio-bar {
+    height: auto;
+    min-height: 40px;
+    flex: 0 0 auto;
+    grid-template-columns: auto minmax(0, 1fr) auto auto;
+    row-gap: 6px;
+    padding-block: 6px;
+  }
+
+  .slideforge-studio .studio-bar .studio-actions {
+    display: flex;
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+    justify-content: flex-start;
+    white-space: normal;
+  }
 }

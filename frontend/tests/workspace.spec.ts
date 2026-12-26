@@ -29,6 +29,52 @@ test('renders built mock PDF and exposes keyboard-resizable panels at 1100px', a
   await page.screenshot({ path: '../docs/progress/screens/f2-workspace.png' })
 })
 
+test('keeps workspace actions and split navigation reachable at 850px', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 850, height: 760 })
+  await openWorkspace(page)
+
+  const controls = page.getByRole('navigation', { name: 'Workspace controls' })
+  for (const name of [
+    'Build slide',
+    'Build all',
+    'Theme',
+    'Export',
+    'Settings',
+    'Command palette',
+    'Present',
+  ]) {
+    await expect(
+      controls.getByRole('button', { name, exact: true }),
+    ).toBeInViewport({ ratio: 1 })
+  }
+  const viewPreset = controls.getByRole('combobox', { name: 'View preset' })
+  await expect(viewPreset).toBeInViewport({ ratio: 1 })
+  await expect(
+    page.getByRole('button', { name: 'Present', exact: true }),
+  ).toBeEnabled()
+  expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
+    850,
+  )
+  const workspaceWidth = await page
+    .locator('.studio-workspace')
+    .evaluate((element) => ({
+      client: element.clientWidth,
+      scroll: element.scrollWidth,
+    }))
+  expect(workspaceWidth.scroll).toBeLessThanOrEqual(workspaceWidth.client)
+
+  await viewPreset.selectOption('code')
+  await expect(page.locator('.cm-content')).toBeVisible()
+  await viewPreset.selectOption('split')
+  const separator = page.getByRole('separator', { name: 'Resize slides panel' })
+  await separator.focus()
+  const before = await separator.getAttribute('aria-valuenow')
+  await separator.press('ArrowRight')
+  await expect(separator).not.toHaveAttribute('aria-valuenow', before ?? '')
+})
+
 test('opens a nested file, saves a change and jumps to its mock diagnostic', async ({
   page,
 }) => {
