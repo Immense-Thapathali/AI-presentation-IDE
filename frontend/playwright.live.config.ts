@@ -22,7 +22,11 @@ export default defineConfig({
   ],
   webServer: {
     command: `npm run dev -- --mode live --host 127.0.0.1 --port ${port} --strictPort --bypass-lock`,
-    env: { VITE_API_MODE: 'live', VITE_API_BASE_URL: '' },
+    env: {
+      VITE_API_MODE: 'live',
+      VITE_API_BASE_URL: '',
+      VITE_DEMO_PROJECT_PATH: process.env.VITE_DEMO_PROJECT_PATH,
+    },
     url: baseURL,
     reuseExistingServer: false,
   },

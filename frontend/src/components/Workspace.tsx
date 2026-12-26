@@ -436,7 +436,9 @@ export function Workspace() {
         </a>
         <div className="project-title">
           <strong>{project?.manifest.title ?? 'Slide'}</strong>
-          <small>{loadedPath ? `Paper OS · ${loadedPath}` : 'Paper OS · Slide'}</small>
+          <small>
+            {loadedPath ? `Paper OS · ${loadedPath}` : 'Paper OS · Slide'}
+          </small>
         </div>
         <span role="status">
           <Badge tone={mock ? 'warning' : 'muted'}>

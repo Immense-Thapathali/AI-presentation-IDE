@@ -88,6 +88,10 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     process.env.SLIDEFORGE_LIVE_DISPOSABLE,
     'Start B3 with a disposable demo copy and opt in with SLIDEFORGE_LIVE_DISPOSABLE=1.',
   ).toBe('1')
+  expect(
+    process.env.VITE_DEMO_PROJECT_PATH,
+    'Point the live UI at the same disposable project copy used by B3.',
+  ).toBeTruthy()
 
   const events = await watchJobEvents(page)
   const controls = page.getByRole('navigation', { name: 'Workspace controls' })
@@ -239,7 +243,9 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       name: 'Presentation preflight',
     })
     await preflight.getByLabel('Slide depth').selectOption('core')
-    await expect(preflight.getByText('2 of 4 slides available')).toBeVisible()
+    await expect(preflight.getByText('4 of 4 slides available')).toBeVisible()
+    await expect(preflight.getByText('Magnetic Flux')).toBeVisible()
+    await expect(preflight.getByText('Summary')).toBeVisible()
     await expect(preflight.getByLabel('Start in fullscreen')).toBeChecked()
     await preflight.getByRole('button', { name: 'Start presentation' }).click()
     await expect(page).toHaveURL(/\/present$/)
@@ -268,23 +274,34 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     ])
     await expect(monitor).toHaveURL(/\/presenter-view\?session=/)
     await expect(
-      monitor.getByText('Slide 1 / 2', { exact: true }),
+      monitor.getByText('Slide 1 / 4', { exact: true }),
     ).toBeVisible()
     await expect(
       monitor.getByRole('timer', { name: 'Elapsed time' }),
     ).toBeVisible()
     await page.bringToFront()
     await page.keyboard.press('ArrowRight')
-    await expect(page.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
+    await expect(page.getByText('Slide 2 / 4', { exact: true })).toBeVisible()
     await expect(
-      monitor.getByText('Slide 2 / 2', { exact: true }),
+      monitor.getByText('Slide 2 / 4', { exact: true }),
     ).toBeVisible()
-    const notes = 'Build the equation across the overlays'
+    const notes =
+      'Flux measures how much of the magnetic field passes through a surface.'
     await expect(audienceNotes).toContainText(notes)
     await expect(
       monitor.getByRole('complementary', { name: 'Speaker notes' }),
     ).toContainText(notes)
-    await expect(page.getByText('Page 1 / 3', { exact: true })).toBeVisible()
+    await expect(
+      page.getByRole('img', { name: 'Magnetic Flux, page 1 of 1' }),
+    ).toBeVisible()
+    await page.keyboard.press('ArrowRight')
+    const firstOverlay = "Faraday's Law, page 1 of 3"
+    await expect(page.getByRole('img', { name: firstOverlay })).toBeVisible()
+    await expect(
+      monitor
+        .getByRole('region', { name: 'Current slide' })
+        .getByRole('img', { name: firstOverlay }),
+    ).toBeVisible()
     await page.keyboard.press('ArrowRight')
     const overlay = "Faraday's Law, page 2 of 3"
     await expect(page.getByRole('img', { name: overlay })).toBeVisible()
