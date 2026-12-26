@@ -41,7 +41,11 @@ test('demo lecture has six ordered slides with source files separated from build
   assert.match(dataFigure, /FIG_OUT/);
   const sourceFiles = await readdir(path.join(root, 'slides/004-coil-demo'));
   assert.ok(sourceFiles.includes('scene.py'));
-  assert.ok(!sourceFiles.includes('build'));
+  assert.ok(sourceFiles.includes('build'));
+  const buildFiles = await readdir(
+    path.join(root, 'slides/004-coil-demo/build'),
+  );
+  assert.ok(buildFiles.includes('meta.json'));
 });
 
 test('project service opens the checked-in demo lecture fixture from disk', async () => {
@@ -50,4 +54,36 @@ test('project service opens the checked-in demo lecture fixture from disk', asyn
   assert.equal(project.manifest.title, 'Electromagnetic Induction');
   assert.equal(project.slides.length, 6);
   assert.equal(project.slides[3].type, 'video');
+});
+
+test('Maxwell demo includes ten ordered slides with real build outputs', async () => {
+  const maxwellRoot = fileURLToPath(new URL('../../fixtures/maxwell-equations/', import.meta.url));
+  const manifest = JSON.parse(await readFile(path.join(maxwellRoot, 'slideforge.json'), 'utf8'));
+  assert.equal(manifest.title, "Maxwell's Equations — Paper OS Demo");
+  assert.equal(manifest.slides.length, 10);
+
+  const project = await new ProjectService(await NodeProjectStore.open(maxwellRoot)).open();
+  assert.equal(project.slides.length, 10);
+  assert.equal(project.slides[8].type, 'video');
+  assert.equal(project.slides[8].verified, true);
+
+  for (const id of manifest.slides) {
+    const directory = path.join(maxwellRoot, 'slides', id);
+    const slide = JSON.parse(await readFile(path.join(directory, 'slide.json'), 'utf8'));
+    assert.equal(slide.id, id);
+    if (slide.type === 'text') {
+      await readFile(path.join(directory, slide.source), 'utf8');
+      const pdf = await readFile(path.join(directory, 'build', 'slide.pdf'));
+      assert.equal(pdf.subarray(0, 4).toString('ascii'), '%PDF');
+      const build = JSON.parse(await readFile(path.join(directory, 'build', 'meta.json'), 'utf8'));
+      assert.equal(build.builderMode, 'real');
+      assert.ok(build.pageCount >= 1);
+    } else {
+      await readFile(path.join(directory, slide.scene), 'utf8');
+      const highVideo = await readFile(path.join(directory, 'build', 'scene.high.mp4'));
+      const lowVideo = await readFile(path.join(directory, 'build', 'scene.low.mp4'));
+      assert.equal(highVideo.subarray(4, 8).toString('ascii'), 'ftyp');
+      assert.equal(lowVideo.subarray(4, 8).toString('ascii'), 'ftyp');
+    }
+  }
 });

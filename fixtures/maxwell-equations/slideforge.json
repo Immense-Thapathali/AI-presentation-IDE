@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "title": "Maxwell's Equations — Paper OS Demo",
+  "author": "Paper OS",
+  "slides": [
+    "001-maxwell-s-equations-the-rules-of-electromagnetism",
+    "002-a-field-theory-with-four-rules",
+    "003-source-first-the-four-local-laws",
+    "004-gauss-law-charge-is-an-electric-source",
+    "005-gauss-law-for-magnetism-no-isolated-poles",
+    "006-faraday-law-changing-b-induces-e",
+    "007-ampere-maxwell-law-current-and-changing-e-make-b",
+    "008-together-the-laws-make-electromagnetic-waves",
+    "009-watch-the-fields-travel-together",
+    "010-one-system-four-takeaways"
+  ],
+  "settings": {
+    "aspectRatio": "16:9",
+    "previewVideoQuality": "low",
+    "finalVideoQuality": "high"
+  }
+}

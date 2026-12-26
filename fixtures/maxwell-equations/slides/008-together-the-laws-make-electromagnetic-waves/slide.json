@@ -1,0 +1,11 @@
+{
+  "id": "008-together-the-laws-make-electromagnetic-waves",
+  "title": "Together, the laws make electromagnetic waves",
+  "notes": "In a charge-free, current-free vacuum, use the two curl laws in succession: curl Faraday, then substitute the Ampere–Maxwell curl. With div E equal zero, the vector identity reduces to the wave equation. Note that E and B are transverse and mutually linked; their speed is c.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

@@ -1,0 +1,14 @@
+{
+  "id": "009-watch-the-fields-travel-together",
+  "title": "Watch the fields travel together",
+  "notes": "Play the animation once without interruption. On replay, point out the shared phase and the perpendicular field directions: propagation is +x, the electric field oscillates along y, and the magnetic field along z. The plotted amplitudes and units are normalized for clarity.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "video",
+  "scene": "scene.py",
+  "sceneClass": "EMWaveScene",
+  "caption": "A transverse plane-wave sketch in normalized units: E_y and B_z oscillate in phase as the wave travels along +x.",
+  "verified": true,
+  "verifiedSourceHash": "c0402fef70bc7d3a49c5974808055db0ba3430cebbb7a1281a15feeb6701f8ed"
+}

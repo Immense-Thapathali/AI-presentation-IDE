@@ -10,10 +10,16 @@ import { api, apiMode, ApiClientError } from '../api'
 import { useWorkspaceStore } from '../store/workspace'
 import { Welcome } from './Welcome'
 
+const initialLoad = useWorkspaceStore.getState().load
+
 describe('Welcome', () => {
   beforeEach(() => {
     localStorage.clear()
-    useWorkspaceStore.setState({ error: null, loading: false })
+    useWorkspaceStore.setState({
+      error: null,
+      loading: false,
+      load: initialLoad,
+    })
   })
 
   afterEach(() => {
@@ -29,6 +35,15 @@ describe('Welcome', () => {
     expect(
       screen.getByRole('button', { name: /Open demo project/ }),
     ).toBeInTheDocument()
+    if (apiMode === 'live') {
+      expect(
+        screen.getByRole('button', { name: 'Open Maxwell demo' }),
+      ).toBeInTheDocument()
+    } else {
+      expect(
+        screen.queryByRole('button', { name: 'Open Maxwell demo' }),
+      ).not.toBeInTheDocument()
+    }
     expect(
       screen.getByRole('button', { name: 'Create project' }),
     ).toBeInTheDocument()
@@ -38,6 +53,20 @@ describe('Welcome', () => {
     expect(screen.getByText('No recent projects')).toBeInTheDocument()
     expect(screen.getByLabelText('New project path')).toHaveValue(
       './new-lecture',
+    )
+  })
+
+  it('opens the seeded Maxwell project in live mode', () => {
+    if (apiMode !== 'live') return
+    const load = vi.fn()
+    useWorkspaceStore.setState({ load })
+    render(<Welcome />)
+
+    fireEvent.click(screen.getByRole('button', { name: 'Open Maxwell demo' }))
+
+    expect(load).toHaveBeenCalledWith(
+      import.meta.env.VITE_DEMO_MAXWELL_PROJECT_PATH ||
+        './fixtures/maxwell-equations',
     )
   })
 

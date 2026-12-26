@@ -1,0 +1,11 @@
+{
+  "id": "007-ampere-maxwell-law-current-and-changing-e-make-b",
+  "title": "Ampere-Maxwell law: current and changing E make B",
+  "notes": "Start with the familiar current term: steady current circulates magnetic field. Then point to the displacement-current term: even between capacitor plates, where no charge crosses the gap, changing electric flux contributes to magnetic circulation. This closes the apparent inconsistency and preserves charge conservation.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

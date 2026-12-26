@@ -1,0 +1,11 @@
+{
+  "id": "005-gauss-law-for-magnetism-no-isolated-poles",
+  "title": "Gauss law for magnetism: no isolated poles",
+  "notes": "Contrast magnetic field lines with electric field lines: a positive electric charge can be a source and a negative charge a sink, whereas ordinary magnetic field lines form closed loops. Clarify that zero net flux applies to a closed surface; an open surface can have nonzero magnetic flux.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

@@ -1,6 +1,6 @@
 import { useState } from 'react'
 import { navigate } from '../routing'
-import { FolderOpen, Plus, Presentation } from 'lucide-react'
+import { Atom, FolderOpen, Plus, Presentation } from 'lucide-react'
 import { Field } from '../components/Field'
 import { Button, Badge, EmptyState, Spinner } from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
@@ -12,6 +12,11 @@ const demoPath =
   apiMode === 'mock'
     ? './demo-lecture'
     : import.meta.env.VITE_DEMO_PROJECT_PATH || './fixtures/demo-lecture'
+const maxwellDemoPath =
+  apiMode === 'live'
+    ? import.meta.env.VITE_DEMO_MAXWELL_PROJECT_PATH ||
+      './fixtures/maxwell-equations'
+    : null
 function recentProjects(): string[] {
   try {
     const parsed: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]')
@@ -138,6 +143,15 @@ export function Welcome() {
               <Presentation aria-hidden="true" size={16} />
               Open demo project
             </Button>
+            {maxwellDemoPath && (
+              <Button
+                disabled={loading}
+                onClick={() => void enter(maxwellDemoPath)}
+              >
+                <Atom aria-hidden="true" size={16} />
+                Open Maxwell demo
+              </Button>
+            )}
           </section>
           <section className="welcome-card">
             <Plus aria-hidden="true" />

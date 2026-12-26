@@ -3,12 +3,11 @@
 ## Branch status
 
 - Branch: `gemini/f2-editor-milestone`
-- Latest implementation commit: `9ee0c85` (`feat: add safe MCP authoring and checkpoints`)
-- Latest handoff commit before this update: `af04b64` (`docs: update Paper OS branch handoff`)
+- Latest MCP implementation before the Maxwell demo: `9ee0c85`
+- Previous handoff update: `ac2d8e0`
 - Follow-up commits are pushed to `origin/gemini/f2-editor-milestone`.
 - No pull request was requested.
-- This document records follow-up work. The features below are not implemented
-  by this documentation-only change.
+- This handoff records delivered work and remaining follow-up tasks.
 
 ## What this branch delivers
 
@@ -100,17 +99,30 @@ In branch order after `main`:
   wrapper currently uses mock mode by default.
 - Earlier baseline checks: frontend typecheck, lint, 18 unit tests, production
   build and serial E2E (19) passed.
-- Known caveat from previous full runs: the full backend suite had a
-  real-toolchain timeout and a fixture test affected by generated build outputs.
+- A previous full backend run timed out on real-toolchain checks. The fixture
+  test's stale assertion about source/output placement is corrected now; the
+  targeted fixture suite passes with committed build outputs present.
 - On 2026-12-26, an agent used the project MCP stdio tools to create and build
-  a 10-slide Maxwell deck in a temporary project (nine LaTeX slides and one
-  Manim video). All slides reported ready, final diagnostics were empty, and
-  the video was rendered at high quality and verified in the workspace. The
-  temporary deck is not committed and is not a setup prerequisite.
+  a 10-slide Maxwell deck (nine LaTeX slides and one Manim video). All slides
+  reported ready, final diagnostics were empty, and the video was rendered at
+  high quality and verified in the workspace. Its sources, PDFs, poster, and
+  low/high video outputs are now checked in at `fixtures/maxwell-equations`;
+  Welcome offers it as a live demo and the development launchers use editable
+  copies outside the repository.
 - The registered host MCP route failed before initialization with
   `MODULE_NOT_FOUND`; direct connection to the backend CLI MCP server with the
   installed SDK worked. The agent used a process-scoped real-builder setting;
   no global toolchain setting was changed.
+- The Maxwell demo was opened through its new Welcome button in a real browser.
+  All ten slides reported ready; the changed wave-equation slide was rebuilt
+  with real LaTeX after correcting a speaker-note typo. The resulting PDF and
+  matching metadata are included in the fixture.
+- Validation for the Maxwell demo addition: `node --test
+  backend/test/fixture.test.mjs` (3 passed); focused Welcome tests in mock and
+  live API modes (4 passed in each); frontend production build and targeted
+  lint passed. `npm run desktop:smoke` also passed and seeded the Maxwell
+  project in the per-user desktop folder. All app servers were stopped after
+  testing.
 
 ## Next-agent plan
 
@@ -166,12 +178,24 @@ support until those are validated.
   project tools, and exercise authoring plus preview against an isolated
   temporary project. Do not rely on a manual SDK workaround as the final fix.
 
+### Next - Keep the Maxwell demo reproducible
+
+- Run `node --test backend/test/fixture.test.mjs` when changing the Maxwell
+  sample, and verify both its checked-in source and saved real outputs.
+- Regenerate PDFs and Manim media only with the real toolchain; do not replace
+  these sample artifacts with mock output.
+- Keep Welcome's Maxwell demo path pointed at a disposable seeded copy so
+  normal editing and builds never modify the checked-in fixture.
+
 ### Next - Continue UI refinement
 
 - Keep the Paper OS design system and the source-first Slide workflow.
 - Source code is already available through the workspace `View preset`
   (`Split` or `Code only`); avoid adding a duplicate source-view control unless
   usability testing shows the existing preset is not discoverable.
+- Revisit the Manim preview sizing/fit in split and preview-only layouts at
+  common viewport widths; confirm the video is legible without unwanted
+  clipping or letterboxing.
 - Prioritize a real-user pass over welcome/open/create, editing and autosave,
   rebuild/preview, video preview, presenter, and export flows.
 - Tablet-width workspace actions are fixed in `6b15922`; continue with

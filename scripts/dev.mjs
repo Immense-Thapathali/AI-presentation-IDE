@@ -20,6 +20,7 @@ const require = createRequire(path.join(repoRoot, 'frontend', 'package.json'));
 const viteCli = path.resolve(path.dirname(require.resolve('vite')), '../../bin/vite.js');
 const tempRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-dev-'));
 const projectPath = path.join(tempRoot, 'demo-lecture');
+const maxwellProjectPath = path.join(tempRoot, 'maxwell-equations');
 const children = new Set();
 const services = [];
 const childExits = new Map();
@@ -122,6 +123,7 @@ async function stopChildren(signal) {
 
 try {
   await cp(path.join(repoRoot, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  await cp(path.join(repoRoot, 'fixtures/maxwell-equations'), maxwellProjectPath, { recursive: true });
   await runNpm(['run', 'build', '--workspace', '@slideforge/backend']);
 
   const backend = start(
@@ -145,6 +147,8 @@ try {
         ...process.env,
         VITE_API_MODE: 'live',
         VITE_DEMO_PROJECT_PATH: process.env.VITE_DEMO_PROJECT_PATH || projectPath,
+        VITE_DEMO_MAXWELL_PROJECT_PATH:
+          process.env.VITE_DEMO_MAXWELL_PROJECT_PATH || maxwellProjectPath,
       },
       true,
       path.join(repoRoot, 'frontend'),

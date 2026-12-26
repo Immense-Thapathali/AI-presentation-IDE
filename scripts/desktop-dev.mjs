@@ -36,6 +36,12 @@ const projectPath = path.join(
   'desktop-dev',
   'demo-lecture',
 )
+const maxwellProjectPath = path.join(
+  os.homedir(),
+  '.paper-os',
+  'desktop-dev',
+  'maxwell-equations',
+)
 const backendPort = '4318'
 const frontendPort = '5174'
 const backendUrl = `http://127.0.0.1:${backendPort}`
@@ -143,6 +149,16 @@ try {
       recursive: true,
     })
   }
+  try {
+    await access(maxwellProjectPath)
+  } catch (error) {
+    if (error?.code !== 'ENOENT') throw error
+    await cp(
+      path.join(repoRoot, 'fixtures', 'maxwell-equations'),
+      maxwellProjectPath,
+      { recursive: true },
+    )
+  }
 
   const backend = start(
     process.execPath,
@@ -176,6 +192,7 @@ try {
       VITE_API_MODE: 'live',
       VITE_API_PROXY_TARGET: backendUrl,
       VITE_DEMO_PROJECT_PATH: projectPath,
+      VITE_DEMO_MAXWELL_PROJECT_PATH: maxwellProjectPath,
     },
     path.join(repoRoot, 'frontend'),
   )

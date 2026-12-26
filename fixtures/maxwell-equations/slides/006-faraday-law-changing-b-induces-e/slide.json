@@ -1,0 +1,11 @@
+{
+  "id": "006-faraday-law-changing-b-induces-e",
+  "title": "Faraday law: changing B induces E",
+  "notes": "Walk through a bar magnet moving toward a conducting loop: the magnetic flux through the loop changes, so a circulating electric field appears and drives current. The minus sign is Lenz law: induced effects oppose the change in flux, not necessarily the original field.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

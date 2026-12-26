@@ -1,0 +1,11 @@
+{
+  "id": "001-maxwell-s-equations-the-rules-of-electromagnetism",
+  "title": "Maxwell’s Equations: The Rules of Electromagnetism",
+  "notes": "Open with the big idea: electricity and magnetism are not separate topics but one field theory. Invite students to listen for how sources create fields and how changing fields create one another.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

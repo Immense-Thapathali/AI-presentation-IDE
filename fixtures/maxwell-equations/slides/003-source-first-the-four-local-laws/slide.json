@@ -1,0 +1,11 @@
+{
+  "id": "003-source-first-the-four-local-laws",
+  "title": "Source-first: the four local laws",
+  "notes": "Read each line from left to right. Divergence measures local sources or sinks; curl measures local circulation. State that these are SI equations in vacuum, with material response represented through charge and current densities.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

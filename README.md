@@ -29,6 +29,12 @@ provided.
 In the live workspace, **Build all** runs the project build job, reports its
 progress, and refreshes slide statuses when it completes.
 
+The live Welcome page offers two disposable demos: the electromagnetic
+induction starter and a 10-slide Maxwell's equations deck with real LaTeX
+outputs and a rendered Manim wave animation. The Maxwell project sources and
+sample outputs are in [`fixtures/maxwell-equations`](./fixtures/maxwell-equations);
+the development launchers seed editable copies outside the repository.
+
 ## Desktop development
 
 The Electron wrapper launches an isolated live frontend/backend pair without
@@ -41,7 +47,8 @@ npm run desktop:dev
 Desktop development requires Node.js 22.12 or newer; browser development keeps
 the Node.js 20.19 minimum above.
 It opens Paper OS in a context-isolated, sandboxed Electron window and keeps
-its demo project under `%USERPROFILE%\.paper-os\desktop-dev\demo-lecture`.
+editable copies of the induction and Maxwell demos under
+`%USERPROFILE%\.paper-os\desktop-dev\`.
 The desktop backend defaults to mock builds; set
 `$env:SLIDEFORGE_BUILDER = 'real'` before launching to opt into real builds.
 Run `npm run desktop:smoke` for a one-shot renderer/security check.

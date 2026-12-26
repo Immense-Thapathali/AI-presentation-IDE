@@ -1,0 +1,11 @@
+{
+  "id": "004-gauss-law-charge-is-an-electric-source",
+  "title": "Gauss law: charge is an electric source",
+  "notes": "Emphasize that the integral is over a closed surface and depends only on the enclosed net charge. Use a spherical Gaussian surface around a point charge: symmetry makes E constant and radial, so E times area equals q over epsilon-zero. The surface is a calculation tool, not a physical membrane.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}

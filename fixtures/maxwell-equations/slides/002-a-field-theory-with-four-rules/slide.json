@@ -1,0 +1,11 @@
+{
+  "id": "002-a-field-theory-with-four-rules",
+  "title": "A field theory with four rules",
+  "notes": "Frame Maxwell as a local field theory: charges and currents shape fields nearby; fields also evolve and induce each other. Preview the four questions: where E begins, whether B begins, how B changes E, and how current plus changing E make B.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "type": "text",
+  "source": "slide.tex",
+  "override": null
+}
