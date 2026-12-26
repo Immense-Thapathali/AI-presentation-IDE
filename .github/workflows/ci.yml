@@ -6,40 +6,234 @@ on:
     tags: ['v*']
   pull_request:
     branches: [main]
+  merge_group:
+  schedule:
+    # Weekly drift & vulnerability check (Mondays 06:00 UTC)
+    - cron: '0 6 * * 1'
   workflow_dispatch:
 
-permissions:
-  contents: read
+# Zero permissions by default; grant least-privilege scopes per job
+permissions: {}
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
-  cancel-in-progress: true
+  # event_name keeps scheduled/manual runs from displacing queued push runs
+  group: ${{ github.workflow }}-${{ github.event_name }}-${{ github.event.pull_request.number || github.ref }}
+  cancel-in-progress: ${{ github.event_name == 'pull_request' }}
+
+env:
+  FORCE_COLOR: '1'
+  NPM_CONFIG_AUDIT: 'false'
+  NPM_CONFIG_FUND: 'false'
 
 jobs:
-  frontend:
-    name: Frontend checks
+  security:
+    name: Security & dependency checks
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 15
+    permissions:
+      contents: read
+      pull-requests: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Dependency review (PRs and merge queue)
+        if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
+        with:
+          base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          head-ref: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+          fail-on-severity: high
+          # deny-licenses is deprecated upstream; plan a move to allow-licenses
+          deny-licenses: GPL-3.0-only, GPL-3.0-or-later, AGPL-3.0-only, AGPL-3.0-or-later
+
+      - name: Check for committed secrets or env files
+        run: |
+          leaked=$(git ls-files | grep -E '(^|/)\.env(\.[^/]+)?$|\.(pem|key|p12|pfx)$' | grep -Ev '\.env\.(example|sample|template)$' || true)
+          if [ -n "$leaked" ]; then
+            echo "::error::Sensitive or environment files tracked in git:"
+            echo "$leaked"
+            exit 1
+          fi
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Audit production dependencies (moderate+)
+        run: npm audit --omit=dev --audit-level=moderate
+
+      - name: Audit all workspace dependencies (high+)
+        run: npm audit --audit-level=high
+
+  contracts:
+    name: API, Schema & MCP contracts
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install workspace dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci
+
+      - name: Validate OpenAPI, JSON Schemas, and MCP contracts
+        working-directory: backend
+        run: |
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { access, readFile } from 'node:fs/promises';
+          import path from 'node:path';
+          import { parseDocument } from 'yaml';
+
+          function resolvePointer(root, pointer) {
+            const parts = pointer
+              .slice(2)
+              .split('/')
+              .map((p) => p.replace(/~1/g, '/').replace(/~0/g, '~'));
+            let cur = root;
+            for (const part of parts) {
+              assert(
+                cur !== null && typeof cur === 'object' && Object.hasOwn(cur, part),
+                `Broken internal $ref: ${pointer}`,
+              );
+              cur = cur[part];
+            }
+          }
+
+          async function checkRefs(node, root, baseDir) {
+            if (!node || typeof node !== 'object') return;
+            if (Array.isArray(node)) {
+              for (const item of node) await checkRefs(item, root, baseDir);
+              return;
+            }
+            if (typeof node.$ref === 'string') {
+              if (node.$ref.startsWith('#/')) {
+                resolvePointer(root, node.$ref);
+              } else if (!/^https?:\/\//.test(node.$ref)) {
+                const [relFile] = node.$ref.split('#');
+                await access(path.resolve(baseDir, relFile));
+              }
+            }
+            for (const val of Object.values(node)) {
+              await checkRefs(val, root, baseDir);
+            }
+          }
+
+          // 1. Validate JSON Schemas
+          const schemaFiles = [
+            '../contract/schemas/slide.schema.json',
+            '../contract/schemas/slideforge.schema.json',
+          ];
+
+          for (const file of schemaFiles) {
+            const schema = JSON.parse(await readFile(file, 'utf8'));
+            assert(schema && typeof schema === 'object' && !Array.isArray(schema), `${file} must be a JSON object`);
+            assert(schema.type || schema.$defs || schema.definitions || schema.oneOf || schema.anyOf, `${file} lacks root schema keywords`);
+            await checkRefs(schema, schema, path.dirname(file));
+            console.log(`Valid JSON Schema: ${file}`);
+          }
+
+          // 2. Validate MCP tool definitions
+          const mcpFile = '../contract/mcp-tools.json';
+          const mcp = JSON.parse(await readFile(mcpFile, 'utf8'));
+          const tools = Array.isArray(mcp) ? mcp : mcp?.tools;
+          assert(Array.isArray(tools) && tools.length > 0, `${mcpFile} must define at least one MCP tool`);
+
+          const toolNames = new Set();
+          for (const tool of tools) {
+            assert(typeof tool.name === 'string' && tool.name.trim().length > 0, 'MCP tool missing name');
+            assert(!toolNames.has(tool.name), `Duplicate MCP tool name: ${tool.name}`);
+            toolNames.add(tool.name);
+            assert(typeof tool.description === 'string' && tool.description.trim().length > 0, `MCP tool "${tool.name}" missing description`);
+            if (tool.inputSchema !== undefined) {
+              assert(tool.inputSchema && typeof tool.inputSchema === 'object', `MCP tool "${tool.name}" has invalid inputSchema`);
+            }
+          }
+          console.log(`Valid MCP contract: ${toolNames.size} unique tools`);
+
+          // 3. Validate OpenAPI structure, operationIds, and $refs
+          const openapiPath = '../contract/openapi.yaml';
+          const doc = parseDocument(await readFile(openapiPath, 'utf8'), { uniqueKeys: true });
+          if (doc.errors.length > 0) {
+            throw new AggregateError(doc.errors, 'OpenAPI YAML syntax validation failed.');
+          }
+          for (const warning of doc.warnings) {
+            console.warn(`OpenAPI YAML warning: ${warning.message}`);
+          }
+
+          const spec = doc.toJS();
+          assert(typeof spec?.openapi === 'string' && /^3\.\d+\.\d+/.test(spec.openapi), 'OpenAPI must declare a valid 3.x version');
+          assert(spec?.info?.title && spec?.info?.version, 'OpenAPI info.title and info.version are required');
+          assert(spec?.paths && Object.keys(spec.paths).length > 0, 'OpenAPI must define at least one path');
+
+          const httpMethods = new Set(['get', 'put', 'post', 'delete', 'options', 'head', 'patch', 'trace']);
+          const operationIds = new Set();
+          for (const [route, item] of Object.entries(spec.paths)) {
+            if (!item || typeof item !== 'object') continue;
+            for (const [method, op] of Object.entries(item)) {
+              if (!httpMethods.has(method.toLowerCase()) || !op || typeof op !== 'object') continue;
+              assert(op.responses && Object.keys(op.responses).length > 0, `${method.toUpperCase()} ${route} missing responses`);
+              if (op.operationId) {
+                assert(!operationIds.has(op.operationId), `Duplicate operationId: ${op.operationId}`);
+                operationIds.add(op.operationId);
+              }
+            }
+          }
+
+          await checkRefs(spec, spec, path.dirname(openapiPath));
+          console.log(`Valid OpenAPI ${spec.openapi} (${Object.keys(spec.paths).length} paths).`);
+          NODE
+
+  frontend:
+    name: Frontend checks
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    permissions:
+      contents: read
+    steps:
+      - name: Check out repository
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Set up Node.js
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+          cache: npm
+          cache-dependency-path: package-lock.json
+
+      - name: Install workspace dependencies
+        run: npm ci
 
       - name: Typecheck, lint, test, and build frontend
         run: npm run check --workspace @slideforge/frontend
 
+      - name: Verify frontend build output
+        run: |
+          test -d frontend/dist
+          test "$(find frontend/dist -type f | wc -l)" -gt 0
+
       - name: Upload frontend build
-        if: github.event_name != 'pull_request'
-        uses: actions/upload-artifact@v4
+        if: github.event_name == 'push' || github.event_name == 'workflow_dispatch'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: frontend-dist
           path: frontend/dist/
@@ -50,63 +244,39 @@ jobs:
     name: Backend checks (Node ${{ matrix.node-version }})
     runs-on: ubuntu-latest
     timeout-minutes: 25
+    permissions:
+      contents: read
     strategy:
       fail-fast: false
       matrix:
         node-version: ['22', '24']
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: ${{ matrix.node-version }}
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install workspace dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci
 
       - name: Typecheck, lint, build, and test backend
         run: npm run check --workspace @slideforge/backend
 
-      - name: Validate API and MCP contracts
-        working-directory: backend
+      - name: Verify backend build output
         run: |
-          node --input-type=module <<'NODE'
-          import { readFile } from 'node:fs/promises';
-          import { parseDocument } from 'yaml';
-
-          const jsonFiles = [
-            '../contract/mcp-tools.json',
-            '../contract/schemas/slide.schema.json',
-            '../contract/schemas/slideforge.schema.json',
-          ];
-
-          for (const file of jsonFiles) {
-            JSON.parse(await readFile(file, 'utf8'));
-            console.log(`Valid JSON: ${file}`);
-          }
-
-          const openapi = parseDocument(
-            await readFile('../contract/openapi.yaml', 'utf8'),
-            { uniqueKeys: true },
-          );
-
-          if (openapi.errors.length > 0) {
-            throw new AggregateError(openapi.errors, 'OpenAPI YAML validation failed.');
-          }
-
-          console.log('Valid OpenAPI YAML.');
-          NODE
-
-      - name: Audit dependencies
-        run: npm audit --audit-level=high
+          test -d backend/.build
+          test "$(find backend/.build -type f | wc -l)" -gt 0
 
       - name: Upload backend build
-        if: github.event_name != 'pull_request' && matrix.node-version == '22'
-        uses: actions/upload-artifact@v4
+        if: (github.event_name == 'push' || github.event_name == 'workflow_dispatch') && matrix.node-version == '22'
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: backend-build
           path: |
@@ -114,6 +284,8 @@ jobs:
             backend/package.json
             backend/docs/MCP.md
             package-lock.json
+          # Required: .build is a hidden directory and is skipped by default
+          include-hidden-files: true
           if-no-files-found: error
           retention-days: 7
 
@@ -121,72 +293,228 @@ jobs:
     name: Workspace checks (Windows / Node 22)
     runs-on: windows-latest
     timeout-minutes: 30
+    permissions:
+      contents: read
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
 
       - name: Install workspace dependencies
-        run: npm ci --no-audit --no-fund
+        run: npm ci
 
       - name: Check workspaces
         run: npm run check
 
+  ci-gate:
+    name: CI Gate
+    if: always()
+    needs: [security, contracts, frontend, backend, windows]
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    permissions: {}
+    env:
+      RES_SECURITY: ${{ needs.security.result }}
+      RES_CONTRACTS: ${{ needs.contracts.result }}
+      RES_FRONTEND: ${{ needs.frontend.result }}
+      RES_BACKEND: ${{ needs.backend.result }}
+      RES_WINDOWS: ${{ needs.windows.result }}
+    steps:
+      - name: Verify all required checks passed
+        run: |
+          failed=0
+          for check in RES_SECURITY RES_CONTRACTS RES_FRONTEND RES_BACKEND RES_WINDOWS; do
+            val="${!check}"
+            echo "${check#RES_}: ${val}"
+            if [ "$val" != "success" ]; then
+              failed=1
+            fi
+          done
+          exit "$failed"
+
   delivery:
-    name: Package delivery artifact
-    if: github.event_name != 'pull_request'
-    needs: [frontend, backend, windows]
+    name: Package & attest delivery artifact
+    # Only real commits on main or v* tags (never merge-queue or feature-branch runs)
+    if: >-
+      (github.event_name == 'push' || github.event_name == 'workflow_dispatch') &&
+      (github.ref == 'refs/heads/main' || startsWith(github.ref, 'refs/tags/v'))
+    needs: [ci-gate]
     runs-on: ubuntu-latest
     timeout-minutes: 10
+    permissions:
+      contents: read
+      id-token: write
+      attestations: write
+    outputs:
+      artifact_name: ${{ steps.meta.outputs.artifact_name }}
+      archive_name: ${{ steps.meta.outputs.archive_name }}
+      version: ${{ steps.meta.outputs.version }}
     steps:
-      - name: Check out repository
-        uses: actions/checkout@v4
+      - name: Compute artifact metadata
+        id: meta
+        run: |
+          if [[ "${GITHUB_REF}" == refs/tags/v* ]]; then
+            VERSION="${GITHUB_REF_NAME}"
+          else
+            VERSION="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
+          fi
+          echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=slideforge-delivery-${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "archive_name=slideforge-delivery-${VERSION}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Download frontend build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: frontend-dist
           path: staging/frontend
 
       - name: Download backend build
-        uses: actions/download-artifact@v4
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
           name: backend-build
           path: staging/backend
 
-      - name: Assemble delivery bundle
+      - name: Assemble and verify delivery bundle
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive_name }}
         run: |
+          set -euo pipefail
           mkdir -p delivery/frontend delivery/backend
           cp -R staging/frontend/. delivery/frontend/
-          cp -R staging/backend/. delivery/backend/
-          cat > delivery/BUILD-INFO.txt <<EOF
-          Repository: ${GITHUB_REPOSITORY}
-          Commit: ${GITHUB_SHA}
-          Ref: ${GITHUB_REF}
-          Run: ${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}
-          EOF
-          (cd delivery && zip -qr ../slideforge-delivery.zip .)
+          # The backend artifact is rooted at the repo root, so flatten backend/
+          cp -R staging/backend/backend/. delivery/backend/
+          cp staging/backend/package-lock.json delivery/backend/
+          test -d delivery/backend/.build
 
-      - name: Upload delivery bundle
-        uses: actions/upload-artifact@v4
+          # Hygiene check: ensure no secrets, env files, or node_modules leaked into the bundle
+          leaked=$(find delivery \( -name '.env' -o -name '.env.*' -o -name '*.pem' -o -name '*.key' -o -name '*.p12' -o -name '*.pfx' -o -name 'node_modules' \))
+          if [ -n "$leaked" ]; then
+            echo "::error::Disallowed files found in delivery bundle:"
+            echo "$leaked"
+            exit 1
+          fi
+
+          # Verify backend metadata and declared entry points exist in the bundle
+          node --input-type=module <<'NODE'
+          import assert from 'node:assert/strict';
+          import { access, readFile } from 'node:fs/promises';
+          import path from 'node:path';
+
+          const pkg = JSON.parse(await readFile('delivery/backend/package.json', 'utf8'));
+          assert(pkg.name && pkg.version, 'backend/package.json must include name and version');
+
+          const entryPoints = [];
+          if (typeof pkg.main === 'string') entryPoints.push(pkg.main);
+          if (typeof pkg.bin === 'string') entryPoints.push(pkg.bin);
+          if (pkg.bin && typeof pkg.bin === 'object') entryPoints.push(...Object.values(pkg.bin));
+
+          for (const entry of entryPoints) {
+            const target = path.resolve('delivery/backend', entry);
+            await access(target);
+            console.log(`Verified packaged entry point: ${entry}`);
+          }
+          NODE
+
+          # Structured build provenance metadata
+          cat > delivery/BUILD-INFO.json <<EOF
+          {
+            "version": "${VERSION}",
+            "repository": "${GITHUB_REPOSITORY}",
+            "commit": "${GITHUB_SHA}",
+            "ref": "${GITHUB_REF}",
+            "builtAt": "$(date -u +"%Y-%m-%dT%H:%M:%SZ")",
+            "runUrl": "${GITHUB_SERVER_URL}/${GITHUB_REPOSITORY}/actions/runs/${GITHUB_RUN_ID}"
+          }
+          EOF
+
+          # Generate per-file checksums inside the bundle
+          (cd delivery && find . -type f ! -name 'SHA256SUMS' -print0 | LC_ALL=C sort -z | xargs -0 sha256sum > SHA256SUMS)
+
+          # Package archive and top-level checksum
+          (cd delivery && zip -qr "../${ARCHIVE_NAME}" .)
+          sha256sum "${ARCHIVE_NAME}" > "${ARCHIVE_NAME}.sha256"
+
+          echo "ARCHIVE_SHA256=$(cut -d' ' -f1 "${ARCHIVE_NAME}.sha256")" >> "$GITHUB_ENV"
+          echo "ARCHIVE_SIZE=$(du -h "${ARCHIVE_NAME}" | cut -f1)" >> "$GITHUB_ENV"
+          echo "FILE_COUNT=$(find delivery -type f | wc -l | tr -d ' ')" >> "$GITHUB_ENV"
+
+      - name: Attest build provenance
+        uses: actions/attest-build-provenance@4d101475d8b20a2381f78447822ac1eab6504dd8 # v4.2.2
         with:
-          name: slideforge-delivery-${{ github.run_number }}
-          path: slideforge-delivery.zip
+          subject-path: ${{ steps.meta.outputs.archive_name }}
+
+      - name: Upload delivery bundle and checksum
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: ${{ steps.meta.outputs.artifact_name }}
+          path: |
+            ${{ steps.meta.outputs.archive_name }}
+            ${{ steps.meta.outputs.archive_name }}.sha256
           if-no-files-found: error
           retention-days: 14
 
       - name: Summarize delivery
+        env:
+          VERSION: ${{ steps.meta.outputs.version }}
+          ARCHIVE_NAME: ${{ steps.meta.outputs.archive_name }}
         run: |
           {
             echo "## Delivery bundle created"
             echo ""
-            echo "- Commit: \`${GITHUB_SHA}\`"
-            echo "- Artifact: \`slideforge-delivery-${GITHUB_RUN_NUMBER}\`"
-            echo "- Contents: frontend production build, backend compiled output, backend package metadata, and MCP setup guide."
+            echo "| Field | Value |"
+            echo "|---|---|"
+            echo "| **Version** | `\${VERSION}` |"
+            echo "| **Commit** | `\${GITHUB_SHA}` |"
+            echo "| **Archive** | `\${ARCHIVE_NAME}` (${ARCHIVE_SIZE}, ${FILE_COUNT} files) |"
+            echo "| **SHA-256** | `\${ARCHIVE_SHA256}` |"
           } >> "$GITHUB_STEP_SUMMARY"
+
+  release:
+    name: Publish GitHub Release
+    if: github.event_name == 'push' && startsWith(github.ref, 'refs/tags/v')
+    needs: [delivery]
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: write
+    steps:
+      - name: Download delivery artifact
+        uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with:
+          name: ${{ needs.delivery.outputs.artifact_name }}
+          path: release-assets
+
+      - name: Verify archive checksum
+        working-directory: release-assets
+        env:
+          ARCHIVE_NAME: ${{ needs.delivery.outputs.archive_name }}
+        run: sha256sum -c "${ARCHIVE_NAME}.sha256"
+
+      - name: Create GitHub Release
+        env:
+          GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          TAG: ${{ github.ref_name }}
+          ARCHIVE_NAME: ${{ needs.delivery.outputs.archive_name }}
+        run: |
+          prerelease_flag=""
+          if [[ "$TAG" == *-* ]]; then
+            prerelease_flag="--prerelease"
+          fi
+
+          gh release create "$TAG" \
+            "release-assets/${ARCHIVE_NAME}" \
+            "release-assets/${ARCHIVE_NAME}.sha256" \
+            --repo "${GITHUB_REPOSITORY}" \
+            --verify-tag \
+            --title "SlideForge ${TAG}" \
+            --generate-notes \
+            ${prerelease_flag}
