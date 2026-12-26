@@ -26,11 +26,13 @@ function recentProjects(): string[] {
 }
 
 export function Welcome() {
-  const { loading, error, load, createProject } = useWorkspaceStore()
+  const { loading, error, load, createProject, clearError } =
+    useWorkspaceStore()
   const [openPath, setOpenPath] = useState(demoPath)
-  const [createPath, setCreatePath] = useState('./my-lecture')
+  const [createPath, setCreatePath] = useState('./new-lecture')
   const [title, setTitle] = useState('My STEM Lecture')
   const [recent, setRecent] = useState(recentProjects)
+  const [createCollision, setCreateCollision] = useState(false)
   const enter = async (path: string) => {
     await load(path)
     const state = useWorkspaceStore.getState()
@@ -41,8 +43,14 @@ export function Welcome() {
     navigate('/workspace')
   }
   const create = async () => {
+    setCreateCollision(false)
     await createProject(createPath, title)
-    if (!useWorkspaceStore.getState().error) {
+    const createError = useWorkspaceStore.getState().error
+    if (createError?.startsWith('INVALID_PROJECT:')) {
+      setCreateCollision(true)
+      return
+    }
+    if (!createError) {
       const next = [
         createPath,
         ...recent.filter((item) => item !== createPath),
@@ -81,7 +89,21 @@ export function Welcome() {
         </div>
         {error && (
           <div className="error-banner" role="alert">
-            {error}
+            {createCollision ? (
+              <>
+                This directory already contains project data, so nothing was
+                overwritten. Change the path below to try again, or{' '}
+                <Button
+                  disabled={loading}
+                  onClick={() => void enter(createPath)}
+                >
+                  Open existing project
+                </Button>
+                .
+              </>
+            ) : (
+              error
+            )}
           </div>
         )}
         <div className="welcome-grid">
@@ -136,7 +158,13 @@ export function Welcome() {
               <Field
                 label="New project path"
                 value={createPath}
-                onChange={(event) => setCreatePath(event.target.value)}
+                onChange={(event) => {
+                  setCreatePath(event.target.value)
+                  if (createCollision) {
+                    setCreateCollision(false)
+                    clearError()
+                  }
+                }}
                 required
               />
               <Button

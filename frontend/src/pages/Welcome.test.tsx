@@ -1,10 +1,27 @@
-import { render, screen } from '@testing-library/react'
-import { describe, expect, it } from 'vitest'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
+import { api, ApiClientError } from '../api'
+import { useWorkspaceStore } from '../store/workspace'
 import { Welcome } from './Welcome'
 
 describe('Welcome', () => {
-  it('offers open, demo, create, and recent-project states', () => {
+  beforeEach(() => {
     localStorage.clear()
+    useWorkspaceStore.setState({ error: null, loading: false })
+  })
+
+  afterEach(() => {
+    cleanup()
+    vi.restoreAllMocks()
+  })
+
+  it('offers open, demo, create, and recent-project states', () => {
     render(<Welcome />)
     expect(
       screen.getByRole('button', { name: 'Open project' }),
@@ -16,5 +33,81 @@ describe('Welcome', () => {
       screen.getByRole('button', { name: 'Create project' }),
     ).toBeInTheDocument()
     expect(screen.getByText('No recent projects')).toBeInTheDocument()
+    expect(screen.getByLabelText('New project path')).toHaveValue(
+      './new-lecture',
+    )
+  })
+
+  it('keeps create inputs and offers to open the existing project on collision', async () => {
+    vi.spyOn(api, 'createProject').mockRejectedValueOnce(
+      new ApiClientError(
+        'INVALID_PROJECT',
+        'The selected directory already contains project data.',
+      ),
+    )
+    const openProject = vi.spyOn(api, 'openProject')
+    render(<Welcome />)
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'My retained title' },
+    })
+    fireEvent.change(screen.getByLabelText('New project path'), {
+      target: { value: './existing-lecture' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+
+    expect(
+      await screen.findByText(/nothing was overwritten/i),
+    ).toBeInTheDocument()
+    expect(screen.getAllByRole('alert')).toHaveLength(1)
+    expect(screen.getByRole('alert')).not.toHaveTextContent('INVALID_PROJECT')
+    expect(api.createProject).toHaveBeenCalledWith({
+      path: './existing-lecture',
+      title: 'My retained title',
+    })
+    expect(screen.getByLabelText('Title')).toHaveValue('My retained title')
+    expect(screen.getByLabelText('New project path')).toHaveValue(
+      './existing-lecture',
+    )
+
+    fireEvent.click(
+      screen.getByRole('button', { name: 'Open existing project' }),
+    )
+    await waitFor(() =>
+      expect(openProject).toHaveBeenCalledWith({
+        path: './existing-lecture',
+      }),
+    )
+  })
+
+  it('clears the collision error when choosing a new path without losing the title', async () => {
+    vi.spyOn(api, 'createProject').mockRejectedValueOnce(
+      new ApiClientError(
+        'INVALID_PROJECT',
+        'The selected directory already contains project data.',
+      ),
+    )
+    render(<Welcome />)
+
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'My retained title' },
+    })
+    fireEvent.change(screen.getByLabelText('New project path'), {
+      target: { value: './existing-lecture' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(
+      await screen.findByText(/nothing was overwritten/i),
+    ).toBeInTheDocument()
+
+    fireEvent.change(screen.getByLabelText('New project path'), {
+      target: { value: './fresh-lecture' },
+    })
+
+    expect(screen.queryByRole('alert')).not.toBeInTheDocument()
+    expect(screen.getByLabelText('Title')).toHaveValue('My retained title')
+    expect(screen.getByLabelText('New project path')).toHaveValue(
+      './fresh-lecture',
+    )
   })
 })
