@@ -44,8 +44,8 @@ let succeeded = false;
 try {
   const pdfRoot = path.join(workRoot, 'pdf output');
   await mkdir(pdfRoot);
-  const texPath = path.join(pdfRoot, 'SlideForge smoke.tex');
-  const pdfPath = path.join(pdfRoot, 'SlideForge smoke.pdf');
+  const texPath = path.join(pdfRoot, 'SlideForge-smoke.tex');
+  const pdfPath = path.join(pdfRoot, 'SlideForge-smoke.pdf');
   await writeFile(
     texPath,
     [
@@ -63,9 +63,9 @@ try {
     '-interaction=nonstopmode',
     '-halt-on-error',
     '-file-line-error',
-    `-output-directory=${pdfRoot}`,
-    texPath,
-  ], { cwd: workRoot, env: childEnv });
+    '-output-directory=.',
+    path.basename(texPath),
+  ], { cwd: pdfRoot, env: childEnv });
   const extracted = await run(paths.python, [
     '-c',
     'import json, sys; from pypdf import PdfReader; pdf = PdfReader(sys.argv[1]); print(json.dumps({"pages": len(pdf.pages), "text": "\\n".join(page.extract_text() or "" for page in pdf.pages)}))',

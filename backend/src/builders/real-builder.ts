@@ -1,6 +1,6 @@
 import { spawn } from 'node:child_process';
 import { PDFDocument } from 'pdf-lib';
-import { basename, delimiter, extname, join, parse } from 'node:path';
+import { basename, delimiter, extname, join, parse, relative, sep } from 'node:path';
 import type { Readable } from 'node:stream';
 import { ProjectError } from '../core/errors.js';
 import type { JobExecutionContext } from '../core/job-queue.js';
@@ -102,8 +102,8 @@ export class RealBuilder {
           '-interaction=nonstopmode',
           '-halt-on-error',
           '-file-line-error',
-          `-output-directory=${outputDirectory}`,
-          wrapperPath,
+          `-output-directory=${relativeTexPath(workspace, outputDirectory)}`,
+          relativeTexPath(workspace, wrapperPath),
         ],
         workspace,
         this.environment(workspace),
@@ -271,8 +271,8 @@ export class RealBuilder {
             '-interaction=nonstopmode',
             '-halt-on-error',
             '-file-line-error',
-            `-output-directory=${outputFigures}`,
-            wrapperPath,
+            `-output-directory=${relativeTexPath(workspace, outputFigures)}`,
+            relativeTexPath(workspace, wrapperPath),
           ],
           workspace,
           this.environment(workspace),
@@ -473,6 +473,10 @@ function abortError(): Error {
   const error = new Error('Build was cancelled.');
   error.name = 'AbortError';
   return error;
+}
+
+function relativeTexPath(root: string, target: string): string {
+  return relative(root, target).split(sep).join('/');
 }
 
 function requiredPath(tool: ToolStatusLike): string {
