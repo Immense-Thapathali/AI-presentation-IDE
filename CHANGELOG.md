@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Find and replace in the current file, complete Beamer or Typst commands and
+  project asset paths, and search saved project files with keyboard navigation
+  to the matching line and column. The bounded REST search shares its
+  implementation with MCP `search_files`. Contract 1.6.0.
 - Start Beamer and Typst slides from one of seven optional layouts, or use
   **Insert snippet** to add engine-specific source at the editor cursor.
   REST and MCP slide creation still default to the existing blank starter.

@@ -33,6 +33,9 @@ PDFs except as an optional placeholder page.
   configurable API base URL for local wrapper use.
 - Successful build/render/export creation returns HTTP `202` with a job.
 - File writes are UTF-8 and atomic.
+- `GET /api/files/search` searches saved project text with the same path guards
+  and scan limits as MCP `search_files`. Results include a one-based line and
+  UTF-16 column for each match.
 - Binary image import uses `POST /api/assets` with `application/octet-stream`
   and a `filename` query parameter. The route has its own 8 MiB limit and
   verifies PNG, JPEG and PDF signatures against the extension. A sanitized

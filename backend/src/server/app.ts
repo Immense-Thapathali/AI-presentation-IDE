@@ -19,6 +19,7 @@ import { LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { importAsset, isBinaryAssetPath, MAX_ASSET_BYTES } from '../core/asset-import.js';
+import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { HttpError, recordBody, requestError } from './http-error.js';
 import { aiProviderFromEnv } from '../ai/index.js';
@@ -448,6 +449,20 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   app.get('/api/files/tree', async (_request, reply) => {
     const opened = requireProject();
     return reply.send({ tree: makeFileTree(opened, await opened.store.listFiles()) });
+  });
+
+  app.get('/api/files/search', async (request, reply) => {
+    const opened = requireProject();
+    const { query, directory, caseSensitive, limit } = request.query as Record<string, unknown>;
+    const options = searchFilesSchema.safeParse({
+      query,
+      directory,
+      caseSensitive: caseSensitive === 'true' ? true : caseSensitive === 'false' ? false : caseSensitive,
+      limit: typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : limit,
+    });
+    if (!options.success) requestError('Invalid project search parameters.');
+    const { matches, truncated } = await searchProjectFiles(opened.store, options.data);
+    return reply.send({ matches, truncated });
   });
 
   app.get<{ Querystring: { path?: string } }>('/api/files', async (request, reply) => {

@@ -445,6 +445,7 @@ export function Workspace() {
       <SourceEditor
         key={projectEpoch}
         ref={sourceEditor}
+        engine={engine}
         onAssetNotice={setNotice}
       />
     </Suspense>
@@ -1032,6 +1033,14 @@ export function Workspace() {
         apiMode={apiMode}
         shortcutsBlocked={modalOpen}
         onDialogChange={setDialog}
+        onOpenSearchMatch={
+          project && !loading
+            ? (match) => {
+                if (view === 'preview') setView('split')
+                void source.jumpTo(match)
+              }
+            : undefined
+        }
         exportStatus={exportStatus}
         onExport={project && !buildUnavailable ? exportPdf : undefined}
         extraCommands={[

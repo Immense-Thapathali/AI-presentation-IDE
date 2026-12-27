@@ -14,6 +14,8 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   Health,
   Job,
   PackageState,
@@ -34,6 +36,10 @@ export interface ApiClient {
   packageState(): Promise<PackageState>
   savePackage(path?: string): Promise<PackageState>
   fileTree(): Promise<FileNode>
+  searchFiles(
+    options: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult>
   readFile(path: string): Promise<FileContent>
   writeFile(file: FileContent): Promise<FileWriteResult>
   uploadAsset(file: File): Promise<AssetUploadResult>

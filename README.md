@@ -45,6 +45,18 @@ inserted at the cursor. SVG is not supported. If the sanitized filename is
 already taken, rename the file and try again; the existing asset is unchanged.
 Imported assets are included when you save a `.pos` document.
 
+### Editor help
+
+- In the source editor, press **Ctrl+F** (**⌘F** on macOS) to find and replace
+  text in the current file, including unsaved edits.
+- Beamer and Typst command suggestions appear as you type. Press **Ctrl+Space**
+  (**Option+I** also works on macOS) to show completions manually. Image paths
+  come from the project's `assets/` directory and use `/assets/` in Typst.
+- Press **Ctrl+Shift+F** (**⌘⇧F** on macOS), or choose **Search project** in the
+  command palette, to find literal text across saved files. Press **Enter** to
+  search, then **↓** to focus the first result and **Enter** to jump to it.
+  Binary and generated files are excluded. Results are capped.
+
 ## Native presentations (`.pos`)
 
 Open a `.pos` path from Welcome, or use **File → Open .pos** in Electron.

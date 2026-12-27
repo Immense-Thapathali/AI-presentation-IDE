@@ -1,5 +1,11 @@
 # Contract changelog
 
+## 1.6.0 — project text search
+
+- `GET /api/files/search` exposes the same bounded literal project search as MCP
+  `search_files`. It returns excerpts and one-based source locations, defaults to
+  case-insensitive matching, and excludes binary, generated and internal files.
+
 ## 1.5.0 — slide layouts
 
 - `POST /api/slides` and MCP `create_slide` accept an optional `layout` on text

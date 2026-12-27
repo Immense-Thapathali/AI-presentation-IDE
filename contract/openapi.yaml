@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.5.0
+  version: 1.6.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -205,6 +205,39 @@ paths:
                 properties:
                   tree:
                     $ref: '#/components/schemas/FileNode'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/files/search:
+    get:
+      tags: [Files]
+      operationId: searchFiles
+      summary: Find literal text in project files
+      description: |
+        Skips binary files, build, .slideforge, .git and node_modules entries,
+        and files over 256 KiB. Searches at most 2,000 files and 2 MiB.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 500 }
+        - name: directory
+          in: query
+          description: Optional project-relative directory; protected areas and traversal are rejected.
+          schema: { type: string, minLength: 1 }
+        - name: caseSensitive
+          in: query
+          schema: { type: boolean, default: false }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Bounded matches with one-based line and column numbers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileSearchResult'
         default:
           $ref: '#/components/responses/Error'
 
@@ -1151,6 +1184,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FileNode'
+    FileSearchMatch:
+      type: object
+      additionalProperties: false
+      required: [path, line, column, text]
+      properties:
+        path: { type: string }
+        line: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1, description: One-based UTF-16 column }
+        text: { type: string, description: Excerpt from the matching line }
+    FileSearchResult:
+      type: object
+      additionalProperties: false
+      required: [matches, truncated]
+      properties:
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FileSearchMatch'
+        truncated:
+          type: boolean
+          description: Search reached a result or project scan limit.
     FileContent:
       type: object
       additionalProperties: false

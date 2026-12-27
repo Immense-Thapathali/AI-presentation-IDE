@@ -166,7 +166,7 @@ export class NodeProjectStore {
     }
   }
 
-  async listFiles(directory = '', limit = Number.POSITIVE_INFINITY) {
+  async listFiles(directory = '', limit = Number.POSITIVE_INFINITY, excludeName) {
     if (!(limit > 0)) {
       throw new ProjectError('INVALID_REQUEST', 'File listing limit must be positive.');
     }
@@ -192,6 +192,7 @@ export class NodeProjectStore {
         if (Number.isFinite(limit) && visitedEntries > Math.max(10_000, limit * 16)) {
           throw new ProjectError('SEARCH_LIMIT', 'Project tree traversal exceeded the bounded listing limit.');
         }
+        if (excludeName?.(entry.name)) continue;
         const absolute = join(current, entry.name);
         if (entry.isSymbolicLink()) {
           throw new ProjectError('INVALID_PATH', 'Symbolic links are not allowed in project source trees.');
