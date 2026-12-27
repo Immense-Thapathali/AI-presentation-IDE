@@ -19,6 +19,7 @@ import { LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { importAsset, isBinaryAssetPath, MAX_ASSET_BYTES } from '../core/asset-import.js';
+import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { HttpError, recordBody, requestError } from './http-error.js';
 import { aiProviderFromEnv } from '../ai/index.js';
@@ -95,6 +96,11 @@ function projectErrorStatus(error: ProjectError): number {
       return error.code === 'NOT_RENDERED' ? 409 : 400;
     case 'stale_render':
     case 'not_verified':
+    case 'SOURCE_MAP_UNAVAILABLE':
+    case 'OUTPUT_STALE':
+    case 'OUTPUT_MISSING':
+    case 'OUTPUT_FAILED':
+    case 'BUILD_IN_PROGRESS':
       return 409;
     case 'CONFLICT':
       return 409;
@@ -450,6 +456,20 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return reply.send({ tree: makeFileTree(opened, await opened.store.listFiles()) });
   });
 
+  app.get('/api/files/search', async (request, reply) => {
+    const opened = requireProject();
+    const { query, directory, caseSensitive, limit } = request.query as Record<string, unknown>;
+    const options = searchFilesSchema.safeParse({
+      query,
+      directory,
+      caseSensitive: caseSensitive === 'true' ? true : caseSensitive === 'false' ? false : caseSensitive,
+      limit: typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : limit,
+    });
+    if (!options.success) requestError('Invalid project search parameters.');
+    const { matches, truncated } = await searchProjectFiles(opened.store, options.data);
+    return reply.send({ matches, truncated });
+  });
+
   app.get<{ Querystring: { path?: string } }>('/api/files', async (request, reply) => {
     const opened = requireProject();
     if (typeof request.query.path !== 'string' || request.query.path.length === 0) {
@@ -586,7 +606,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.post('/api/slides', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['type', 'title', 'afterId'], ['type', 'title']);
+    const body = recordBody(request.body, ['type', 'title', 'afterId', 'layout'], ['type', 'title']);
     if (
       (body.type !== 'text' && body.type !== 'video') ||
       typeof body.title !== 'string' ||
@@ -594,7 +614,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
     }
-    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined);
+    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined, body.layout);
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
@@ -642,6 +662,23 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     emit(events, 'project.reloaded', { project });
     return reply.send({ slides: project.slides });
   });
+
+  app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+    '/api/slides/:id/source-location',
+    async (request, reply) => {
+      const number = (name: 'page' | 'x' | 'y') => {
+        const value = request.query[name];
+        const parsed = typeof value === 'string' && value !== '' ? Number(value) : NaN;
+        if (!Number.isFinite(parsed)) requestError(`${name} must be a number.`);
+        return parsed;
+      };
+      const query = { page: number('page'), x: number('x'), y: number('y') };
+      if (!Number.isInteger(query.page) || query.page < 1) requestError('page must be a positive integer.');
+      return reply.send(
+        await requireProject().builds.sourceLocation(validateSlideId(request.params.id), query),
+      );
+    },
+  );
 
   app.get('/api/diagnostics', async (request, reply) => {
     const opened = requireProject();

@@ -22,6 +22,8 @@ import { Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
 import { useWorkspaceStore } from '../../store/workspace'
 import { fileKind } from './fileIcon'
 import { SlideThumbnail } from './SlideThumbnail'
+import { SlideLayoutSelect } from './SlideLayoutSelect'
+import { isSlideLayout } from '../../../../backend/src/engines/layouts'
 import { useSourceWorkspace } from './useSourceWorkspace'
 import './source.css'
 
@@ -333,13 +335,18 @@ export function SourceExplorer({
     void ws.reorderSlides(ids)
   }
 
-  const submitCreate = async () => {
+  const submitCreate = async (layout: FormDataEntryValue | null) => {
     const clean = title.trim()
     if (!creating || !clean) return
     const type = creating
     setCreating(null)
     setTitle('')
-    await ws.createSlide(type, clean, selectedId)
+    await ws.createSlide(
+      type,
+      clean,
+      selectedId,
+      type === 'text' && isSlideLayout(layout) ? layout : undefined,
+    )
   }
 
   const submitDelete = async () => {
@@ -562,7 +569,7 @@ export function SourceExplorer({
           className="source-form"
           onSubmit={(e) => {
             e.preventDefault()
-            void submitCreate()
+            void submitCreate(new FormData(e.currentTarget).get('layout'))
           }}
         >
           <label>
@@ -573,6 +580,7 @@ export function SourceExplorer({
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
+          {creating === 'text' && <SlideLayoutSelect blank />}
           <Button tone="primary" type="submit" disabled={!title.trim()}>
             Create
           </Button>

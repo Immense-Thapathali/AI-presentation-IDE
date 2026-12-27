@@ -107,6 +107,27 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/files/search": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Find literal text in project files
+         * @description Skips binary files, build, .slideforge, .git and node_modules entries,
+         *     and files over 256 KiB. Searches at most 2,000 files and 2 MiB.
+         */
+        get: operations["searchFiles"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/files": {
         parameters: {
             query?: never;
@@ -203,6 +224,31 @@ export interface paths {
         head?: never;
         /** Update slide metadata */
         patch: operations["patchSlide"];
+        trace?: never;
+    };
+    "/api/slides/{id}/source-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map a point on a built slide page to a project source line
+         * @description Uses the SyncTeX data of the current real Beamer build of a text slide.
+         *     `x` and `y` are PDF points (1/72 in) from the top-left corner of the
+         *     page. A point with no project source answers `found: false`. Fails with
+         *     409 `SOURCE_MAP_UNAVAILABLE` (mock builder, Typst, video slide, or a
+         *     build without a source map), `OUTPUT_STALE`, `OUTPUT_MISSING`,
+         *     `OUTPUT_FAILED` or `BUILD_IN_PROGRESS`.
+         */
+        get: operations["getSourceLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
         trace?: never;
     };
     "/api/slides/order": {
@@ -638,6 +684,11 @@ export interface components {
         SlideId: string;
         /** @enum {string} */
         SlideType: "text" | "video";
+        /**
+         * @description Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
+         * @enum {string}
+         */
+        SlideLayout: "title-content" | "two-column" | "figure" | "equation" | "theorem" | "code" | "section";
         /** @enum {string} */
         SlideDepth: "core" | "deep-dive" | "appendix";
         /** @enum {string} */
@@ -670,6 +721,19 @@ export interface components {
             type: "file" | "directory";
             children?: components["schemas"]["FileNode"][];
         };
+        FileSearchMatch: {
+            path: string;
+            line: number;
+            /** @description One-based UTF-16 column */
+            column: number;
+            /** @description Excerpt from the matching line */
+            text: string;
+        };
+        FileSearchResult: {
+            matches: components["schemas"]["FileSearchMatch"][];
+            /** @description Search reached a result or project scan limit. */
+            truncated: boolean;
+        };
         FileContent: {
             path: string;
             content: string;
@@ -694,6 +758,19 @@ export interface components {
             quality?: "low" | "high";
             sceneSourceHash?: string;
             lowRenderSourceHash?: string;
+            /** @description SHA-256 of build/slide.synctex.gz written by the same real Beamer build. */
+            synctexHash?: string;
+        };
+        SourceLocation: {
+            found: boolean;
+            /** @description Project-relative source file; present when found. */
+            path?: string;
+            line?: number;
+            /**
+             * @description `frame` means only the enclosing Beamer frame was identified.
+             * @enum {string}
+             */
+            precision?: "line" | "frame";
         };
         Job: {
             id: string;
@@ -1068,6 +1145,33 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    searchFiles: {
+        parameters: {
+            query: {
+                query: string;
+                /** @description Optional project-relative directory; protected areas and traversal are rejected. */
+                directory?: string;
+                caseSensitive?: boolean;
+                limit?: number;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Bounded matches with one-based line and column numbers */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["FileSearchResult"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     readFile: {
         parameters: {
             query: {
@@ -1167,13 +1271,15 @@ export interface operations {
                  * @example {
                  *       "type": "text",
                  *       "title": "New concept",
-                 *       "afterId": "001-title"
+                 *       "afterId": "001-title",
+                 *       "layout": "title-content"
                  *     }
                  */
                 "application/json": {
                     type: components["schemas"]["SlideType"];
                     title: string;
                     afterId?: string | null;
+                    layout?: components["schemas"]["SlideLayout"];
                 };
             };
         };
@@ -1271,6 +1377,35 @@ export interface operations {
                     "application/json": components["schemas"]["SlideSummary"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSourceLocation: {
+        parameters: {
+            query: {
+                page: number;
+                x: number;
+                y: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching source position, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceLocation"];
+                };
+            };
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

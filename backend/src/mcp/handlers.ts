@@ -22,6 +22,8 @@ import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
 import { CheckpointService } from '../core/checkpoints.js';
+import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
+import { isSearchExcludedPath as reservedPath } from '../core/project-search-text.js';
 import * as schemas from './schemas.js';
 import { runTerminalCommand } from './terminal.js';
 import {
@@ -109,14 +111,6 @@ function diagnoseToolchain(toolchain: ToolchainStatus, engine: DeckEngine | null
   return { tools, ready: fixes.length === 0, fixes };
 }
 
-function reservedPath(path: string): boolean {
-  const parts = path.split('/').map((part) => part.toLowerCase());
-  return parts.some((part) =>
-    part === '.git' || part === 'node_modules' || part === '.slideforge' ||
-    part === 'build',
-  );
-}
-
 class PathMutationQueue {
   private readonly tails = new Map<string, Promise<void>>();
 
@@ -140,9 +134,6 @@ class PathMutationQueue {
 }
 
 const MAX_ASSET_BYTES = 8 * 1024 * 1024;
-const MAX_SEARCH_FILE_BYTES = 256 * 1024;
-const MAX_SEARCH_BYTES = 2 * 1024 * 1024;
-const MAX_SEARCH_FILES = 2_000;
 
 function validUtf8(bytes: Buffer): string | null {
   const text = bytes.toString('utf8');
@@ -197,10 +188,6 @@ function validateAsset(path: string, mimeType: string, content: Buffer): void {
   ) {
     throw new ProjectError('ASSET_INVALID', 'SVG assets must be well-formed, self-contained diagrams without active content.');
   }
-}
-
-function regexEscape(value: string): string {
-  return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
 }
 
 async function waitForJob(queue: JobQueue, job: Job, waitSeconds: number): Promise<Job> {
@@ -546,71 +533,11 @@ export async function createMcpContext(
     });
   });
 
-  register('search_files', 'Search project text files for a literal query. Generated, VCS, dependency and internal files are excluded; files above 256 KB are skipped. Scans at most 2,000 files and 2 MB, and returns at most 100 line matches.', schemas.searchFilesSchema, async ({ query, directory, caseSensitive = false, limit = 50 }) => {
-    const safeDirectory = directory === undefined ? undefined : normalizeProjectPath(directory);
-    if (safeDirectory && reservedPath(safeDirectory)) {
-      throw new ProjectError('INVALID_PATH', 'This project area is not accessible through file tools.');
-    }
-    const listedPaths = await context.store.listFiles(safeDirectory, MAX_SEARCH_FILES + 1);
-    const truncatedByFileCount = listedPaths.length > MAX_SEARCH_FILES;
-    const paths = listedPaths.slice(0, MAX_SEARCH_FILES);
-    const expression = new RegExp(regexEscape(query), caseSensitive ? 'gu' : 'giu');
-    const matches: Array<{ path: string; line: number; column: number; text: string }> = [];
-    let scannedFiles = 0;
-    let skippedFiles = 0;
-    let scannedBytes = 0;
-    let truncated = truncatedByFileCount;
-    for (const path of paths) {
-      const safe = safeDirectory ? `${safeDirectory}/${path}` : path;
-      if (reservedPath(safe)) continue;
-      if (scannedFiles >= MAX_SEARCH_FILES || scannedBytes >= MAX_SEARCH_BYTES) {
-        truncated = true;
-        break;
-      }
-      const size = await context.store.fileSize(safe);
-      if (size > MAX_SEARCH_FILE_BYTES || scannedBytes + size > MAX_SEARCH_BYTES) {
-        skippedFiles += 1;
-        continue;
-      }
-      const bytes = Buffer.from(await context.store.readBinary(safe));
-      scannedFiles += 1;
-      scannedBytes += bytes.byteLength;
-      const content = validUtf8(bytes);
-      if (content === null) {
-        skippedFiles += 1;
-        continue;
-      }
-      const lines = content.split(/\r?\n/);
-      for (let index = 0; index < lines.length; index += 1) {
-        const line = lines[index] ?? '';
-        expression.lastIndex = 0;
-        let match: RegExpExecArray | null;
-        while ((match = expression.exec(line)) !== null) {
-          if (matches.length >= limit) {
-            truncated = true;
-            break;
-          }
-          const column = (match.index ?? 0) + 1;
-          const start = Math.max(0, column - 81);
-          const end = Math.min(line.length, start + 240);
-          matches.push({
-            path: safe,
-            line: index + 1,
-            column,
-            text: `${start > 0 ? '…' : ''}${line.slice(start, end)}${end < line.length ? '…' : ''}`,
-          });
-        }
-        if (truncated) break;
-      }
-      if (truncated) break;
-    }
+  register('search_files', 'Search project text files for a literal query. Generated, VCS, dependency and internal files are excluded; files above 256 KB are skipped. Scans at most 2,000 files and 2 MB, and returns at most 100 line matches.', searchFilesSchema, async (options) => {
+    const result = await searchProjectFiles(context.store, options);
+    const { matches } = result;
     return {
-      query,
-      matches,
-      truncated,
-      scannedFiles,
-      skippedFiles,
-      scannedBytes,
+      ...result,
       summary: `Found ${matches.length} match${matches.length === 1 ? '' : 'es'} in project text.`,
     };
   });
@@ -633,8 +560,8 @@ export async function createMcpContext(
     };
   });
 
-  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Use when adding a new presentation slide. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
-    const slide = await context.slides.create(args.type, args.title, args.afterId);
+  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Optionally seed a text slide with a layout for the deck engine. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
+    const slide = await context.slides.create(args.type, args.title, args.afterId, args.layout);
     return { slide, summary: `Created slide ${slide.id}.` };
   });
 

@@ -2,6 +2,18 @@
 
 ## Unreleased
 
+- Click a real Beamer preview to open the matching source line (SyncTeX, all
+  three LaTeX compilers). Mock, stale and Typst previews explain why it is
+  unavailable. Slides built earlier need one forced rebuild. Contract 1.7.0.
+
+- Find and replace in the current file, complete Beamer or Typst commands and
+  project asset paths, and search saved project files with keyboard navigation
+  to the matching line and column. The bounded REST search shares its
+  implementation with MCP `search_files`. Contract 1.6.0.
+- Start Beamer and Typst slides from one of seven optional layouts, or use
+  **Insert snippet** to add engine-specific source at the editor cursor.
+  REST and MCP slide creation still default to the existing blank starter.
+  Contract 1.5.0.
 - Built-in **AI assistant** panel (OpenAI, optional): propose an edit to the
   selected Beamer or Typst slide, review the diff, then accept or undo. Shows
   what is sent and requires opt-in, rejects stale proposals, takes a checkpoint

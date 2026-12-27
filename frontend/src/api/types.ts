@@ -1,8 +1,9 @@
-import type { components } from './generated/contract'
+import type { components, operations } from './generated/contract'
 
 export type Schemas = components['schemas']
 export type SlideId = Schemas['SlideId']
 export type SlideType = Schemas['SlideType']
+export type SlideLayout = Schemas['SlideLayout']
 export type DeckEngine = Schemas['DeckEngine']
 export type LatexCompiler = Schemas['LatexCompiler']
 export type SlideStatus = Schemas['SlideStatus']
@@ -19,8 +20,14 @@ export type JobLog = Schemas['JobLogEventData']
 export type Diagnostic = Schemas['Diagnostic']
 export type FileNode = Schemas['FileNode']
 export type FileContent = Schemas['FileContent']
+export type FileSearchMatch = Schemas['FileSearchMatch']
+export type FileSearchResult = Schemas['FileSearchResult']
+export type FileSearchOptions = operations['searchFiles']['parameters']['query']
 export type FileWriteResult = Schemas['FileWriteResult']
 export type AssetUploadResult = Schemas['AssetUploadResult']
+export type SourceLocation = Schemas['SourceLocation']
+/** 1-based page; x and y in PDF points from the top-left corner. */
+export type PagePoint = { page: number; x: number; y: number }
 export type ProjectManifest = Omit<Schemas['slideforge.schema'], '$defs'>
 export type Project = Omit<Schemas['Project'], 'manifest'> & {
   manifest: ProjectManifest
@@ -44,11 +51,8 @@ export type AiStreamOptions = {
   signal: AbortSignal
   onDelta: (text: string) => void
 }
-export type CreateSlideRequest = {
-  type: SlideType
-  title: string
-  afterId?: SlideId | null
-}
+export type CreateSlideRequest =
+  operations['createSlide']['requestBody']['content']['application/json']
 
 export type ApiEvent =
   | { name: 'job.created' | 'job.updated'; data: Schemas['JobEventData'] }

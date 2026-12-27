@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.4.0
+  version: 1.7.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -208,6 +208,39 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/files/search:
+    get:
+      tags: [Files]
+      operationId: searchFiles
+      summary: Find literal text in project files
+      description: |
+        Skips binary files, build, .slideforge, .git and node_modules entries,
+        and files over 256 KiB. Searches at most 2,000 files and 2 MiB.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 500 }
+        - name: directory
+          in: query
+          description: Optional project-relative directory; protected areas and traversal are rejected.
+          schema: { type: string, minLength: 1 }
+        - name: caseSensitive
+          in: query
+          schema: { type: boolean, default: false }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Bounded matches with one-based line and column numbers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileSearchResult'
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/files:
     get:
       tags: [Files]
@@ -317,10 +350,13 @@ paths:
                   minLength: 1
                 afterId:
                   type: [string, 'null']
+                layout:
+                  $ref: '#/components/schemas/SlideLayout'
             example:
               type: text
               title: New concept
               afterId: 001-title
+              layout: title-content
       responses:
         '201':
           description: Created slide summary
@@ -392,6 +428,46 @@ paths:
       responses:
         '204':
           description: Slide deleted
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/source-location:
+    get:
+      tags: [Slides]
+      operationId: getSourceLocation
+      summary: Map a point on a built slide page to a project source line
+      description: |
+        Uses the SyncTeX data of the current real Beamer build of a text slide.
+        `x` and `y` are PDF points (1/72 in) from the top-left corner of the
+        page. A point with no project source answers `found: false`. Fails with
+        409 `SOURCE_MAP_UNAVAILABLE` (mock builder, Typst, video slide, or a
+        build without a source map), `OUTPUT_STALE`, `OUTPUT_MISSING`,
+        `OUTPUT_FAILED` or `BUILD_IN_PROGRESS`.
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: x
+          in: query
+          required: true
+          schema: { type: number }
+        - name: y
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: The matching source position, if any
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceLocation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -1081,6 +1157,10 @@ components:
     SlideType:
       type: string
       enum: [text, video]
+    SlideLayout:
+      type: string
+      description: Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
+      enum: [title-content, two-column, figure, equation, theorem, code, section]
     SlideDepth:
       type: string
       enum: [core, deep-dive, appendix]
@@ -1144,6 +1224,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FileNode'
+    FileSearchMatch:
+      type: object
+      additionalProperties: false
+      required: [path, line, column, text]
+      properties:
+        path: { type: string }
+        line: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1, description: One-based UTF-16 column }
+        text: { type: string, description: Excerpt from the matching line }
+    FileSearchResult:
+      type: object
+      additionalProperties: false
+      required: [matches, truncated]
+      properties:
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FileSearchMatch'
+        truncated:
+          type: boolean
+          description: Search reached a result or project scan limit.
     FileContent:
       type: object
       additionalProperties: false
@@ -1192,6 +1294,27 @@ components:
         lowRenderSourceHash:
           type: string
           pattern: '^[a-f0-9]{64}$'
+        synctexHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 of build/slide.synctex.gz written by the same real Beamer build.
+    SourceLocation:
+      type: object
+      additionalProperties: false
+      required: [found]
+      properties:
+        found:
+          type: boolean
+        path:
+          type: string
+          description: Project-relative source file; present when found.
+        line:
+          type: integer
+          minimum: 1
+        precision:
+          type: string
+          enum: [line, frame]
+          description: '`frame` means only the enclosing Beamer frame was identified.'
     Job:
       type: object
       additionalProperties: false
