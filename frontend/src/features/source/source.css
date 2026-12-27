@@ -50,6 +50,7 @@
   overflow: auto;
 }
 .source-toolbar {
+  container-type: inline-size;
   position: sticky;
   z-index: 2;
   top: 0;
@@ -95,6 +96,18 @@
 .source-toolbar .icon-button:disabled {
   cursor: default;
   opacity: 0.35;
+}
+@container (max-width: 235px) {
+  .source-toolbar .button {
+    padding-inline: 5px;
+    margin-right: 0;
+    gap: 2px;
+  }
+  .source-toolbar .icon-button {
+    width: 20px;
+    min-width: 0;
+    padding: 0;
+  }
 }
 .source-slides,
 .source-tree {
