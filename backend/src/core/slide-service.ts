@@ -148,9 +148,9 @@ export class SlideService {
         if (relativePath === 'slide.json' || relativePath.startsWith('build/')) continue;
         const safePath = normalizeProjectPath(relativePath);
         const fullSourcePath = `${sourceDirectory}/${safePath}`;
-        await this.store.writeTextAtomic(
+        await this.store.writeBinaryAtomic(
           `${directory}/${safePath}`,
-          await this.store.readText(fullSourcePath),
+          await this.store.readBinary(fullSourcePath),
         );
       }
       const slides = [...manifest.slides];

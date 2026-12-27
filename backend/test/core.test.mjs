@@ -1,4 +1,5 @@
 import assert from 'node:assert/strict';
+import { Buffer } from 'node:buffer';
 import test from 'node:test';
 import { ProjectError } from '../.build/core/errors.js';
 import { hashInputs } from '../.build/core/hash-service.js';
@@ -18,7 +19,17 @@ class MemoryStore {
 
   async readText(path) {
     if (!this.files.has(path)) throw new Error(`Not found: ${path}`);
-    return this.files.get(path);
+    return this.files.get(path).toString();
+  }
+
+  async readBinary(path) {
+    if (!this.files.has(path)) throw new Error(`Not found: ${path}`);
+    return Buffer.from(this.files.get(path));
+  }
+
+  async writeBinaryAtomic(path, contents) {
+    normalizeProjectPath(path);
+    this.files.set(path, Buffer.from(contents));
   }
 
   async writeTextAtomic(path, contents) {
@@ -208,6 +219,14 @@ test('duplicate copies authored nested source but does not copy stale build outp
     '\\begin{tikzpicture}\\end{tikzpicture}',
   );
   assert.equal(await store.exists('slides/003-flux-copy/build'), false);
+});
+
+test('duplicate copies binary assets byte-for-byte', async () => {
+  const store = await fixtureStore();
+  const bytes = Buffer.from([0x89, 0x50, 0x4e, 0x47, 0xff, 0xfe, 0x00, 0x80, 0xc3]);
+  await store.writeBinaryAtomic('slides/002-magnetic-flux/figures/field.png', bytes);
+  await new SlideService(new ProjectService(store), store).duplicate('002-magnetic-flux');
+  assert.deepEqual(await store.readBinary('slides/003-flux-copy/figures/field.png'), bytes);
 });
 
 test('duplicating a verified video resets verification because outputs are not copied', async () => {
