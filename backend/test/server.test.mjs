@@ -158,6 +158,31 @@ async function waitForJob(app, id) {
   assert.fail(`Job ${id} did not finish in time.`);
 }
 
+test('rejects foreign Host headers and cross-origin writes', async (t) => {
+  const app = await createServer({ logger: false, detectTools: async () => noTools });
+  t.after(() => app.close());
+  const status = async (method, headers) => {
+    const response = await app.inject({ method, url: '/api/project', headers });
+    if (response.statusCode === 403) assert.equal(response.json().error.code, 'FORBIDDEN_ORIGIN');
+    return response.statusCode;
+  };
+
+  for (const host of ['localhost', 'LOCALHOST:5173', '127.0.0.1:4317', '[::1]:4317']) {
+    assert.notEqual(await status('GET', { host }), 403, host);
+  }
+  for (const host of ['evil.example', 'localhost.evil.example', '127.0.0.1.nip.io:4317', 'evil@localhost']) {
+    assert.equal(await status('GET', { host }), 403, host);
+  }
+  for (const method of ['POST', 'PUT', 'PATCH', 'DELETE']) {
+    for (const origin of ['https://evil.example', 'null', 'http://localhost.evil.example']) {
+      assert.equal(await status(method, { origin }), 403, `${method} ${origin}`);
+    }
+    for (const origin of [undefined, 'http://localhost:5173', 'http://127.0.0.1:5174', 'http://[::1]:5173']) {
+      assert.notEqual(await status(method, origin ? { origin } : {}), 403, `${method} ${origin}`);
+    }
+  }
+});
+
 test('health reports toolchain and selects mock mode when tools are missing', async (t) => {
   const app = await makeApp(t);
   const response = await app.inject({ method: 'GET', url: '/api/health' });
