@@ -67,7 +67,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
             ? 'No presentation responded. Reopen this view from the audience window.'
             : 'Waiting for the audience window…'
     return (
-      <main className="presenter-shell presenter-standby">
+      <main className="presenter-shell presenter-standby" data-theme="graphite">
         <span className="presenter-section-label">Presentation monitor</span>
         <h1>Presenter view</h1>
         <p className="presenter-muted" role="status">
@@ -80,7 +80,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
 
   const { current, next } = view
   return (
-    <main className="presenter-shell presenter-monitor">
+    <main className="presenter-shell presenter-monitor" data-theme="graphite">
       <header className="presenter-bar">
         <div className="presenter-identity">
           <span className="presenter-section-label">Presenter view</span>
@@ -98,8 +98,18 @@ function PresenterMonitor({ id }: { id: string | null }) {
           </Button>
         </div>
       </header>
+      <div className="presenter-progress" aria-hidden="true">
+        <span
+          style={{
+            width: `${((current.cursor.index + 1) / view.count) * 100}%`,
+          }}
+        />
+      </div>
       <div className="presenter-monitor-grid">
-        <section className="presenter-monitor-panel" aria-label="Current slide">
+        <section
+          className="presenter-monitor-panel presenter-monitor-current"
+          aria-label="Current slide"
+        >
           <header>
             <span className="presenter-section-label">Current slide</span>
             {current.pages > 1 && (
@@ -109,26 +119,36 @@ function PresenterMonitor({ id }: { id: string | null }) {
             )}
           </header>
           <div className="presenter-monitor-frame">
-            <SlideFrame key={current.slide.id} frame={current} preview />
+            <div className="presenter-monitor-slide">
+              <SlideFrame key={current.slide.id} frame={current} preview />
+            </div>
           </div>
         </section>
-        <section className="presenter-monitor-panel" aria-label="Next slide">
+        <section
+          className="presenter-monitor-panel presenter-monitor-next"
+          aria-label="Next slide"
+        >
           <header>
             <span className="presenter-section-label">Next slide</span>
+            {next && (
+              <span className="presenter-muted">{next.slide.title}</span>
+            )}
           </header>
           <div className="presenter-monitor-frame">
-            {next ? (
-              <SlideFrame key={next.slide.id} frame={next} preview />
-            ) : (
-              <p className="presenter-frame-empty">End of presentation</p>
-            )}
+            <div className="presenter-monitor-slide">
+              {next ? (
+                <SlideFrame key={next.slide.id} frame={next} preview />
+              ) : (
+                <p className="presenter-frame-empty">End of presentation</p>
+              )}
+            </div>
           </div>
         </section>
+        <aside className="presenter-monitor-notes" aria-label="Speaker notes">
+          <h2 className="presenter-section-label">Speaker notes</h2>
+          <p>{view.notes || 'No notes for this slide.'}</p>
+        </aside>
       </div>
-      <aside className="presenter-monitor-notes" aria-label="Speaker notes">
-        <h2>Speaker notes</h2>
-        <p>{view.notes || 'No notes for this slide.'}</p>
-      </aside>
     </main>
   )
 }
