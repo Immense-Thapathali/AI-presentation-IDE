@@ -116,8 +116,10 @@ scene source has been reviewed and verified.
 
 ## Scope and release cautions
 
-This is not a desktop installer or an offline distributable. Before
-redistributing any toolchain binaries publicly, review
+The Paper OS Electron AppImage is a desktop application installer, but it does
+not include this managed build toolchain. It starts in mock mode and does not
+claim to be an offline LaTeX/Manim distribution. Before redistributing any
+toolchain binaries publicly, review
 the licenses and source-offer obligations for TinyTeX/TeX Live, FFmpeg,
 PyAV's bundled codecs, and native dependencies. FFmpeg is GPL-licensed in this
 dependency set; public or commercial redistribution needs a deliberate legal

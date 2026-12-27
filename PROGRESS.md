@@ -98,6 +98,20 @@ This is the shared status board. Detailed logs are kept separately so the two ag
 - **Local checks:** `npm run check` passed after merging: 66 backend tests
   (1 skipped locally because it needs the toolchain), 29 frontend unit tests,
   the production build and 21 Chromium E2E tests.
+- **Real-render acceptance:** the managed Linux toolchain passed the PDF/DVI,
+  854×480 Manim, WebM conversion and decode smoke tests. The live browser app
+  then rebuilt all six checked-in lecture slides in explicit real mode; the
+  screenshots show actual LaTeX output and Manim video, not labelled mock
+  output. The temporary 7.6 GB toolchain installation was removed afterward.
+- **Linux desktop package:** the Electron wrapper now starts its own local
+  backend and static/API proxy, seeds writable demo projects under Electron
+  user data, and builds a Linux x64 AppImage with `npm run desktop:build`. The
+  unpacked app and AppImage passed the renderer, backend and demo-project
+  smoke test. The AppImage intentionally defaults to mock output and does not
+  bundle the separately licensed managed toolchain.
+- **Release hygiene:** `npm audit` reports zero vulnerabilities after pinning
+  the packager and patched transitive `minimatch`, `semver`, and `tar`
+  versions. The packager is `electron-builder` 26.18.0.
 
 ## Baseline audit — 2026-12-21
 

@@ -128,7 +128,11 @@ test('render_preview returns a text page and bounded video frames as MCP images'
     name: 'render_preview',
     arguments: { slideId: '001-title' },
   });
-  assert.equal(textResult.isError, false);
+  assert.equal(
+    textResult.isError,
+    false,
+    JSON.stringify(textResult.structuredContent),
+  );
   assert.equal(textResult.structuredContent?.outputVersion, textMetadata.inputHash);
   assert.ok(textResult.structuredContent?.dimensions.width <= 1_600);
   assert.ok(textResult.structuredContent?.dimensions.height <= 1_200);

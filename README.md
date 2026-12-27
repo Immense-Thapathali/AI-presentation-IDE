@@ -35,6 +35,25 @@ outputs and a rendered Manim wave animation. The Maxwell project sources and
 sample outputs are in [`fixtures/maxwell-equations`](./fixtures/maxwell-equations);
 the development launchers seed editable copies outside the repository.
 
+## Desktop app
+
+The Electron desktop app starts a bundled frontend and local backend on
+loopback, copies the demo project into the app's per-user data directory, and
+does not need a separate terminal or development server.
+
+Build the Linux x64 AppImage:
+
+```bash
+npm ci
+npm run desktop:build
+```
+
+The artifact is written to `dist/desktop/Paper OS-0.3.0-x86_64.AppImage`.
+The AppImage currently uses clearly labelled mock builds by design. It does
+not bundle the large Python/Manim/TeX toolchain because redistribution still
+requires licensing and source-offer review. Install that toolchain separately
+with `npm run toolchain:setup` before using real builds in a source checkout.
+
 ## Desktop development
 
 The Electron wrapper launches an isolated live frontend/backend pair without
@@ -53,11 +72,10 @@ The desktop backend defaults to mock builds; set
 `$env:SLIDEFORGE_BUILDER = 'real'` before launching to opt into real builds.
 Run `npm run desktop:smoke` for a one-shot renderer/security check.
 
-This is a development wrapper, not a distributable installer; there is
-intentionally no packaging command yet. Distribution needs a packaged
-frontend/backend runtime and a supported, redistributable toolchain. The
-desktop entry rejects startup without its development server rather than
-presenting a broken packaged app. See
+The packaged smoke path can be run without publishing with
+`npm run desktop:pack:dir`. The Linux package starts independently of the
+development server and has been verified with its own renderer/backend smoke
+test. See
 [the managed toolchain guide](./docs/TOOLCHAIN.md#scope-and-release-cautions)
 before planning distribution.
 

@@ -59,7 +59,8 @@ export async function renderTextPreview(pdfBytes: Uint8Array, pageNumber: number
       throw new ProjectError('PREVIEW_LIMIT', 'The rendered page would exceed the 2 megapixel preview limit.');
     }
 
-    const { createCanvas } = await import('@napi-rs/canvas');
+    const pdfRequire = createRequire(require.resolve('pdfjs-dist/package.json'));
+    const { createCanvas } = pdfRequire('@napi-rs/canvas') as typeof import('@napi-rs/canvas');
     const canvas = createCanvas(width, height);
     const renderTask = page.render({
       canvas: canvas as unknown as HTMLCanvasElement,
