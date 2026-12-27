@@ -135,7 +135,7 @@
   padding: 2px;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-medium);
-  background: var(--bg-inset);
+  background: var(--bg-sunken);
 }
 .view-option {
   position: relative;
@@ -167,20 +167,32 @@
   color: var(--text-1);
 }
 .view-option:has(input:checked) {
-  background: var(--bg-raised);
+  background: var(--bg-elevated);
   color: var(--text-1);
-  box-shadow: var(--shadow-sm);
+  box-shadow:
+    inset 0 0 0 1px var(--border-strong),
+    var(--shadow-sm);
 }
 .view-option:has(input:focus-visible) {
-  box-shadow: var(--focus-ring);
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
 }
 
 /* Layout */
 .app-shell > .error-banner {
   flex: 0 0 auto;
 }
-.studio-workspace {
+.studio-group {
   flex: 1;
+  min-width: 0;
+  min-height: 0;
+}
+.studio-main-panel,
+.studio-console-panel {
+  overflow: hidden;
+}
+.studio-workspace {
+  height: 100%;
   min-width: 0;
   min-height: 0;
   overflow: hidden;
@@ -191,11 +203,8 @@
   min-height: 0;
 }
 .studio-console {
-  flex: 0 0 auto;
-  height: min(25vh, 195px);
-  min-height: 120px;
+  height: 100%;
   overflow: hidden;
-  border-top: 1px solid var(--border-hairline);
   background: var(--bg-panel);
 }
 .studio-preview {
@@ -261,8 +270,20 @@
 .status-spacer {
   flex: 1;
 }
-.status-warn {
-  color: var(--warning);
+.status-shortcuts {
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+}
+.status-shortcuts:hover {
+  background: var(--bg-hover);
+  color: var(--text-1);
+}
+.status-shortcuts:focus-visible {
+  outline-offset: -2px;
 }
 
 @media (max-width: 1360px) {

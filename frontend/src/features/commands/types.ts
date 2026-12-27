@@ -6,6 +6,7 @@ export interface UiSettings {
   autosave: boolean
   apiBaseUrl: string
   view: ViewPreset
+  consoleOpen: boolean
 }
 
 export type DepthFilter = 'full' | 'core' | 'skip-appendix'

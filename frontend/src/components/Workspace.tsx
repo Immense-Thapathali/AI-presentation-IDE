@@ -7,11 +7,18 @@ import {
   Hammer,
   Layers,
   Moon,
+  PanelBottom,
   Play,
   Search,
   Settings,
   Sun,
 } from 'lucide-react'
+import {
+  Group,
+  Panel,
+  Separator,
+  useDefaultLayout,
+} from 'react-resizable-panels'
 import {
   api,
   apiMode,
@@ -166,6 +173,12 @@ export function Workspace() {
   const { settings } = useSettings()
   const view = settings.view
   const setView = (view: ViewPreset) => settingsStore.update({ view })
+  const { consoleOpen } = settings
+  const consoleLayout = useDefaultLayout({
+    id: 'slideforge.layout.console',
+    panelIds: consoleOpen ? ['main', 'console'] : ['main'],
+    storage: localStorage,
+  })
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>('log')
   const [dialog, setDialog] = useState<CommandDialog>(null)
   const [preflight, setPreflight] = useState(false)
@@ -288,6 +301,15 @@ export function Workspace() {
     })
   }
 
+  function toggleConsole() {
+    settingsStore.update({ consoleOpen: !consoleOpen })
+  }
+
+  function showConsole(tab: ConsoleTab) {
+    setConsoleTab(tab)
+    settingsStore.update({ consoleOpen: true })
+  }
+
   function openWelcome() {
     if (!dirty || window.confirm('Leave the workspace with unsaved edits?'))
       navigate('/')
@@ -333,7 +355,7 @@ export function Workspace() {
         busy={busy || buildUnavailable}
         diagnosticCount={selectedId ? diagnostics[selectedId]?.length : 0}
         resolveArtifact={(id, file) => api.artifactUrl(id, file)}
-        onShowDiagnostics={() => setConsoleTab('problems')}
+        onShowDiagnostics={() => showConsole('problems')}
         onBuild={(id) => build(id)}
         onRenderVideo={renderVideo}
         onVerifyVideo={verifyVideo}
@@ -408,28 +430,34 @@ export function Workspace() {
       },
     },
     {
+      id: 'toggle-console',
+      title: consoleOpen ? 'Hide console' : 'Show console',
+      group: 'View',
+      run: toggleConsole,
+    },
+    {
       id: 'problems',
       title: 'Show problems',
       group: 'Build',
-      run: () => setConsoleTab('problems'),
+      run: () => showConsole('problems'),
     },
     {
       id: 'jobs',
       title: 'Show jobs',
       group: 'Build',
-      run: () => setConsoleTab('jobs'),
+      run: () => showConsole('jobs'),
     },
     {
       id: 'build-log',
       title: 'Show build log',
       group: 'Build',
-      run: () => setConsoleTab('log'),
+      run: () => showConsole('log'),
     },
     {
       id: 'toolchain',
       title: 'Show toolchain',
       group: 'Build',
-      run: () => setConsoleTab('toolchain'),
+      run: () => showConsole('toolchain'),
     },
     ...jobs
       .filter((job) => job.status === 'queued' || job.status === 'running')
@@ -575,6 +603,22 @@ export function Workspace() {
           <span className="topbar-divider" aria-hidden="true" />
           <div className="action-group">
             <Tooltip
+              label={consoleOpen ? 'Hide console' : 'Show console'}
+              side="bottom"
+            >
+              {(description) => (
+                <IconButton
+                  label="Console"
+                  title=""
+                  aria-pressed={consoleOpen}
+                  onClick={toggleConsole}
+                  {...description}
+                >
+                  <PanelBottom size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Tooltip>
+            <Tooltip
               label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
               side="bottom"
             >
@@ -670,46 +714,66 @@ export function Workspace() {
           or exports yet.
         </div>
       )}
-      <main className="workspace studio-workspace" aria-label="Workspace">
-        {loading && !project ? (
-          <Skeleton />
-        ) : (
-          <SplitPane
-            key={view}
-            left={
-              <SourceExplorer
-                creating={creating}
-                onCreateChange={setCreating}
-                deleting={deleting}
-                onDeleteChange={setDeleting}
+      <Group
+        className="studio-group"
+        orientation="vertical"
+        defaultLayout={consoleLayout.defaultLayout}
+        onLayoutChanged={consoleLayout.onLayoutChanged}
+      >
+        <Panel id="main" minSize={220} className="studio-main-panel">
+          <main className="workspace studio-workspace" aria-label="Workspace">
+            {loading && !project ? (
+              <Skeleton />
+            ) : (
+              <SplitPane
+                key={view}
+                left={
+                  <SourceExplorer
+                    creating={creating}
+                    onCreateChange={setCreating}
+                    deleting={deleting}
+                    onDeleteChange={setDeleting}
+                  />
+                }
+                middle={view === 'preview' ? preview : editor}
+                right={view === 'split' ? preview : undefined}
               />
-            }
-            middle={view === 'preview' ? preview : editor}
-            right={view === 'split' ? preview : undefined}
-          />
+            )}
+          </main>
+        </Panel>
+        {consoleOpen && (
+          <>
+            <Separator
+              className="resize-separator resize-separator-row"
+              aria-label="Resize console"
+            />
+            <Panel
+              id="console"
+              defaultSize="25%"
+              minSize={120}
+              maxSize="70%"
+              className="studio-console-panel"
+            >
+              <div className="studio-console">
+                <BuildConsole
+                  jobs={jobs}
+                  logs={logs.map((log, idx) => ({
+                    ...log,
+                    id: `${idx}:${log.jobId}`,
+                  }))}
+                  diagnostics={Object.values(diagnostics).flat()}
+                  toolchain={health}
+                  tab={consoleTab}
+                  onTabChange={setConsoleTab}
+                  onCancelJob={cancelJob}
+                  onJumpToProblem={jump}
+                />
+              </div>
+            </Panel>
+          </>
         )}
-      </main>
-      <div className="studio-console">
-        <BuildConsole
-          jobs={jobs}
-          logs={logs.map((log, idx) => ({ ...log, id: `${idx}:${log.jobId}` }))}
-          diagnostics={Object.values(diagnostics).flat()}
-          toolchain={health}
-          tab={consoleTab}
-          onTabChange={setConsoleTab}
-          onCancelJob={cancelJob}
-          onJumpToProblem={jump}
-        />
-      </div>
+      </Group>
       <footer className="instrument-statusbar" aria-label="Workspace status">
-        <span className="status-segment">
-          <span
-            className="status-dot"
-            data-state={mock ? 'stale' : 'ready'}
-            aria-hidden="true"
-          />
-          {apiMode === 'mock' ? 'Mock API' : 'Live API'}
-        </span>
         <span className="status-segment">
           {project?.slides.length ?? 0} slides
         </span>
@@ -719,15 +783,16 @@ export function Workspace() {
         <span className="status-spacer" />
         <span className="status-segment">
           {selected
-            ? `${selected.type === 'video' ? 'Video' : 'Text'} · ${statusText[selected.status]}`
+            ? `${selected.type === 'video' ? 'Video' : 'Text'} slide`
             : 'No selection'}
         </span>
-        {mock && (
-          <span className="status-segment status-warn">Mock · no render</span>
-        )}
-        <span className="status-segment">
+        <button
+          type="button"
+          className="status-segment status-shortcuts"
+          onClick={() => setDialog('help')}
+        >
           <Kbd>?</Kbd> Shortcuts
-        </span>
+        </button>
       </footer>
       {notice && <Toast message={notice} />}
       <CommandSurface

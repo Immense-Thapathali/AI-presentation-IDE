@@ -90,6 +90,32 @@ test('changes view from the palette and restores settings after reload', async (
   await expect(page.locator('.cm-editor')).toHaveCSS('font-size', '18px')
 })
 
+test('hides, reopens and resizes the console, remembering it across reloads', async ({
+  page,
+}) => {
+  await page.goto('/workspace')
+  const toggle = page.getByRole('button', { name: 'Console', exact: true })
+  const splitter = page.getByRole('separator', { name: 'Resize console' })
+  const consoleRegion = page.locator('.studio-console')
+  await splitter.press('ArrowUp')
+  const height = (await consoleRegion.boundingBox())!.height
+  await toggle.click()
+  await expect(consoleRegion).toHaveCount(0)
+  await page.reload()
+  await expect(toggle).toHaveAttribute('aria-pressed', 'false')
+  await toggle.click()
+  await expect(splitter).toBeVisible()
+  await page.reload()
+  await expect
+    .poll(async () => (await consoleRegion.boundingBox())?.height)
+    .toBeCloseTo(height, 0)
+
+  await page.getByRole('button', { name: '? Shortcuts' }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
+  ).toBeVisible()
+})
+
 test('returns focus to the palette launcher after a slide dialog', async ({
   page,
 }) => {

@@ -10,6 +10,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   autosave: true,
   apiBaseUrl: '',
   view: 'split',
+  consoleOpen: true,
 }
 
 export type SettingsListener = (settings: UiSettings) => void
@@ -59,6 +60,7 @@ export function sanitizeSettings(input: unknown): UiSettings {
         ? o.apiBaseUrl.trim()
         : DEFAULT_SETTINGS.apiBaseUrl,
     view: o.view === 'code' || o.view === 'preview' ? o.view : 'split',
+    consoleOpen: o.consoleOpen !== false,
   }
 }
 
