@@ -1,20 +1,19 @@
 import type { ShortcutEntry, WorkspaceActions, WorkspaceCommand } from './types'
-
-const isMac = () =>
-  typeof navigator !== 'undefined' && /Mac|iPhone|iPad/.test(navigator.platform)
-const mod = () => (isMac() ? '⌘' : 'Ctrl+')
+import { editorHelpKeys, isMac, mod, shortcutLabel } from './shortcuts'
 
 interface BuildArgs {
   actions?: WorkspaceActions
   extraCommands?: WorkspaceCommand[]
   canExport: boolean
-  open: (d: 'export' | 'settings' | 'help') => void
+  canSearch?: boolean
+  open: (d: 'export' | 'settings' | 'help' | 'project-search') => void
 }
 
 export function buildCommands({
   actions = {},
   extraCommands = [],
   canExport,
+  canSearch,
   open,
 }: BuildArgs): WorkspaceCommand[] {
   const host = (
@@ -68,6 +67,13 @@ export function buildCommands({
       actions.setView && (() => actions.setView!('preview')),
     ),
     host('present', 'Present', 'Present', actions.present),
+    host(
+      'search-project',
+      'Search project',
+      'Source',
+      canSearch ? () => open('project-search') : undefined,
+      shortcutLabel(editorHelpKeys.projectSearch),
+    ),
     {
       id: 'export-pdf',
       title: 'Export PDF…',
@@ -103,6 +109,26 @@ export function buildShortcuts(extra: ShortcutEntry[] = []): ShortcutEntry[] {
     { group: 'Palette', label: 'Run command', keys: 'Enter' },
     { group: 'Build', label: 'Build slide', keys: `${mod()}Enter` },
     { group: 'Source', label: 'Save the current file', keys: `${mod()}S` },
+    {
+      group: 'Source',
+      label: 'Find and replace in the current file',
+      keys: shortcutLabel(editorHelpKeys.find),
+    },
+    {
+      group: 'Source',
+      label: 'Show source completions',
+      keys: [
+        editorHelpKeys.complete,
+        ...(isMac() ? [editorHelpKeys.completeMac] : []),
+      ]
+        .map(shortcutLabel)
+        .join(' / '),
+    },
+    {
+      group: 'Source',
+      label: 'Search saved project files',
+      keys: shortcutLabel(editorHelpKeys.projectSearch),
+    },
     { group: 'Source', label: 'Reorder the selected slide', keys: 'Alt+↑ / ↓' },
     { group: 'Presenter', label: 'Next step', keys: '→ / Space / Page Down' },
     { group: 'Presenter', label: 'Previous step', keys: '← / Page Up' },

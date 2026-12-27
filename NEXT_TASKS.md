@@ -45,7 +45,7 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 - It survives a `.pos` save and reopen.
 - Tests cover oversized files, wrong types, name collisions and path traversal.
 
-## [ ] 2. Built-in AI panel
+## [x] 2. Built-in AI panel
 
 **Goal:** prompt, review the proposed edit, preview it, then accept or undo.
 Depends on task 1 only for image-related prompts.
@@ -56,17 +56,17 @@ Depends on task 1 only for image-related prompts.
   restore checkpoints. It is not exposed in the UI.
 
 **Build**
-- [ ] Put a provider interface in the backend, starting with one provider and a
+- [x] Put a provider interface in the backend, starting with one provider and a
       fake one for tests. Ask the owner which provider to use before starting.
-- [ ] Keep API keys in the backend only. Never put them in the project, `.pos`
+- [x] Keep API keys in the backend only. Never put them in the project, `.pos`
       files, logs, browser storage or API responses.
-- [ ] Tell the user what content is sent to the provider, and require opt-in.
-- [ ] Send the selected slide, deck template and current diagnostics as context.
-- [ ] Return a proposal and show it as a diff. Write nothing before Accept.
-- [ ] Reject a stale proposal if the source changed after it was generated.
-- [ ] Create a checkpoint before applying, and offer Undo through restore.
-- [ ] Support streaming, cancel and clear error messages.
-- [ ] Add "Fix this error" to build problems.
+- [x] Tell the user what content is sent to the provider, and require opt-in.
+- [x] Send the selected slide, deck template and current diagnostics as context.
+- [x] Return a proposal and show it as a diff. Write nothing before Accept.
+- [x] Reject a stale proposal if the source changed after it was generated.
+- [x] Create a checkpoint before applying, and offer Undo through restore.
+- [x] Support streaming, cancel and clear error messages.
+- [x] Add "Fix this error" to build problems.
 
 **Done when**
 - Edit, reject, accept and undo work on Beamer and Typst slides.
@@ -76,22 +76,22 @@ Depends on task 1 only for image-related prompts.
 
 **First version:** edits to the selected slide only. Whole-deck generation is later.
 
-## [ ] 3. Slide layouts and snippets
+## [x] 3. Slide layouts and snippets
 
 **Goal:** start a slide without writing boilerplate.
 
 **Build**
-- [ ] Offer layouts in the new-slide flow: title and content, two-column,
+- [x] Offer layouts in the new-slide flow: title and content, two-column,
       figure with caption, equation, theorem, code and section.
-- [ ] Provide a Beamer and a Typst version of each.
-- [ ] Add an "Insert snippet" command to the command palette.
-- [ ] Use only packages already in the managed toolchain.
+- [x] Provide a Beamer and a Typst version of each.
+- [x] Add an "Insert snippet" command to the command palette.
+- [x] Use only packages already in the managed toolchain.
 
 **Done when**
 - Every layout compiles in both engines without overfull warnings in Beamer.
 - Blank slides are still available, and existing API clients still work.
 
-## [ ] 4. Editor help
+## [x] 4. Editor help
 
 **Goal:** faster, less error-prone source editing.
 
@@ -99,29 +99,37 @@ Depends on task 1 only for image-related prompts.
 search setup was found.
 
 **Build**
-- [ ] Find and replace in the current file.
-- [ ] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
-- [ ] Project-wide text search that opens the matching file and line.
-- [ ] Skip binaries, build output and `.slideforge/`; cap the result count.
+- [x] Find and replace in the current file.
+- [x] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
+- [x] Project-wide text search that opens the matching file and line.
+- [x] Skip binaries, build output and `.slideforge/`; cap the result count.
 
 **Done when**
 - All three work from the keyboard and are listed in the shortcuts help.
 - New shortcuts do not clash with existing ones.
 
-## [ ] 5. PDF click-to-source
+## [x] 5. PDF click-to-source
 
 **Goal:** click the preview and jump to the matching source line.
 
 **Build**
-- [ ] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
-- [ ] Typst: investigate whether the pinned CLI exposes source positions. If it
+- [x] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
+- [x] Typst: investigate whether the pinned CLI exposes source positions. If it
       does not, ship Beamer alone and record the limitation here.
-- [ ] Reject any mapped path outside the project.
-- [ ] Hide or explain the action for mock builds and stale previews.
+- [x] Reject any mapped path outside the project.
+- [x] Hide or explain the action for mock builds and stale previews.
 
 **Done when**
 - Clicking text in a real Beamer preview opens the right file near the right line.
 - Clicking an unmapped area does nothing harmful.
+
+**Limitations**
+- Typst decks are not supported. Pinned Typst 0.15.1 has no source map for PDF
+  output: `typst compile` has no such option, and introspection (`typst eval`)
+  reports page positions of elements but no source file or line.
+- SyncTeX attributes a whole Beamer frame to its `\end{frame}` line. The word
+  under the click recovers the line; images, most math and generated text land
+  on `\begin{frame}`. See `docs/SLIDE_ENGINES.md`.
 
 ## After these tasks
 

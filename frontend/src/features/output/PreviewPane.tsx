@@ -9,7 +9,12 @@ import {
   LoaderCircle,
   MousePointerClick,
 } from 'lucide-react'
-import type { SlideSummary, VideoQuality } from '../../api'
+import type {
+  DeckEngine,
+  PagePoint,
+  SlideSummary,
+  VideoQuality,
+} from '../../api'
 import { Badge, Button, EmptyState } from '../../ui'
 import {
   defaultArtifactUrl,
@@ -36,6 +41,24 @@ export interface PreviewPaneProps {
   onRenderVideo?: (slideId: string, quality: VideoQuality) => void
   onVerifyVideo?: (slideId: string, verified: boolean) => void
   onError?: (error: Error) => void
+  engine?: DeckEngine
+  /** Jumps to the source under a PDF point; enables click-to-source. */
+  onLocateSource?: (slideId: string, point: PagePoint) => void
+  onNotice?: (message: string) => void
+}
+
+function sourceLinkBlocker(
+  slide: SlideSummary,
+  mock: boolean,
+  engine: DeckEngine,
+): string | null {
+  if (mock)
+    return 'Click-to-source is unavailable for mock builds. Use real builds to enable it.'
+  if (engine === 'typst')
+    return 'Click-to-source is unavailable for Typst decks: Typst reports no source positions.'
+  if (slide.status !== 'ready')
+    return 'Rebuild this slide to use click-to-source; the preview is out of date.'
+  return null
 }
 
 function Banner({
@@ -98,6 +121,9 @@ export function PreviewPane({
   onRenderVideo,
   onVerifyVideo,
   onError,
+  engine = 'beamer',
+  onLocateSource,
+  onNotice,
 }: PreviewPaneProps) {
   const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
     null,
@@ -218,6 +244,7 @@ export function PreviewPane({
       </Banner>
     )
   } else if (savedOutput.type === 'text') {
+    const blocker = sourceLinkBlocker(slide, savedOutput.mock, engine)
     body = (
       <LazyPdfViewer
         src={mediaUrl}
@@ -225,6 +252,14 @@ export function PreviewPane({
         onPageChange={onPageChange}
         onError={fail}
         ariaLabel={`${slide.title}, page`}
+        clickHint={
+          onLocateSource ? (blocker ?? 'Click to jump to source') : undefined
+        }
+        onPageClick={
+          onLocateSource &&
+          ((point) =>
+            blocker ? onNotice?.(blocker) : onLocateSource(slide.id, point))
+        }
       />
     )
   } else {

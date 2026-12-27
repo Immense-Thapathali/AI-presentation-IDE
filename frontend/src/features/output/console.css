@@ -168,6 +168,14 @@
 .console-list li {
   border-bottom: 1px solid var(--border-hairline);
 }
+.console-problem-row {
+  display: flex;
+  align-items: center;
+}
+.console-problem-row > .button {
+  flex: none;
+  margin-right: var(--space-3);
+}
 .console-problem {
   display: flex;
   width: 100%;

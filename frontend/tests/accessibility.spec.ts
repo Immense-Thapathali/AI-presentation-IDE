@@ -178,7 +178,15 @@ for (const scheme of ['dark', 'light'] as const) {
       const create = page.getByRole('dialog', { name: 'New text slide' })
       await expect(create.getByRole('textbox', { name: 'Title' })).toBeFocused()
       await page.keyboard.press('Tab')
+      await expect(
+        create.getByRole('combobox', { name: 'Layout' }),
+      ).toBeFocused()
+      await page.keyboard.press('Tab')
       await expect(create.getByRole('button', { name: 'Close' })).toBeFocused()
+      await page.keyboard.press('Shift+Tab')
+      await expect(
+        create.getByRole('combobox', { name: 'Layout' }),
+      ).toBeFocused()
       await page.keyboard.press('Shift+Tab')
       await expect(create.getByRole('textbox', { name: 'Title' })).toBeFocused()
       await page.keyboard.press('Escape')

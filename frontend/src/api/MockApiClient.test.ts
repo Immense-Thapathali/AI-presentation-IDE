@@ -20,6 +20,34 @@ describe('MockApiClient', () => {
     expect(project.slides).toHaveLength(3)
   })
 
+  it('searches current saved project text literally with optional scope and bounds', async () => {
+    const path = 'slides/002-magnetic-flux/slide.tex'
+    await client.writeFile({ path, content: 'title\nA.B a.b\n' })
+    await expect(
+      client.searchFiles({
+        query: 'a.b',
+        directory: 'slides/002-magnetic-flux',
+        limit: 1,
+      }),
+    ).resolves.toEqual({
+      matches: [{ path, line: 2, column: 1, text: 'A.B a.b' }],
+      truncated: true,
+    })
+    await expect(
+      client.searchFiles({
+        query: 'a.b',
+        caseSensitive: true,
+        limit: 1,
+      }),
+    ).resolves.toEqual({
+      matches: [{ path, line: 2, column: 5, text: 'A.B a.b' }],
+      truncated: false,
+    })
+    await expect(
+      client.searchFiles({ query: 'a.b', directory: '../outside' }),
+    ).rejects.toMatchObject({ code: 'INVALID_PATH' })
+  })
+
   it('opens and creates in-memory projects', async () => {
     await client.openProject({ path: 'C:\\Lectures\\Demo' })
     const project = await client.createProject({

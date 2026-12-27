@@ -1,4 +1,11 @@
 import type {
+  AiApplyResult,
+  AiContext,
+  AiProposal,
+  AiProposalRequest,
+  AiStatus,
+  AiStreamOptions,
+  AiUndoResult,
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
@@ -7,9 +14,13 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   Health,
   Job,
   PackageState,
+  PagePoint,
+  SourceLocation,
   FileWriteResult,
   Project,
   ProjectCreateRequest,
@@ -27,6 +38,10 @@ export interface ApiClient {
   packageState(): Promise<PackageState>
   savePackage(path?: string): Promise<PackageState>
   fileTree(): Promise<FileNode>
+  searchFiles(
+    options: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult>
   readFile(path: string): Promise<FileContent>
   writeFile(file: FileContent): Promise<FileWriteResult>
   uploadAsset(file: File): Promise<AssetUploadResult>
@@ -45,6 +60,19 @@ export interface ApiClient {
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>
   diagnostics(id?: SlideId): Promise<Diagnostic[]>
+  /** Source position under a point of the current build's PDF. */
+  sourceLocation(id: SlideId, point: PagePoint): Promise<SourceLocation>
+  aiStatus(): Promise<AiStatus>
+  /** Exactly what a proposal request for this slide would send. */
+  aiContext(slideId: SlideId): Promise<AiContext>
+  /** Aborting `signal` cancels generation and rejects with AI_CANCELLED. */
+  aiPropose(
+    request: AiProposalRequest,
+    options: AiStreamOptions,
+  ): Promise<AiProposal>
+  aiReject(proposalId: string): Promise<void>
+  aiAccept(proposalId: string): Promise<AiApplyResult>
+  aiUndo(checkpointId: string): Promise<AiUndoResult>
   subscribe(
     listener: (event: ApiEvent) => void,
     onConnectionChange?: (connected: boolean) => void,

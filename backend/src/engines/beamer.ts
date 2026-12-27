@@ -20,6 +20,7 @@ export const beamerEngine: SlideEngine = {
   sourceFilename: 'slide.tex',
   sourceExtension: '.tex',
   templateFiles: { 'template/preamble.tex': BEAMER_PREAMBLE },
+  sourceMapFilename: '_wrapper.synctex.gz',
   starterSlide: () => '',
   createWrapper(slide: TextSlide) {
     const id = validateSlideId(slide.id);
@@ -51,6 +52,7 @@ export const beamerEngine: SlideEngine = {
       '-interaction=nonstopmode',
       '-halt-on-error',
       '-file-line-error',
+      '-synctex=1',
       `-output-directory=${toolPath(workspace, outputDirectory)}`,
       toolPath(workspace, wrapperPath),
     ], latexCompiler === 'pdflatex' ? 'LaTeX' : LATEX_COMPILER_LABELS[latexCompiler]);

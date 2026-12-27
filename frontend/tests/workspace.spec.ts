@@ -8,6 +8,76 @@ async function openWorkspace(page: Page) {
   ).toBeVisible()
 }
 
+test('opens a mock project search match at the correct line and column using the keyboard', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.keyboard.press('ControlOrMeta+Shift+f')
+  const search = page.getByRole('searchbox', {
+    name: 'Search saved project text',
+  })
+  await expect(search).toBeFocused()
+  await search.fill('BA\\cos')
+  await search.press('Enter')
+  const result = page.getByRole('button', { name: /slide\.tex:2:9/ })
+  await expect(result).toBeVisible()
+  await search.press('ArrowDown')
+  await expect(result).toBeFocused()
+  await result.press('Enter')
+  await expect(
+    page.getByRole('dialog', { name: 'Search project' }),
+  ).toBeHidden()
+
+  const editor = page.getByRole('textbox', {
+    name: /Source editor: .*002-magnetic-flux\/slide\.tex/,
+  })
+  await expect(editor).toBeFocused()
+  await expect(editor.locator('.cm-activeLine')).toHaveText(
+    '$\\Phi = BA\\cos\\theta$',
+  )
+  await expect
+    .poll(() =>
+      editor.evaluate((element) => {
+        const selection = element.ownerDocument.getSelection()
+        const range = selection?.getRangeAt(0).cloneRange()
+        const line = element.querySelector('.cm-activeLine')
+        if (!range || !line?.contains(range.startContainer)) return null
+        range.setStart(line, 0)
+        return range.toString().length
+      }),
+    )
+    .toBe(8)
+})
+
+test('finds and replaces in the active file and completes a Beamer command', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const editor = page.getByRole('textbox', {
+    name: 'Source editor: slides/001-title/slide.tex',
+  })
+  await editor.click()
+  await editor.press('ControlOrMeta+f')
+  const find = page.getByRole('textbox', { name: 'Find', exact: true })
+  await expect(find).toBeFocused()
+  await find.fill('titlepage')
+  await page
+    .getByRole('textbox', { name: 'Replace', exact: true })
+    .fill('frametitle')
+  await page
+    .getByRole('button', { name: 'replace all', exact: true })
+    .press('Enter')
+  await expect(editor).toContainText('\\frametitle')
+  await find.press('Escape')
+  await expect(find).toBeHidden()
+
+  await editor.fill('\\fra')
+  await editor.press('Control+Space')
+  await expect(
+    page.getByRole('option', { name: '\\frac', exact: true }),
+  ).toBeVisible()
+})
+
 test('renders built mock PDF and exposes keyboard-resizable panels at 1100px', async ({
   page,
 }) => {
@@ -209,6 +279,59 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
     page.getByRole('button', { name: 'picked-figure.pdf' }),
   ).toBeVisible()
 })
+
+for (const engine of ['beamer', 'typst'] as const) {
+  test(`creates a ${engine} layout and inserts an engine-specific snippet at the cursor`, async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page.getByLabel('Title').fill('Layouts')
+    await page.getByLabel('New project path').fill('./layout-test')
+    await page.getByLabel('Slide engine').selectOption(engine)
+    await page.getByRole('button', { name: 'Create project' }).click()
+    await page.getByTitle('New text slide').click()
+    const create = page.getByRole('dialog', { name: 'New text slide' })
+    await create.getByLabel('Title').fill('Two perspectives')
+    const picker = create.getByLabel('Layout')
+    await expect(picker).toHaveValue('')
+    await expect(picker.getByRole('option')).toHaveText([
+      'Blank',
+      'Title and content',
+      'Two-column',
+      'Figure with caption',
+      'Equation',
+      'Theorem',
+      'Code',
+      'Section',
+    ])
+    await picker.selectOption('two-column')
+    await create.getByRole('button', { name: 'Create' }).click()
+    const editor = page.locator('.cm-content')
+    await expect(editor).toContainText('Two perspectives')
+    await expect(editor).toContainText(
+      engine === 'beamer' ? '\\begin{columns}' : '#grid(',
+    )
+
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('before after')
+    await editor.press('Home')
+    for (let i = 0; i < 'before'.length; i++) await editor.press('ArrowRight')
+    await page.getByRole('button', { name: 'Command palette' }).click()
+    await page
+      .getByRole('combobox', { name: 'Search commands' })
+      .fill('snippet')
+    await page.getByRole('option', { name: /Insert snippet/ }).click()
+    const snippet = page.getByRole('dialog', { name: 'Insert snippet' })
+    await snippet.getByLabel('Snippet').selectOption('code')
+    await snippet.getByRole('button', { name: 'Insert', exact: true }).click()
+    await expect(editor.locator('.cm-line')).toHaveText([
+      'before',
+      engine === 'beamer' ? /\\ttfamily print/ : /#raw\("print/,
+      'after',
+    ])
+    await expect(editor).toBeFocused()
+  })
+}
 
 test('builds a mock video and renders final quality', async ({ page }) => {
   await openWorkspace(page)

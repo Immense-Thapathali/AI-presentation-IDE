@@ -1,5 +1,12 @@
 import { ApiClientError, type ApiClient } from './client'
 import type {
+  AiApplyResult,
+  AiContext,
+  AiProposal,
+  AiProposalRequest,
+  AiStatus,
+  AiStreamOptions,
+  AiUndoResult,
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
@@ -8,6 +15,8 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   FileWriteResult,
   Health,
   Job,
@@ -17,6 +26,8 @@ import type {
   ProjectOpenRequest,
   SlideId,
   SlideSummary,
+  SourceLocation,
+  PagePoint,
   VideoQuality,
 } from './types'
 
@@ -45,6 +56,10 @@ export class HttpApiClient implements ApiClient {
         },
       )
     }
+    return this.parse<T>(response)
+  }
+
+  private async parse<T>(response: Response): Promise<T> {
     if (response.status === 204) return undefined as T
     if (
       !(response.headers.get('Content-Type') ?? '').includes('application/json')
@@ -105,6 +120,17 @@ export class HttpApiClient implements ApiClient {
   }
   async fileTree(): Promise<FileNode> {
     return (await this.request<{ tree: FileNode }>('/api/files/tree')).tree
+  }
+  searchFiles(
+    { query, directory, caseSensitive, limit }: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult> {
+    const params = new URLSearchParams({ query })
+    if (directory !== undefined) params.set('directory', directory)
+    if (caseSensitive !== undefined)
+      params.set('caseSensitive', String(caseSensitive))
+    if (limit !== undefined) params.set('limit', String(limit))
+    return this.request(`/api/files/search?${params}`, { signal })
   }
   readFile(path: string): Promise<FileContent> {
     return this.request(`/api/files?path=${encodeURIComponent(path)}`)
@@ -200,6 +226,16 @@ export class HttpApiClient implements ApiClient {
       throw error
     }
   }
+  sourceLocation(id: SlideId, point: PagePoint): Promise<SourceLocation> {
+    const query = new URLSearchParams({
+      page: String(point.page),
+      x: point.x.toFixed(2),
+      y: point.y.toFixed(2),
+    })
+    return this.request(
+      `/api/slides/${encodeURIComponent(id)}/source-location?${query}`,
+    )
+  }
   async jobs(): Promise<Job[]> {
     return (await this.request<{ jobs: Job[] }>('/api/jobs')).jobs
   }
@@ -215,6 +251,94 @@ export class HttpApiClient implements ApiClient {
         `/api/diagnostics${query}`,
       )
     ).diagnostics
+  }
+  aiStatus(): Promise<AiStatus> {
+    return this.request('/api/ai/status')
+  }
+  aiContext(slideId: SlideId): Promise<AiContext> {
+    return this.request('/api/ai/context', {
+      method: 'POST',
+      body: JSON.stringify({ slideId }),
+    })
+  }
+  async aiPropose(
+    request: AiProposalRequest,
+    { signal, onDelta }: AiStreamOptions,
+  ): Promise<AiProposal> {
+    try {
+      const response = await fetch(this.url('/api/ai/proposals'), {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(request),
+        signal,
+      })
+      const type = response.headers.get('Content-Type') ?? ''
+      if (
+        !response.ok ||
+        !type.includes('text/event-stream') ||
+        !response.body
+      ) {
+        await this.parse(response)
+        throw new ApiClientError(
+          'UNEXPECTED_RESPONSE',
+          'The backend did not return an AI stream.',
+        )
+      }
+      const reader = response.body.getReader()
+      const decoder = new TextDecoder()
+      let buffer = ''
+      for (;;) {
+        const { done, value } = await reader.read()
+        if (done) break
+        buffer += decoder.decode(value, { stream: true })
+        const blocks = buffer.split('\n\n')
+        buffer = blocks.pop() ?? ''
+        for (const block of blocks) {
+          const event = /^event: (.*)$/m.exec(block)?.[1]
+          const data = /^data: (.*)$/m.exec(block)?.[1]
+          if (!event || !data) continue
+          const payload: unknown = JSON.parse(data)
+          if (event === 'delta') onDelta((payload as { text: string }).text)
+          else if (event === 'proposal') return payload as AiProposal
+          else if (event === 'error') {
+            const { code, message } = payload as {
+              code: string
+              message: string
+            }
+            throw new ApiClientError(code, message)
+          }
+        }
+      }
+    } catch (error) {
+      if (signal.aborted)
+        throw new ApiClientError('AI_CANCELLED', 'Generation cancelled.')
+      if (error instanceof ApiClientError) throw error
+      throw new ApiClientError(
+        'AI_NETWORK',
+        'The connection to the Paper OS backend was lost during AI generation.',
+      )
+    }
+    throw new ApiClientError(
+      'AI_PROVIDER_ERROR',
+      'The connection closed before a proposal arrived.',
+    )
+  }
+  async aiReject(proposalId: string): Promise<void> {
+    await this.request(`/api/ai/proposals/${encodeURIComponent(proposalId)}`, {
+      method: 'DELETE',
+    })
+  }
+  aiAccept(proposalId: string): Promise<AiApplyResult> {
+    return this.request(
+      `/api/ai/proposals/${encodeURIComponent(proposalId)}/accept`,
+      { method: 'POST' },
+    )
+  }
+  aiUndo(checkpointId: string): Promise<AiUndoResult> {
+    return this.request(
+      `/api/ai/checkpoints/${encodeURIComponent(checkpointId)}/restore`,
+      { method: 'POST' },
+    )
   }
   subscribe(
     listener: (event: ApiEvent) => void,

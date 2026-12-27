@@ -13,6 +13,7 @@ import {
   Save,
   Search,
   Settings,
+  Sparkles,
   Sun,
   TriangleAlert,
 } from 'lucide-react'
@@ -28,6 +29,7 @@ import {
   type Diagnostic,
   type ExportOptions,
   type Health,
+  type PagePoint,
   type ProjectManifest,
   type SlideSummary,
   type SlideType,
@@ -39,6 +41,7 @@ import {
   Badge,
   BrandMark,
   Button,
+  Dialog,
   IconButton,
   Kbd,
   Skeleton,
@@ -50,6 +53,11 @@ import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import type { SourceEditorHandle } from '../features/source/SourceEditor'
 import { imageSource } from '../features/source/assetSource'
+import { SlideLayoutSelect } from '../features/source/SlideLayoutSelect'
+import {
+  isSlideLayout,
+  snippetSource,
+} from '../../../backend/src/engines/layouts'
 import {
   deckCompiler,
   deckEngine,
@@ -62,6 +70,8 @@ import {
   useDocumentStore,
 } from '../features/documents/session'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
+import { AiPanel } from '../features/ai/AiPanel'
+import { fixPrompt, useAiStore } from '../features/ai/store'
 import { useBuildOutputs } from '../features/output/useBuildOutputs'
 import {
   CommandSurface,
@@ -237,7 +247,11 @@ export function Workspace() {
     storage: localStorage,
   })
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>('log')
+  const aiOpen = useAiStore((s) => s.open)
+  const toggleAi = () =>
+    aiOpen ? useAiStore.getState().close() : useAiStore.getState().show()
   const [dialog, setDialog] = useState<CommandDialog>(null)
+  const [snippetOpen, setSnippetOpen] = useState(false)
   const [preflight, setPreflight] = useState(false)
   const [creating, setCreating] = useState<SlideType | null>(null)
   const [deleting, setDeleting] = useState<SlideSummary | null>(null)
@@ -250,7 +264,20 @@ export function Workspace() {
     (job) => job.status === 'queued' || job.status === 'running',
   )
   const dirty = Object.values(source.buffers).some(isDirty)
-  const modalOpen = preflight || creating !== null || deleting !== null
+  const modalOpen =
+    preflight || snippetOpen || creating !== null || deleting !== null
+  const engine = deckEngine(project?.manifest)
+  const activeBuffer = source.activePath
+    ? source.buffers[source.activePath]
+    : undefined
+  const canInsertSnippet =
+    !!project &&
+    !loading &&
+    view !== 'preview' &&
+    imageSource(source.activePath) === engine &&
+    !!activeBuffer &&
+    !activeBuffer.loading &&
+    !activeBuffer.error
   const actionPending = useRef(false)
   const selected =
     project?.slides.find((slide) => slide.id === selectedId) ?? null
@@ -325,6 +352,9 @@ export function Workspace() {
         event.altKey ||
         event.key !== 'Enter' ||
         (!event.ctrlKey && !event.metaKey) ||
+        // In the AI panel the shortcut sends the request; it must not build.
+        (event.target instanceof Element &&
+          event.target.closest('.ai-panel')) ||
         !selectedId ||
         dialog ||
         modalOpen
@@ -338,10 +368,42 @@ export function Workspace() {
     return () => window.removeEventListener('keydown', handle, true)
   }, [build, dialog, modalOpen, selectedId])
 
-  function jump(problem: Diagnostic) {
-    if (!problem.file) return
+  function openSource(path: string, line?: number) {
     if (view === 'preview') setView('split')
-    void source.jumpTo({ path: problem.file, line: problem.line ?? undefined })
+    void source.jumpTo({ path, line })
+  }
+
+  function jump(problem: Diagnostic) {
+    if (problem.file) openSource(problem.file, problem.line ?? undefined)
+  }
+
+  async function locateSource(id: string, point: PagePoint) {
+    try {
+      const location = await api.sourceLocation(id, point)
+      if (location.found && location.path)
+        openSource(location.path, location.line)
+      else setNotice('No source found at that spot.')
+    } catch (caught) {
+      setNotice(
+        caught instanceof Error ? caught.message : 'Source lookup failed.',
+      )
+    }
+  }
+
+  const fixableSlide = (problem: Diagnostic) =>
+    problem.severity !== 'info'
+      ? project?.slides.find(
+          (slide) => slide.id === problem.slideId && slide.type === 'text',
+        )
+      : undefined
+
+  // Opens the panel with the diagnostic as the request; the user still sends it.
+  function fixProblem(problem: Diagnostic) {
+    const slide = fixableSlide(problem)
+    if (!slide) return
+    if (view === 'preview') setView('split')
+    source.selectSlide(slide.id)
+    useAiStore.getState().show(fixPrompt(problem))
   }
 
   async function exportPdf(options: ExportOptions) {
@@ -400,6 +462,7 @@ export function Workspace() {
       <SourceEditor
         key={projectEpoch}
         ref={sourceEditor}
+        engine={engine}
         onAssetNotice={setNotice}
       />
     </Suspense>
@@ -419,6 +482,9 @@ export function Workspace() {
         onBuild={(id) => build(id)}
         onRenderVideo={renderVideo}
         onVerifyVideo={verifyVideo}
+        engine={deckEngine(project?.manifest)}
+        onLocateSource={(id, point) => void locateSource(id, point)}
+        onNotice={setNotice}
       />
       {output && output !== 'unavailable' && output.type === 'video' && (
         <VideoCaption key={selectedId} slide={selected} />
@@ -456,6 +522,13 @@ export function Workspace() {
         ] satisfies WorkspaceCommand[])
       : []),
     { id: 'theme', title: 'Toggle theme', group: 'View', run: toggleTheme },
+    {
+      id: 'ai-assistant',
+      title: aiOpen ? 'Close AI assistant' : 'Open AI assistant',
+      group: 'Source',
+      disabled: !project,
+      run: toggleAi,
+    },
     {
       id: 'autosave',
       title: settings.autosave ? 'Disable autosave' : 'Enable autosave',
@@ -713,6 +786,20 @@ export function Workspace() {
           <ViewSwitch value={view} onChange={setView} />
           <span className="topbar-divider" aria-hidden="true" />
           <div className="action-group">
+            <Tooltip label="AI assistant" side="bottom">
+              {(description) => (
+                <IconButton
+                  label="AI assistant"
+                  title=""
+                  aria-pressed={aiOpen}
+                  disabled={!project}
+                  onClick={toggleAi}
+                  {...description}
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Tooltip>
             <Tooltip
               label={consoleOpen ? 'Hide console' : 'Show console'}
               side="bottom"
@@ -860,25 +947,28 @@ export function Workspace() {
         onLayoutChanged={consoleLayout.onLayoutChanged}
       >
         <Panel id="main" minSize={220} className="studio-main-panel">
-          <main className="workspace studio-workspace" aria-label="Workspace">
-            {loading ? (
-              <Skeleton />
-            ) : (
-              <SplitPane
-                key={view}
-                left={
-                  <SourceExplorer
-                    creating={creating}
-                    onCreateChange={setCreating}
-                    deleting={deleting}
-                    onDeleteChange={setDeleting}
-                  />
-                }
-                middle={view === 'preview' ? preview : editor}
-                right={view === 'split' ? preview : undefined}
-              />
-            )}
-          </main>
+          <div className="studio-main-row">
+            <main className="workspace studio-workspace" aria-label="Workspace">
+              {loading ? (
+                <Skeleton />
+              ) : (
+                <SplitPane
+                  key={view}
+                  left={
+                    <SourceExplorer
+                      creating={creating}
+                      onCreateChange={setCreating}
+                      deleting={deleting}
+                      onDeleteChange={setDeleting}
+                    />
+                  }
+                  middle={view === 'preview' ? preview : editor}
+                  right={view === 'split' ? preview : undefined}
+                />
+              )}
+            </main>
+            {aiOpen && !loading && project && <AiPanel slide={selected} />}
+          </div>
         </Panel>
         {consoleOpen && (
           <>
@@ -906,6 +996,8 @@ export function Workspace() {
                   onTabChange={setConsoleTab}
                   onCancelJob={cancelJob}
                   onJumpToProblem={jump}
+                  onFixProblem={fixProblem}
+                  canFixProblem={(problem) => !!fixableSlide(problem)}
                 />
               </div>
             </Panel>
@@ -961,10 +1053,26 @@ export function Workspace() {
         apiMode={apiMode}
         shortcutsBlocked={modalOpen}
         onDialogChange={setDialog}
+        onOpenSearchMatch={
+          project && !loading
+            ? (match) => {
+                if (view === 'preview') setView('split')
+                void source.jumpTo(match)
+              }
+            : undefined
+        }
         exportStatus={exportStatus}
         onExport={project && !buildUnavailable ? exportPdf : undefined}
         extraCommands={[
           ...extras,
+          {
+            id: 'insert-snippet',
+            title: 'Insert snippet',
+            group: 'Source',
+            disabled: !canInsertSnippet,
+            disabledReason: 'Open an editable source file for the deck engine.',
+            run: () => setSnippetOpen(true),
+          },
           {
             id: 'insert-image',
             title: 'Insert image',
@@ -977,6 +1085,29 @@ export function Workspace() {
           },
         ]}
       />
+      <Dialog
+        open={snippetOpen}
+        title="Insert snippet"
+        onClose={() => setSnippetOpen(false)}
+      >
+        <form
+          className="source-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const layout = new FormData(event.currentTarget).get('layout')
+            setSnippetOpen(false)
+            if (canInsertSnippet && isSlideLayout(layout))
+              sourceEditor.current?.insertAtCursor(
+                snippetSource(engine, layout),
+              )
+          }}
+        >
+          <SlideLayoutSelect />
+          <Button tone="primary" type="submit" disabled={!canInsertSnippet}>
+            Insert
+          </Button>
+        </form>
+      </Dialog>
       {preflight && (
         <PresentPreflight
           open
