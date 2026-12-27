@@ -59,6 +59,19 @@ export interface ServerOptions {
   logger?: boolean;
 }
 
+const LOOPBACK_HOSTS = new Set(['localhost', '127.0.0.1', '[::1]']);
+const SAFE_METHODS = new Set(['GET', 'HEAD', 'OPTIONS']);
+
+function isLoopbackHost(host: string | undefined): boolean {
+  const match = /^(\[[^\]]*\]|[^:]*)(?::\d{1,5})?$/.exec(host ?? '');
+  return LOOPBACK_HOSTS.has(match?.[1]?.toLowerCase() ?? '');
+}
+
+function isLoopbackOrigin(origin: string): boolean {
+  const match = /^https?:\/\/([^/]+)$/i.exec(origin);
+  return match !== null && isLoopbackHost(match[1]);
+}
+
 interface FileNode {
   name: string;
   path: string;
@@ -283,6 +296,21 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   const closeEventStreams = new Set<() => void>();
   let context: ProjectContext | null = null;
   if (options.projectPath) await activateProject(options.projectPath, false, false);
+  // Blocks DNS rebinding (foreign Host) and cross-site writes (foreign Origin).
+  // CLI and Electron main-process requests may omit Origin.
+  app.addHook('onRequest', async (request) => {
+    const { host, origin } = request.headers;
+    if (
+      !isLoopbackHost(host) ||
+      (!SAFE_METHODS.has(request.method) && origin !== undefined && !isLoopbackOrigin(origin))
+    ) {
+      throw new HttpError({
+        statusCode: 403,
+        code: 'FORBIDDEN_ORIGIN',
+        message: 'Requests are only accepted from this computer.',
+      });
+    }
+  });
   app.addHook('preClose', async () => {
     for (const close of closeEventStreams) close();
   });
