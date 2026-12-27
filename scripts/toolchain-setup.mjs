@@ -9,25 +9,23 @@ import { fileURLToPath } from 'node:url';
 import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { spawn } from 'node:child_process';
+import { key, toolchainRoot, versions, windows } from './toolchain-platform.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const versions = JSON.parse(await readFile(path.join(repositoryRoot, 'toolchain/versions.json'), 'utf8'));
-const toolchainRoot = getToolchainRoot();
 const offline = process.argv.includes('--offline');
 const require = createRequire(import.meta.url);
 const startedAt = Date.now();
 const manifestPath = path.join(toolchainRoot, 'manifest.json');
 const downloadRoot = path.join(toolchainRoot, 'downloads');
-const uvPath = path.join(toolchainRoot, 'bootstrap', 'uv.exe');
+const exe = windows ? '.exe' : '';
+const uvPath = path.join(toolchainRoot, 'bootstrap', `uv${exe}`);
 const texRoot = path.join(toolchainRoot, 'texlive');
+const tinyTexPath = path.join(texRoot, 'TinyTeX');
+const texBin = path.join(tinyTexPath, 'bin', versions.texBin);
 const pythonInstallRoot = path.join(toolchainRoot, 'python');
 const pythonProjectRoot = path.join(repositoryRoot, 'toolchain', 'python');
 const venvRoot = path.join(toolchainRoot, 'venv');
 const uvCacheRoot = path.join(toolchainRoot, 'uv-cache');
-
-if (process.platform !== 'win32' || process.arch !== 'x64') {
-  throw new Error('The managed toolchain setup currently supports Windows x64 only.');
-}
 
 if (await isAccessible(manifestPath)) {
   try {
@@ -44,8 +42,9 @@ if (await isAccessible(manifestPath)) {
 }
 if (offline) throw new Error('The toolchain is missing or broken; setup needs network access to repair it.');
 
+if (!windows) await checkPrerequisites();
 await mkdir(toolchainRoot, { recursive: true });
-const stagingRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-toolchain-'));
+const stagingRoot = await mkdtemp(path.join(windows ? os.tmpdir() : toolchainRoot, 'slideforge-toolchain-'));
 const directDownloads = [];
 
 try {
@@ -55,58 +54,53 @@ try {
 
   const uvArchive = await downloadVerified(
     versions.uv.url,
-    path.join(downloadRoot, 'uv-windows-x64.zip'),
+    path.join(downloadRoot, `uv-${key}.${windows ? 'zip' : 'tar.gz'}`),
     versions.uv.sha256,
     'uv',
     directDownloads,
   );
   const uvExtractRoot = path.join(stagingRoot, 'uv');
   await mkdir(uvExtractRoot);
-  await run('tar.exe', ['-xf', uvArchive, '-C', uvExtractRoot]);
-  const extractedUv = path.join(uvExtractRoot, 'uv.exe');
+  await run(`tar${exe}`, ['-xf', uvArchive, '-C', uvExtractRoot, ...(windows ? [] : ['--strip-components=1'])]);
+  const extractedUv = path.join(uvExtractRoot, `uv${exe}`);
   await access(extractedUv);
   await copyFileReplacing(extractedUv, uvPath);
   await run(uvPath, ['--version']);
 
-  const tinyTexPath = path.join(toolchainRoot, 'texlive', 'TinyTeX');
-  const pdflatexPath = path.join(tinyTexPath, 'bin', 'windows', 'pdflatex.exe');
+  const pdflatexPath = path.join(texBin, `pdflatex${exe}`);
   if (!(await isAccessible(pdflatexPath))) {
     const tinyTexArchive = await downloadVerified(
       versions.tinyTeX.url,
-      path.join(downloadRoot, 'tinytex-windows-x64.exe'),
+      path.join(downloadRoot, `tinytex-${key}.${windows ? 'exe' : 'tar.xz'}`),
       versions.tinyTeX.sha256,
       'TinyTeX',
       directDownloads,
     );
     const tinyTexExtractRoot = path.join(stagingRoot, 'tinytex');
     await mkdir(tinyTexExtractRoot);
-    await run(tinyTexArchive, ['-y'], { cwd: tinyTexExtractRoot });
-    const extractedTinyTex = path.join(tinyTexExtractRoot, 'TinyTeX');
+    if (windows) await run(tinyTexArchive, ['-y'], { cwd: tinyTexExtractRoot });
+    else await run('tar', ['-xf', tinyTexArchive, '-C', tinyTexExtractRoot]);
+    const extractedTinyTex = path.join(tinyTexExtractRoot, process.platform === 'linux' ? '.TinyTeX' : 'TinyTeX');
     await access(extractedTinyTex);
     await rm(path.dirname(tinyTexPath), { recursive: true, force: true });
     await mkdir(path.dirname(tinyTexPath), { recursive: true });
     await rename(extractedTinyTex, tinyTexPath);
   }
-  const texBin = path.dirname(pdflatexPath);
   const texEnvironment = {
     ...process.env,
     PATH: [texBin, process.env.PATH].filter(Boolean).join(path.delimiter),
   };
-  const texPackageManager = path.join(texBin, 'tlmgr.bat');
-  const commandShell = process.env.ComSpec || 'cmd.exe';
-  await run(commandShell, ['/d', '/s', '/c', `call "${texPackageManager}" update --self`], {
-    env: texEnvironment,
-    windowsVerbatimArguments: true,
-  });
-  await run(commandShell, [
-    '/d',
-    '/s',
-    '/c',
-    `call "${texPackageManager}" install ${versions.texLivePackages.join(' ')}`,
-  ], {
-    env: texEnvironment,
-    windowsVerbatimArguments: true,
-  });
+  const texPackageManager = path.join(texBin, windows ? 'tlmgr.bat' : 'tlmgr');
+  for (const args of [['update', '--self'], ['install', ...versions.texLivePackages]]) {
+    if (windows) {
+      await run(process.env.ComSpec || 'cmd.exe', ['/d', '/s', '/c', `call "${texPackageManager}" ${args.join(' ')}`], {
+        env: texEnvironment,
+        windowsVerbatimArguments: true,
+      });
+    } else {
+      await run(texPackageManager, args, { env: texEnvironment });
+    }
+  }
 
   await mkdir(pythonInstallRoot, { recursive: true });
   await mkdir(uvCacheRoot, { recursive: true });
@@ -203,23 +197,33 @@ try {
   await rm(stagingRoot, { recursive: true, force: true });
 }
 
-function getToolchainRoot() {
-  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.resolve(
-    process.env.SLIDEFORGE_TOOLCHAIN_HOME ||
-      path.join(localAppData, 'SlideForge', 'toolchains', 'windows-x64', versions.toolchainVersion),
-  );
+async function checkPrerequisites() {
+  const linux = process.platform === 'linux';
+  const instructions = linux
+    ? 'On Debian/Ubuntu: sudo apt install build-essential pkg-config libcairo2-dev libpango1.0-dev tar xz-utils perl'
+    : 'Install Xcode Command Line Tools (xcode-select --install), then brew install cairo pkg-config';
+  try {
+    await run('cc', ['--version']);
+    await run('tar', ['--version']);
+    await run('perl', ['-v']);
+    if (linux) await run('xz', ['--version']);
+    if (key === 'macos-x64') await run('c++', ['--version']);
+    await run('pkg-config', ['--print-errors', '--exists', 'cairo', ...(linux ? ['pangocairo'] : [])]);
+  } catch (cause) {
+    throw new Error(`Missing native toolchain prerequisites. ${instructions}`, { cause });
+  }
 }
 
-function getInstalledPaths({ toolchainRoot: root, uvPath: uv, venvRoot: venv, texRoot: tex, ffmpegPath }) {
+function getInstalledPaths({ toolchainRoot: root, uvPath: uv, venvRoot: venv, ffmpegPath }) {
+  const bin = path.join(venv, windows ? 'Scripts' : 'bin');
   return {
     uv,
-    python: path.join(venv, 'Scripts', 'python.exe'),
-    manim: path.join(venv, 'Scripts', 'manim.exe'),
-    pdflatex: path.join(tex, 'TinyTeX', 'bin', 'windows', 'pdflatex.exe'),
-    latex: path.join(tex, 'TinyTeX', 'bin', 'windows', 'latex.exe'),
-    dvisvgm: path.join(tex, 'TinyTeX', 'bin', 'windows', 'dvisvgm.exe'),
-    texBin: path.join(tex, 'TinyTeX', 'bin', 'windows'),
+    python: path.join(bin, `python${exe}`),
+    manim: path.join(bin, `manim${exe}`),
+    pdflatex: path.join(texBin, `pdflatex${exe}`),
+    latex: path.join(texBin, `latex${exe}`),
+    dvisvgm: path.join(texBin, `dvisvgm${exe}`),
+    texBin,
     ffmpeg: ffmpegPath,
     root,
   };

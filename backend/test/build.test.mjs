@@ -45,12 +45,11 @@ async function startBuild(app, payload) {
   return response.json();
 }
 
-test('explicit real mode builds trusted project LaTeX figures and Manim sources', {
-  skip: process.platform !== 'win32',
-}, async (t) => {
+test('explicit real mode builds trusted project LaTeX figures and Manim sources', async (t) => {
   const tools = await detectToolchain();
   if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
-    t.skip('The managed Windows toolchain is not installed and ready.');
+    if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
+    t.skip('The managed toolchain is not installed and ready.');
     return;
   }
 

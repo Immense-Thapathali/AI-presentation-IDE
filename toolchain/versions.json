@@ -1,10 +1,56 @@
 {
-  "toolchainVersion": "windows-x64-2026.12.25.3",
-  "platform": "win32-x64",
+  "platforms": {
+    "windows-x64": {
+      "toolchainVersion": "windows-x64-2026.12.25.3",
+      "texBin": "windows",
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
+        "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+      },
+      "tinyTeX": {
+        "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-windows-v2026.12.04.exe",
+        "sha256": "2b2293bfbdf03557b5a680f32a6aaee7f35ec9653a776c4e215522b83155e8c0"
+      }
+    },
+    "linux-x64": {
+      "toolchainVersion": "linux-x64-2026.12.27.1",
+      "texBin": "x86_64-linux",
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-unknown-linux-gnu.tar.gz",
+        "sha256": "5ef099434875a9c9178db4c6d058b829f9b0619aaf9258ee38dec848acc216b9"
+      },
+      "tinyTeX": {
+        "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-linux-x86_64-v2026.12.04.tar.xz",
+        "sha256": "13d4d59352f1a16c93bc982ac5c6d23f4b6b8f3c9b3f6399d7a75f28c0ead03f"
+      }
+    },
+    "macos-arm64": {
+      "toolchainVersion": "macos-arm64-2026.12.27.1",
+      "texBin": "universal-darwin",
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-aarch64-apple-darwin.tar.gz",
+        "sha256": "9f29a3f22aff771cb5695eb5e3f77e359177e6d09ea0278b0aa3928ec6b63fb1"
+      },
+      "tinyTeX": {
+        "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-darwin-v2026.12.04.tar.xz",
+        "sha256": "e2e921e6f5af4a49ff326c7082f82657228dda3fe6294187ee0177b88824b268"
+      }
+    },
+    "macos-x64": {
+      "toolchainVersion": "macos-x64-2026.12.27.1",
+      "texBin": "universal-darwin",
+      "uv": {
+        "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-apple-darwin.tar.gz",
+        "sha256": "07fdb9ee2c47f75a690aa112499a47795d16f4d4c6003e1fb039d129a7f75f45"
+      },
+      "tinyTeX": {
+        "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-darwin-v2026.12.04.tar.xz",
+        "sha256": "e2e921e6f5af4a49ff326c7082f82657228dda3fe6294187ee0177b88824b268"
+      }
+    }
+  },
   "uv": {
-    "version": "0.14.0",
-    "url": "https://github.com/astral-sh/uv/releases/download/0.14.0/uv-x86_64-pc-windows-msvc.zip",
-    "sha256": "4599e5fcab7f4eb1c1524c2ead0a95f825971b5d32015cdc22477193b4b7e27f"
+    "version": "0.14.0"
   },
   "python": {
     "version": "3.13.18"
@@ -35,9 +81,7 @@
     "standalone"
   ],
   "tinyTeX": {
-    "version": "2026.12.04",
-    "url": "https://github.com/rstudio/tinytex-releases/releases/download/v2026.12.04/TinyTeX-1-windows-v2026.12.04.exe",
-    "sha256": "2b2293bfbdf03557b5a680f32a6aaee7f35ec9653a776c4e215522b83155e8c0"
+    "version": "2026.12.04"
   },
   "ffmpegStatic": {
     "version": "5.3.0",

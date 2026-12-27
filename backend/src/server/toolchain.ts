@@ -7,7 +7,16 @@ import { accessPath, listDirectories, readRegularTextFile } from '../core/node-f
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
-const TOOLCHAIN_HELP = 'Run npm run toolchain:setup to install the managed Windows toolchain.';
+const platform = `${process.platform}-${process.arch}`;
+const platformKey = new Map([
+  ['win32-x64', 'windows-x64'],
+  ['linux-x64', 'linux-x64'],
+  ['darwin-arm64', 'macos-arm64'],
+  ['darwin-x64', 'macos-x64'],
+]).get(platform);
+const TOOLCHAIN_HELP = platformKey
+  ? `Run npm run toolchain:setup to install the managed ${platformKey} toolchain.`
+  : `No managed toolchain is available for ${platform}.`;
 
 export type ToolState = 'ready' | 'missing' | 'broken';
 
@@ -85,8 +94,9 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
   const manifest = manifestResult.manifest;
   if (
     manifest.schemaVersion !== 1 ||
-    manifest.platform !== 'win32-x64' ||
-    manifest.toolchainVersion !== path.basename(root) ||
+    manifest.platform !== platform ||
+    !manifest.toolchainVersion ||
+    (!process.env.SLIDEFORGE_TOOLCHAIN_HOME && manifest.toolchainVersion !== path.basename(root)) ||
     path.resolve(manifest.root) !== root
   ) {
     const message = `Managed toolchain manifest does not match its installation path or platform. ${TOOLCHAIN_HELP}`;
@@ -168,12 +178,14 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
 }
 
 async function findManagedToolchainRoot(): Promise<string | null> {
-  if (process.platform !== 'win32' || process.arch !== 'x64') return null;
+  if (!platformKey) return null;
   const override = process.env.SLIDEFORGE_TOOLCHAIN_HOME;
   if (override) return path.resolve(override);
 
-  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  const base = path.join(localAppData, 'SlideForge', 'toolchains', 'windows-x64');
+  const data = process.platform === 'win32' ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
+    : process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support')
+    : process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
+  const base = path.resolve(data, 'SlideForge', 'toolchains', platformKey);
   let entries;
   try {
     entries = await listDirectories(base);
@@ -188,7 +200,7 @@ async function findManagedToolchainRoot(): Promise<string | null> {
   for (const candidate of candidates) {
     const result = await readManifest(candidate);
     if (
-      result.manifest?.platform === 'win32-x64' &&
+      result.manifest?.platform === platform &&
       result.manifest.toolchainVersion === path.basename(candidate) &&
       path.resolve(result.manifest.root) === candidate
     ) {
