@@ -13,6 +13,10 @@ before downloading on Unix and never runs a system package manager.
 - **macOS arm64 or Intel:** install Xcode Command Line Tools
   (`xcode-select --install`), then `brew install cairo pkg-config`.
   Use macOS 14 or later on Apple silicon for the pinned PyAV wheel.
+  Homebrew no longer provides Intel Cairo bottles, so it may build from
+  source. The `macos-15-intel` CI job instead uses a SHA-256-pinned
+  micromamba binary to install conda-forge Cairo in an isolated prefix and
+  exposes it via `PKG_CONFIG_PATH` and `LDFLAGS`. It still uses uv Python.
 
 The existing universal `toolchain/python/uv.lock` covers these targets. For
 CPython 3.13, [Pycairo 1.29.2](https://pypi.org/project/pycairo/1.29.2/#files)
@@ -128,7 +132,7 @@ The Unix jobs require the real demo integration test to run rather than skip.
 
 On 2026-12-27, Ubuntu 24.04 x64 with Node 22.24.0 passed setup, offline
 verification, PDF text and DVI checks, the 854x480 Manim render, and VP9
-conversion and full decode. All 66 backend tests passed, including the
+conversion and full decode. All 67 backend tests passed, including the
 real demo build. The local install used `apt-get install --no-install-recommends
 libcairo2-dev libpango1.0-dev pkg-config build-essential` (Perl, tar and xz
 were present). With the default TeX repository unreachable by DNS locally,

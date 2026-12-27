@@ -33,15 +33,13 @@ function isWithin(candidate, root) {
 }
 
 export class NodeProjectStore {
-  #rootPath;
   #rootRealPath;
   #beforeAtomicRename;
 
-  constructor(rootPath, rootRealPath, constructionToken, beforeAtomicRename) {
+  constructor(rootRealPath, constructionToken, beforeAtomicRename) {
     if (constructionToken !== STORE_TOKEN) {
       throw new ProjectError('INVALID_PROJECT', 'Use NodeProjectStore.open() to create a project store.');
     }
-    this.#rootPath = rootPath;
     this.#rootRealPath = rootRealPath;
     this.#beforeAtomicRename = beforeAtomicRename;
   }
@@ -54,7 +52,7 @@ export class NodeProjectStore {
     if (!stats.isDirectory()) {
       throw new ProjectError('INVALID_PROJECT', 'Project root must be a directory.');
     }
-    return new NodeProjectStore(rootPath, rootRealPath, STORE_TOKEN, beforeAtomicRename);
+    return new NodeProjectStore(rootRealPath, STORE_TOKEN, beforeAtomicRename);
   }
 
   async readText(path) {
@@ -229,8 +227,8 @@ export class NodeProjectStore {
 
   #resolve(path) {
     const normalized = normalizeProjectPath(path);
-    const target = resolve(this.#rootPath, ...normalized.split('/'));
-    if (!isWithin(target, this.#rootPath)) {
+    const target = resolve(this.#rootRealPath, ...normalized.split('/'));
+    if (!isWithin(target, this.#rootRealPath)) {
       throw new ProjectError('INVALID_PATH', 'Path escapes the project root.');
     }
     return target;
@@ -262,8 +260,8 @@ export class NodeProjectStore {
   }
 
   async #assertNoSymlinkComponents(target) {
-    const relativePath = relative(this.#rootPath, target);
-    let current = this.#rootPath;
+    const relativePath = relative(this.#rootRealPath, target);
+    let current = this.#rootRealPath;
     for (const component of relativePath.split(sep)) {
       if (!component) continue;
       current = join(current, component);
