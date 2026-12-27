@@ -638,6 +638,11 @@ export interface components {
         SlideId: string;
         /** @enum {string} */
         SlideType: "text" | "video";
+        /**
+         * @description Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
+         * @enum {string}
+         */
+        SlideLayout: "title-content" | "two-column" | "figure" | "equation" | "theorem" | "code" | "section";
         /** @enum {string} */
         SlideDepth: "core" | "deep-dive" | "appendix";
         /** @enum {string} */
@@ -1167,13 +1172,15 @@ export interface operations {
                  * @example {
                  *       "type": "text",
                  *       "title": "New concept",
-                 *       "afterId": "001-title"
+                 *       "afterId": "001-title",
+                 *       "layout": "title-content"
                  *     }
                  */
                 "application/json": {
                     type: components["schemas"]["SlideType"];
                     title: string;
                     afterId?: string | null;
+                    layout?: components["schemas"]["SlideLayout"];
                 };
             };
         };

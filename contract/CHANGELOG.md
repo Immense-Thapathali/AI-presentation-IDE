@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.5.0 — slide layouts
+
+- `POST /api/slides` and MCP `create_slide` accept an optional `layout` on text
+  slides: `title-content`, `two-column`, `figure`, `equation`, `theorem`, `code`,
+  or `section`. The chosen layout seeds editable source in the deck's engine
+  without changing metadata. Omission preserves the blank slide; supplying a
+  layout on a video slide fails with `INVALID_SLIDE`.
+
 ## 1.4.0 — built-in AI panel
 
 - `GET /api/ai/status` reports only `configured`.

@@ -59,6 +59,7 @@ export interface SourceEditorHandle {
   focus: () => void
   save: () => Promise<boolean>
   pickImage: () => void
+  insertAtCursor: (insert: string) => void
 }
 
 export interface SourceEditorProps {
@@ -205,6 +206,21 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
       jumpTo: (target) => void useSourceStore.getState().openFile(target),
       focus: () => view.current?.focus(),
       save: () => useSourceStore.getState().save(),
+      insertAtCursor: (insert) => {
+        const editor = view.current
+        if (!editor || shown.current !== useSourceStore.getState().activePath)
+          return
+        const from = editor.state.selection.main.head
+        editor.dispatch({
+          changes: { from, insert },
+          selection: { anchor: from + insert.length },
+          scrollIntoView: true,
+          userEvent: 'input',
+        })
+        requestAnimationFrame(() => {
+          if (view.current === editor) editor.focus()
+        })
+      },
       pickImage: () => {
         if (
           shown.current === useSourceStore.getState().activePath &&

@@ -586,7 +586,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.post('/api/slides', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['type', 'title', 'afterId'], ['type', 'title']);
+    const body = recordBody(request.body, ['type', 'title', 'afterId', 'layout'], ['type', 'title']);
     if (
       (body.type !== 'text' && body.type !== 'video') ||
       typeof body.title !== 'string' ||
@@ -594,7 +594,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
     }
-    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined);
+    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined, body.layout);
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);

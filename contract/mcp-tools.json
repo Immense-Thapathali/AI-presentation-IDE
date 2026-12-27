@@ -32,5 +32,21 @@
   ],
   "optionalTools": [
     "terminal_run"
-  ]
+  ],
+  "inputSchemas": {
+    "create_slide": {
+      "type": "object",
+      "required": ["type", "title"],
+      "properties": {
+        "type": { "type": "string", "enum": ["text", "video"] },
+        "title": { "type": "string", "minLength": 1 },
+        "afterId": { "type": "string" },
+        "layout": {
+          "type": "string",
+          "description": "Optional starter source for text slides only. Omit for a blank slide.",
+          "enum": ["title-content", "two-column", "figure", "equation", "theorem", "code", "section"]
+        }
+      }
+    }
+  }
 }

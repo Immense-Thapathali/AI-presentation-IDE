@@ -24,6 +24,18 @@ and the sample `fixtures/typst-lecture`.
 Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 `xelatex` or `lualatex`) at creation.
 
+### Slide layouts and snippets
+
+When creating a text slide, choose **Blank**, **Title and content**,
+**Two-column**, **Figure with caption**, **Equation**, **Theorem**, **Code**,
+or **Section**. Layouts seed editable Beamer or Typst source. The figure layout
+starts with a box that compiles without an image; replace it with a reference
+to an imported file in `assets/`.
+
+To add part of a layout to an existing source file, open the command palette
+and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
+deck's language. In Beamer, place body snippets inside a frame.
+
 ### Import slide images
 
 With a `.tex` or `.typ` source open, drop or paste an image into the editor, or

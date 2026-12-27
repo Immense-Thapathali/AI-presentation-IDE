@@ -633,8 +633,8 @@ export async function createMcpContext(
     };
   });
 
-  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Use when adding a new presentation slide. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
-    const slide = await context.slides.create(args.type, args.title, args.afterId);
+  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Optionally seed a text slide with a layout for the deck engine. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
+    const slide = await context.slides.create(args.type, args.title, args.afterId, args.layout);
     return { slide, summary: `Created slide ${slide.id}.` };
   });
 

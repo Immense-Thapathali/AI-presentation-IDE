@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SLIDE_LAYOUTS } from '../engines/layouts.js';
 
 export const emptySchema = z.object({});
 export const slideIdSchema = z.object({ slideId: z.string().min(1) });
@@ -6,6 +7,7 @@ export const slideCreateSchema = z.object({
   type: z.enum(['text', 'video']),
   title: z.string().min(1),
   afterId: z.string().optional(),
+  layout: z.enum(SLIDE_LAYOUTS).describe('Optional starter source for text slides only. Omit for a blank slide.').optional(),
 });
 export const slideUpdateSchema = z.object({
   slideId: z.string().min(1),

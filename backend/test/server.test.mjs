@@ -376,6 +376,16 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   });
   assert.equal(created.statusCode, 201, created.body);
   assert.equal(created.json().id, '001-changing-flux');
+  const blank = await app.inject('/api/files?path=slides/001-changing-flux/slide.tex');
+  assert.equal(blank.json().content, '');
+  for (const payload of [
+    { type: 'text', title: 'Invalid', layout: 'unknown' },
+    { type: 'video', title: 'Invalid', layout: 'figure' },
+  ]) {
+    const invalidLayout = await app.inject({ method: 'POST', url: '/api/slides', payload });
+    assert.equal(invalidLayout.statusCode, 400);
+    assert.equal(invalidLayout.json().error.code, 'INVALID_SLIDE');
+  }
 
   const invalidSlide = await app.inject({
     method: 'PUT',
@@ -462,9 +472,11 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   const second = await app.inject({
     method: 'POST',
     url: '/api/slides',
-    payload: { type: 'text', title: 'Summary', afterId: '001-changing-flux' },
+    payload: { type: 'text', title: 'Summary', afterId: '001-changing-flux', layout: 'two-column' },
   });
   assert.equal(second.json().id, '002-summary');
+  const layout = await app.inject('/api/files?path=slides/002-summary/slide.tex');
+  assert.match(layout.json().content, /\\begin\{columns\}/);
 
   const order = await app.inject({
     method: 'PUT',

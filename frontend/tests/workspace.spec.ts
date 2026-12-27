@@ -210,6 +210,59 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
   ).toBeVisible()
 })
 
+for (const engine of ['beamer', 'typst'] as const) {
+  test(`creates a ${engine} layout and inserts an engine-specific snippet at the cursor`, async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page.getByLabel('Title').fill('Layouts')
+    await page.getByLabel('New project path').fill('./layout-test')
+    await page.getByLabel('Slide engine').selectOption(engine)
+    await page.getByRole('button', { name: 'Create project' }).click()
+    await page.getByTitle('New text slide').click()
+    const create = page.getByRole('dialog', { name: 'New text slide' })
+    await create.getByLabel('Title').fill('Two perspectives')
+    const picker = create.getByLabel('Layout')
+    await expect(picker).toHaveValue('')
+    await expect(picker.getByRole('option')).toHaveText([
+      'Blank',
+      'Title and content',
+      'Two-column',
+      'Figure with caption',
+      'Equation',
+      'Theorem',
+      'Code',
+      'Section',
+    ])
+    await picker.selectOption('two-column')
+    await create.getByRole('button', { name: 'Create' }).click()
+    const editor = page.locator('.cm-content')
+    await expect(editor).toContainText('Two perspectives')
+    await expect(editor).toContainText(
+      engine === 'beamer' ? '\\begin{columns}' : '#grid(',
+    )
+
+    await editor.press('ControlOrMeta+a')
+    await page.keyboard.insertText('before after')
+    await editor.press('Home')
+    for (let i = 0; i < 'before'.length; i++) await editor.press('ArrowRight')
+    await page.getByRole('button', { name: 'Command palette' }).click()
+    await page
+      .getByRole('combobox', { name: 'Search commands' })
+      .fill('snippet')
+    await page.getByRole('option', { name: /Insert snippet/ }).click()
+    const snippet = page.getByRole('dialog', { name: 'Insert snippet' })
+    await snippet.getByLabel('Snippet').selectOption('code')
+    await snippet.getByRole('button', { name: 'Insert', exact: true }).click()
+    await expect(editor.locator('.cm-line')).toHaveText([
+      'before',
+      engine === 'beamer' ? /\\ttfamily print/ : /#raw\("print/,
+      'after',
+    ])
+    await expect(editor).toBeFocused()
+  })
+}
+
 test('builds a mock video and renders final quality', async ({ page }) => {
   await openWorkspace(page)
   await page.getByRole('button', { name: /Faraday.s Law/ }).click()

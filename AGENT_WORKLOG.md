@@ -316,3 +316,24 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   (six managed-toolchain tests skipped). No live OpenAI request was made, so the
   default model `gpt-5-mini` and real model output are unverified. AI edits were
   not compiled with a real LaTeX or Typst toolchain.
+
+## Slide layouts and snippets
+
+- Contract 1.5.0 adds optional text-slide `layout` input to REST and MCP.
+  Omitting it preserves the engine's existing starter. Layouts seed source
+  rather than persisting metadata; the mock, server, and snippet picker
+  use the same templates. Mock builds remain the default.
+- New text slides can start from seven layouts. **Insert snippet** inserts a
+  body fragment at the cursor in the deck's engine. Figures use a box until
+  replaced with a reference under `assets/`. The Beamer code layout uses
+  built-in `verbatim` in a fragile frame, so it needs neither an added
+  package nor shell escape. Typst layouts use built-in syntax and the
+  existing Touying deck theme.
+- The real layout test passed with all 14 slides producing one page each
+  and no Beamer overfull warnings. Full `npm run toolchain:setup` stopped
+  at missing native Cairo/Pango prerequisites. The separate text-only
+  verification used the expanded TinyTeX release from the pinned date
+  with upstream pgfplots and Typst 0.15.1 with its hash-locked packages.
+- `PLAYWRIGHT_PORT=4701 npm run check` passed with the text compilers
+  available: 108 backend tests, 48 frontend unit tests, and 27 browser
+  tests. Six tests requiring the full managed toolchain skipped.

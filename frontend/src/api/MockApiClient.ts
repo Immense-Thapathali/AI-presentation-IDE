@@ -7,6 +7,10 @@ import { mockHandout } from './mockHandout'
 import { mockAssetPath } from './mockAsset'
 import { mockAiEdit, mockHash } from './mockAi'
 import { ENGINES } from '../features/engines'
+import {
+  isSlideLayout,
+  layoutSource,
+} from '../../../backend/src/engines/layouts'
 import type {
   AiApplyResult,
   AiContext,
@@ -525,9 +529,16 @@ export class MockApiClient implements ApiClient {
     type,
     title,
     afterId,
+    layout,
   }: CreateSlideRequest): Promise<SlideSummary> {
     const clean = title.trim()
     if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
+    if (layout !== undefined && (type !== 'text' || !isSlideLayout(layout))) {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Choose a supported layout for a text slide.',
+      )
+    }
     const slide: SlideSummary = {
       id: nextId(clean),
       type,
@@ -539,7 +550,11 @@ export class MockApiClient implements ApiClient {
     }
     const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
     slides.splice(at, 0, slide)
-    files[sourcePath(slide)] = type === 'video' ? videoStub : textStarter(clean)
+    files[sourcePath(slide)] = isSlideLayout(layout)
+      ? layoutSource(projectEngine, layout, clean)
+      : type === 'video'
+        ? videoStub
+        : textStarter(clean)
     files[`${directory(slide.id)}slide.json`] = metadata(slide)
     reloaded()
     return { ...slide }

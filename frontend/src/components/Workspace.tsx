@@ -40,6 +40,7 @@ import {
   Badge,
   BrandMark,
   Button,
+  Dialog,
   IconButton,
   Kbd,
   Skeleton,
@@ -51,6 +52,11 @@ import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import type { SourceEditorHandle } from '../features/source/SourceEditor'
 import { imageSource } from '../features/source/assetSource'
+import { SlideLayoutSelect } from '../features/source/SlideLayoutSelect'
+import {
+  isSlideLayout,
+  snippetSource,
+} from '../../../backend/src/engines/layouts'
 import {
   deckCompiler,
   deckEngine,
@@ -244,6 +250,7 @@ export function Workspace() {
   const toggleAi = () =>
     aiOpen ? useAiStore.getState().close() : useAiStore.getState().show()
   const [dialog, setDialog] = useState<CommandDialog>(null)
+  const [snippetOpen, setSnippetOpen] = useState(false)
   const [preflight, setPreflight] = useState(false)
   const [creating, setCreating] = useState<SlideType | null>(null)
   const [deleting, setDeleting] = useState<SlideSummary | null>(null)
@@ -256,7 +263,20 @@ export function Workspace() {
     (job) => job.status === 'queued' || job.status === 'running',
   )
   const dirty = Object.values(source.buffers).some(isDirty)
-  const modalOpen = preflight || creating !== null || deleting !== null
+  const modalOpen =
+    preflight || snippetOpen || creating !== null || deleting !== null
+  const engine = deckEngine(project?.manifest)
+  const activeBuffer = source.activePath
+    ? source.buffers[source.activePath]
+    : undefined
+  const canInsertSnippet =
+    !!project &&
+    !loading &&
+    view !== 'preview' &&
+    imageSource(source.activePath) === engine &&
+    !!activeBuffer &&
+    !activeBuffer.loading &&
+    !activeBuffer.error
   const actionPending = useRef(false)
   const selected =
     project?.slides.find((slide) => slide.id === selectedId) ?? null
@@ -1017,6 +1037,14 @@ export function Workspace() {
         extraCommands={[
           ...extras,
           {
+            id: 'insert-snippet',
+            title: 'Insert snippet',
+            group: 'Source',
+            disabled: !canInsertSnippet,
+            disabledReason: 'Open an editable source file for the deck engine.',
+            run: () => setSnippetOpen(true),
+          },
+          {
             id: 'insert-image',
             title: 'Insert image',
             group: 'Source',
@@ -1028,6 +1056,29 @@ export function Workspace() {
           },
         ]}
       />
+      <Dialog
+        open={snippetOpen}
+        title="Insert snippet"
+        onClose={() => setSnippetOpen(false)}
+      >
+        <form
+          className="source-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const layout = new FormData(event.currentTarget).get('layout')
+            setSnippetOpen(false)
+            if (canInsertSnippet && isSlideLayout(layout))
+              sourceEditor.current?.insertAtCursor(
+                snippetSource(engine, layout),
+              )
+          }}
+        >
+          <SlideLayoutSelect />
+          <Button tone="primary" type="submit" disabled={!canInsertSnippet}>
+            Insert
+          </Button>
+        </form>
+      </Dialog>
       {preflight && (
         <PresentPreflight
           open

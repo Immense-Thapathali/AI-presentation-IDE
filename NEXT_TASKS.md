@@ -76,16 +76,16 @@ Depends on task 1 only for image-related prompts.
 
 **First version:** edits to the selected slide only. Whole-deck generation is later.
 
-## [ ] 3. Slide layouts and snippets
+## [x] 3. Slide layouts and snippets
 
 **Goal:** start a slide without writing boilerplate.
 
 **Build**
-- [ ] Offer layouts in the new-slide flow: title and content, two-column,
+- [x] Offer layouts in the new-slide flow: title and content, two-column,
       figure with caption, equation, theorem, code and section.
-- [ ] Provide a Beamer and a Typst version of each.
-- [ ] Add an "Insert snippet" command to the command palette.
-- [ ] Use only packages already in the managed toolchain.
+- [x] Provide a Beamer and a Typst version of each.
+- [x] Add an "Insert snippet" command to the command palette.
+- [x] Use only packages already in the managed toolchain.
 
 **Done when**
 - Every layout compiles in both engines without overfull warnings in Beamer.

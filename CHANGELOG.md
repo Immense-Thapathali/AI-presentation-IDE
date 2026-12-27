@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Start Beamer and Typst slides from one of seven optional layouts, or use
+  **Insert snippet** to add engine-specific source at the editor cursor.
+  REST and MCP slide creation still default to the existing blank starter.
+  Contract 1.5.0.
 - Built-in **AI assistant** panel (OpenAI, optional): propose an edit to the
   selected Beamer or Typst slide, review the diff, then accept or undo. Shows
   what is sent and requires opt-in, rejects stale proposals, takes a checkpoint
