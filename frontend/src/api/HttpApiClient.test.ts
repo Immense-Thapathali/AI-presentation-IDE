@@ -3,6 +3,27 @@ import { HttpApiClient } from './HttpApiClient'
 
 afterEach(() => vi.unstubAllGlobals())
 
+it('uploads raw file bytes and encodes the filename separately', async () => {
+  const asset = { path: 'assets/field-map.png' }
+  const fetch = vi.fn().mockResolvedValue(Response.json(asset, { status: 201 }))
+  vi.stubGlobal('fetch', fetch)
+  const file = new File(['image bytes'], 'Field #map.PNG', {
+    type: 'image/png',
+  })
+
+  await expect(
+    new HttpApiClient('/slideforge/').uploadAsset(file),
+  ).resolves.toEqual(asset)
+  expect(fetch).toHaveBeenCalledWith(
+    '/slideforge/api/assets?filename=Field%20%23map.PNG',
+    {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/octet-stream' },
+      body: file,
+    },
+  )
+})
+
 describe('HttpApiClient build metadata', () => {
   const client = new HttpApiClient('/slideforge/')
   const id = '004-coil-demo'

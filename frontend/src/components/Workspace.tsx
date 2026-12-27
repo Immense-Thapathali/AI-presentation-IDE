@@ -48,6 +48,8 @@ import {
 } from '../ui'
 import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
+import type { SourceEditorHandle } from '../features/source/SourceEditor'
+import { imageSource } from '../features/source/assetSource'
 import {
   deckCompiler,
   deckEngine,
@@ -216,6 +218,8 @@ export function Workspace() {
     clearError,
   } = useWorkspace()
   const source = useSourceWorkspace()
+  const sourceEditor = useRef<SourceEditorHandle>(null)
+  const pickImage = useCallback(() => sourceEditor.current?.pickImage(), [])
   const {
     info: document,
     busy: documentBusy,
@@ -393,7 +397,11 @@ export function Workspace() {
 
   const editor = (
     <Suspense fallback={<Skeleton />}>
-      <SourceEditor key={projectEpoch} />
+      <SourceEditor
+        key={projectEpoch}
+        ref={sourceEditor}
+        onAssetNotice={setNotice}
+      />
     </Suspense>
   )
   const preview = (
@@ -955,7 +963,19 @@ export function Workspace() {
         onDialogChange={setDialog}
         exportStatus={exportStatus}
         onExport={project && !buildUnavailable ? exportPdf : undefined}
-        extraCommands={extras}
+        extraCommands={[
+          ...extras,
+          {
+            id: 'insert-image',
+            title: 'Insert image',
+            group: 'Source',
+            disabled:
+              loading || view === 'preview' || !imageSource(source.activePath),
+            disabledReason:
+              'Open a Beamer or Typst source file to insert an image.',
+            run: pickImage,
+          },
+        ]}
       />
       {preflight && (
         <PresentPreflight

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { execFile } from 'node:child_process';
-import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
 import test from 'node:test';
@@ -9,6 +9,7 @@ import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createServer } from '../.build/server/app.js';
+import { openPos } from '../.build/documents/pos.js';
 
 const execute = promisify(execFile);
 
@@ -118,7 +119,7 @@ test('CLI validates a POS document and can repackage edits made over MCP', async
   assert.deepEqual(await readFile(join(reopened, 'slideforge.json')), project);
 });
 
-test('a newly created directory project can be immediately saved and reopened as POS', async (t) => {
+test('a newly created directory project and its uploaded asset round trip through POS', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'pos-new-'));
   t.after(() => rm(root, { recursive: true, force: true }));
   const app = await createServer({ logger: false });
@@ -131,6 +132,13 @@ test('a newly created directory project can be immediately saved and reopened as
     payload: { path, title: 'New native presentation' },
   });
   assert.equal(created.statusCode, 201, created.body);
+  const image = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
+  const upload = await app.inject({
+    method: 'POST', url: '/api/assets?filename=Imported.PNG',
+    headers: { 'content-type': 'application/octet-stream' },
+    payload: image,
+  });
+  assert.equal(upload.statusCode, 201, upload.body);
   const result = await app.inject({
     method: 'POST',
     url: '/api/project/package',
@@ -144,6 +152,10 @@ test('a newly created directory project can be immediately saved and reopened as
   });
   assert.equal(opened.statusCode, 200, opened.body);
   assert.deepEqual(opened.json(), created.json());
+  const unpacked = join(root, 'unpacked');
+  await mkdir(unpacked);
+  await openPos(archive, unpacked);
+  assert.deepEqual(await readFile(join(unpacked, upload.json().path)), image);
   const jobs = await app.inject('/api/jobs');
   assert.deepEqual(jobs.json().jobs, []);
 });

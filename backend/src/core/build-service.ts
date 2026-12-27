@@ -552,9 +552,13 @@ export class BuildService {
       files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
     }
     if (slide.type === 'text') {
-      for (const relativePath of await this.store.listFiles('template')) {
-        const path = `template/${relativePath}`;
-        files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
+      const directories = ['template'];
+      if (await this.store.exists('assets')) directories.push('assets');
+      for (const directory of directories) {
+        for (const relativePath of await this.store.listFiles(directory)) {
+          const path = `${directory}/${relativePath}`;
+          files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
+        }
       }
       // pdflatex is left out so hashes of existing builds stay valid.
       const compiler = latexCompiler(await this.project.readManifest());

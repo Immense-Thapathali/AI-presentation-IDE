@@ -146,6 +146,92 @@ async function createProject(app, directory) {
   return response.json();
 }
 
+test('asset uploads enforce byte signatures, portable paths and a separate body limit', async (t) => {
+  const root = await temporaryDirectory(t);
+  const directory = path.join(root, 'project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  const upload = (filename, payload) => app.inject({
+    method: 'POST',
+    url: `/api/assets?filename=${encodeURIComponent(filename)}`,
+    headers: { 'content-type': 'application/octet-stream' },
+    payload,
+  });
+  const png = Buffer.from('89504e470d0a1a0a', 'hex');
+  for (const [filename, bytes] of [
+    ['wrong.png', Buffer.from('not a PNG')],
+    ['wrong.jpeg', png],
+    ['vector.svg', Buffer.from('<svg/>')],
+  ]) {
+    const response = await upload(filename, bytes);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.json().error.code, 'ASSET_INVALID');
+  }
+  for (const filename of ['../escape.png', '..\\escape.png', '/escape.png', 'C:escape.png']) {
+    const response = await upload(filename, png);
+    assert.equal(response.statusCode, 400);
+    assert.equal(response.json().error.code, 'INVALID_PATH');
+  }
+
+  const limit = 8 * 1024 * 1024;
+  const oversized = await upload('large.png', Buffer.alloc(limit + 1));
+  assert.equal(oversized.statusCode, 413);
+  const maximum = Buffer.alloc(limit);
+  png.copy(maximum);
+  assert.equal((await upload('maximum.png', maximum)).statusCode, 201);
+  const textWrite = await app.inject({
+    method: 'PUT', url: '/api/files',
+    payload: { path: 'too-long.txt', content: 'x'.repeat(2 * 1024 * 1024) },
+  });
+  assert.equal(textWrite.statusCode, 413);
+
+  for (const [filename, bytes] of [
+    ['Photo.JPEG', Buffer.from('ffd8ff', 'hex')],
+    ['Chart.pdf', Buffer.from('%PDF-')],
+  ]) {
+    const response = await upload(filename, bytes);
+    assert.equal(response.statusCode, 201, response.body);
+    assert.deepEqual(await readFile(path.join(directory, response.json().path)), bytes);
+  }
+
+  const first = Buffer.concat([png, Buffer.from('first')]);
+  const second = Buffer.concat([png, Buffer.from('second')]);
+  const results = await Promise.all([upload('Café (1).PNG', first), upload('cafe-1.png', second)]);
+  const winner = results.findIndex((response) => response.statusCode === 201);
+  assert.notEqual(winner, -1);
+  assert.deepEqual(results[winner].json(), { path: 'assets/cafe-1.png' });
+  const loser = results[1 - winner];
+  assert.equal(loser.statusCode, 409);
+  assert.equal(loser.json().error.code, 'ASSET_EXISTS');
+  assert.deepEqual(await readFile(path.join(directory, 'assets/cafe-1.png')), [first, second][winner]);
+  const read = await app.inject('/api/files?path=assets%2Fcafe-1.png');
+  assert.equal(read.json().error.code, 'BINARY_FILE');
+  const overwrite = await app.inject({
+    method: 'PUT', url: '/api/files',
+    payload: { path: 'assets/cafe-1.png', content: 'replacement' },
+  });
+  assert.equal(overwrite.json().error.code, 'BINARY_FILE');
+  assert.deepEqual(await readFile(path.join(directory, 'assets/cafe-1.png')), [first, second][winner]);
+});
+
+test('asset uploads reject an assets symlink outside the project', async (t) => {
+  const root = await temporaryDirectory(t);
+  const directory = path.join(root, 'project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  const external = path.join(root, 'external');
+  await mkdir(external);
+  await symlink(external, path.join(directory, 'assets'), 'junction');
+  const response = await app.inject({
+    method: 'POST', url: '/api/assets?filename=escape.png',
+    headers: { 'content-type': 'application/octet-stream' },
+    payload: Buffer.from('89504e470d0a1a0a', 'hex'),
+  });
+  assert.equal(response.statusCode, 400);
+  assert.equal(response.json().error.code, 'INVALID_PATH');
+  await assert.rejects(readFile(path.join(external, 'escape.png')), { code: 'ENOENT' });
+});
+
 async function waitForJob(app, id) {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {

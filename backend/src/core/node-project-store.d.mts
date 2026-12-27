@@ -16,7 +16,7 @@ export class NodeProjectStore implements ProjectStore {
   fileSize(path: string): Promise<number>;
   resolveExistingFilePath(path: string): Promise<string>;
   writeTextAtomic(path: string, contents: string): Promise<void>;
-  writeBinaryAtomic(path: string, contents: Uint8Array): Promise<void>;
+  writeBinaryAtomic(path: string, contents: Uint8Array, options?: { createOnly?: boolean }): Promise<void>;
   exists(path: string): Promise<boolean>;
   listFiles(directory?: string, limit?: number): Promise<string[]>;
   removeFile(path: string): Promise<void>;

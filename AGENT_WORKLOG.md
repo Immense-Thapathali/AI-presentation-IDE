@@ -261,3 +261,21 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   TinyTeX-1 compiled a `fontspec`/`unicode-math` document with XeLaTeX and
   LuaLaTeX under the builder's TeX restrictions. Real Beamer builds with these
   compilers and the updated setup script were not run.
+
+## Editor asset import
+
+- Contract 1.3.0 adds `POST /api/assets` with its own 8 MiB limit and checks
+  PNG, JPEG and PDF signatures against their extensions. Portable names
+  resolve under `assets/`; case-insensitive collisions return `409 ASSET_EXISTS`
+  without replacing the original. SVG and path traversal are rejected.
+- Drop, paste, and **Insert image** insert an image reference at the cursor.
+  Beamer resolves `assets/...` from the compiler's workspace working
+  directory, independently of the generated-figure `\graphicspath`. Typst
+  resolves `/assets/...` through `--root`. Full decks reuse the same slide
+  builder, which now copies asset inputs and includes them in cache
+  invalidation. `.pos` already archives and restores those files.
+- `PLAYWRIGHT_PORT=4621 npm run check` passed, including asset validation,
+  concurrent uploads, workspace copying, `.pos` round trip, and editor tests.
+  The full managed-toolchain suite skipped six tests. A separate text-build
+  smoke check used real pdfLaTeX (TinyTeX) and pinned Typst 0.15.1 to compile
+  PNG, JPEG and PDF imports in single-slide previews and full decks.

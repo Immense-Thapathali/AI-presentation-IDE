@@ -121,6 +121,95 @@ test('creates and reorders a slide from the explorer', async ({ page }) => {
   ).toContainText('A new example')
 })
 
+test('drops and pastes images at the Beamer editor cursor without intercepting text', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const editor = page.locator('.cm-content')
+  await editor.fill('before after')
+  await editor.press('Home')
+  for (let index = 0; index < 'before'.length; index++) {
+    await editor.press('ArrowRight')
+  }
+  await editor.evaluate((element) => {
+    const dataTransfer = new DataTransfer()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])
+    dataTransfer.items.add(
+      new File([png], 'Dropped Plot.PNG', { type: 'image/png' }),
+    )
+    element.dispatchEvent(
+      new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }),
+    )
+  })
+  await expect(editor).toHaveText(
+    'before\\includegraphics{assets/dropped-plot.png} after',
+  )
+
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    const png = new Uint8Array([0x89, 0x50, 0x4e, 0x47, 13, 10, 26, 10])
+    clipboardData.items.add(
+      new File([png], 'pasted.png', { type: 'image/png' }),
+    )
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      }),
+    )
+  })
+  await expect(editor).toHaveText(
+    'before\\includegraphics{assets/dropped-plot.png}\\includegraphics{assets/pasted.png} after',
+  )
+  await editor.evaluate((element) => {
+    const clipboardData = new DataTransfer()
+    clipboardData.setData('text/plain', ' pasted text')
+    element.dispatchEvent(
+      new ClipboardEvent('paste', {
+        bubbles: true,
+        cancelable: true,
+        clipboardData,
+      }),
+    )
+  })
+  await expect(editor).toHaveText(
+    'before\\includegraphics{assets/dropped-plot.png}\\includegraphics{assets/pasted.png} pasted text after',
+  )
+})
+
+test('Insert image opens the file picker and writes a root-relative Typst image reference', async ({
+  page,
+}) => {
+  await page.goto('/')
+  await page.getByLabel('Title').fill('Asset import')
+  await page.getByLabel('New project path').fill('./asset-import')
+  await page.getByLabel('Slide engine').selectOption('typst')
+  await page.getByRole('button', { name: 'Create project' }).click()
+  const editor = page.locator('.cm-content')
+  await expect(editor).toHaveAttribute('aria-label', /slide\.typ/)
+  await editor.press('Control+End')
+  await page.getByRole('button', { name: 'Command palette' }).click()
+  await page
+    .getByRole('combobox', { name: 'Search commands' })
+    .fill('Insert image')
+  const chooser = page.waitForEvent('filechooser')
+  await page.getByRole('option', { name: /Insert image/ }).click()
+  await (
+    await chooser
+  ).setFiles({
+    name: 'Picked Figure.PDF',
+    mimeType: 'application/pdf',
+    buffer: Buffer.from('%PDF-'),
+  })
+  await expect(editor).toContainText('#image("/assets/picked-figure.pdf")')
+  await page.getByRole('tab', { name: 'Files' }).click()
+  await page.getByRole('button', { name: 'assets', exact: true }).click()
+  await expect(
+    page.getByRole('button', { name: 'picked-figure.pdf' }),
+  ).toBeVisible()
+})
+
 test('builds a mock video and renders final quality', async ({ page }) => {
   await openWorkspace(page)
   await page.getByRole('button', { name: /Faraday.s Law/ }).click()

@@ -18,7 +18,7 @@ Status: `[ ]` open, `[x]` done.
 
 Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 
-## [ ] 1. Asset import
+## [x] 1. Asset import
 
 **Goal:** drag, paste or pick an image and have it appear in the slide.
 
@@ -30,15 +30,15 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 - `.pos` packages already carry files under `assets/`.
 
 **Build**
-- [ ] First confirm how real builds resolve `assets/` paths in each engine, for
+- [x] First confirm how real builds resolve `assets/` paths in each engine, for
       single-slide previews and full deck builds. Fix resolution if needed.
-- [ ] Add an upload endpoint that writes to `assets/`, with its own size limit.
+- [x] Add an upload endpoint that writes to `assets/`, with its own size limit.
       Do not raise the global limit.
-- [ ] Accept PNG, JPEG and PDF. Check file contents, not just the extension.
+- [x] Accept PNG, JPEG and PDF. Check file contents, not just the extension.
       Leave SVG out: Beamer needs conversion, and SVG can carry scripts.
-- [ ] Sanitize names, and never silently overwrite an existing file.
-- [ ] Support drop and paste in the editor, plus an "Insert image" command.
-- [ ] Insert `\includegraphics` for Beamer or `image()` for Typst at the cursor.
+- [x] Sanitize names, and never silently overwrite an existing file.
+- [x] Support drop and paste in the editor, plus an "Insert image" command.
+- [x] Insert `\includegraphics` for Beamer or `image()` for Typst at the cursor.
 
 **Done when**
 - An imported image renders in a real build with both engines.

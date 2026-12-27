@@ -4,6 +4,7 @@ import mockPdf from '../assets/mock/mock-slide.pdf'
 import mockVideo from '../assets/mock/mock-slide.mp4'
 import mockPoster from '../assets/mock/poster.png'
 import { mockHandout } from './mockHandout'
+import { mockAssetPath } from './mockAsset'
 import { ENGINES } from '../features/engines'
 import type {
   ApiEvent,
@@ -150,6 +151,7 @@ let projectEngine: DeckEngine = 'beamer'
 let projectCompiler: LatexCompiler = 'pdflatex'
 let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
+let assets = new Map<string, File>()
 const projects = new Map<
   string,
   {
@@ -158,6 +160,7 @@ const projects = new Map<
     latexCompiler: LatexCompiler
     slides: SlideSummary[]
     files: Record<string, string>
+    assets: Map<string, File>
     jobs: Job[]
     diagnostics: Record<SlideId, Diagnostic[]>
     qualities: Map<SlideId, VideoQuality>
@@ -218,6 +221,7 @@ function saveProject() {
     latexCompiler: projectCompiler,
     slides,
     files,
+    assets,
     jobs,
     diagnostics,
     qualities,
@@ -411,6 +415,7 @@ export class MockApiClient implements ApiClient {
     projectCompiler = saved?.latexCompiler ?? 'pdflatex'
     slides = saved?.slides ?? initialSlides()
     files = saved?.files ?? demoFiles()
+    assets = saved?.assets ?? new Map()
     jobs = saved?.jobs ?? []
     diagnostics = saved?.diagnostics ?? {}
     qualities = saved?.qualities ?? new Map()
@@ -455,6 +460,7 @@ export class MockApiClient implements ApiClient {
           : `\\begin{frame}\n${title}\n\\end{frame}\n`,
     }
     jobs = []
+    assets = new Map()
     diagnostics = {}
     qualities = new Map()
     exportUrl = null
@@ -468,7 +474,7 @@ export class MockApiClient implements ApiClient {
       type: 'directory',
       children: [],
     }
-    for (const path of Object.keys(files).sort()) {
+    for (const path of [...Object.keys(files), ...assets.keys()].sort()) {
       const parts = path.split('/')
       let parent = root
       parts.forEach((name, index) => {
@@ -571,10 +577,31 @@ export class MockApiClient implements ApiClient {
   }
 
   async readFile(path: string): Promise<{ path: string; content: string }> {
+    if (assets.has(path)) {
+      throw apiError('BINARY_FILE', 'Assets cannot be read as source text.')
+    }
     if (!Object.hasOwn(files, path)) {
       throw apiError('FILE_NOT_FOUND', `No file at ${path}.`)
     }
     return { path, content: files[path] }
+  }
+
+  async uploadAsset(file: File) {
+    const destination = assets
+    const path = await mockAssetPath(file)
+    if (destination.has(path)) {
+      throw apiError('ASSET_EXISTS', 'An asset already uses this filename.')
+    }
+    destination.set(path, file)
+    if (destination === assets) {
+      for (const slide of slides) {
+        if (slide.type === 'text' && slide.status === 'ready') {
+          setStatus(slide, 'stale')
+        }
+      }
+      emit({ name: 'file.changed', data: { path, origin: 'app' } })
+    }
+    return { path }
   }
 
   async writeFile({ path, content }: FileContent): Promise<FileWriteResult> {
@@ -760,6 +787,7 @@ export const mockControls = {
   reset() {
     slides = initialSlides()
     files = demoFiles()
+    assets = new Map()
     jobs = []
     diagnostics = {}
     jobCounter = 0

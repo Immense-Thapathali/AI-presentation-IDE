@@ -1,6 +1,7 @@
 import { ApiClientError, type ApiClient } from './client'
 import type {
   ApiEvent,
+  AssetUploadResult,
   BuildMetadata,
   CreateSlideRequest,
   Diagnostic,
@@ -113,6 +114,16 @@ export class HttpApiClient implements ApiClient {
       method: 'PUT',
       body: JSON.stringify(file),
     })
+  }
+  uploadAsset(file: File): Promise<AssetUploadResult> {
+    return this.request(
+      `/api/assets?filename=${encodeURIComponent(file.name)}`,
+      {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/octet-stream' },
+        body: file,
+      },
+    )
   }
   createSlide(request: CreateSlideRequest): Promise<SlideSummary> {
     return this.request('/api/slides', {

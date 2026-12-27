@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Import PNG, JPEG and PDF assets by dropping, pasting, or using **Insert image**
+  in the editor command palette. Inserts a Beamer or Typst image reference at
+  the cursor; assets work in slide and deck builds and travel with `.pos` files.
 - Real deck build (`build/deck.pdf`) and PDF export with depth filters and
   video placeholder pages; `POST /api/export/pdf` no longer returns 501.
 - Typst (Touying) as a second slide engine beside Beamer, chosen per deck at

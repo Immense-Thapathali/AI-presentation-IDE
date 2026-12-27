@@ -24,6 +24,15 @@ and the sample `fixtures/typst-lecture`.
 Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 `xelatex` or `lualatex`) at creation.
 
+### Import slide images
+
+With a `.tex` or `.typ` source open, drop or paste an image into the editor, or
+choose **Insert image** in the command palette. PNG, JPEG and PDF files up to
+8 MiB are copied into `assets/`, and an engine-specific image reference is
+inserted at the cursor. SVG is not supported. If the sanitized filename is
+already taken, rename the file and try again; the existing asset is unchanged.
+Imported assets are included when you save a `.pos` document.
+
 ## Native presentations (`.pos`)
 
 Open a `.pos` path from Welcome, or use **File → Open .pos** in Electron.

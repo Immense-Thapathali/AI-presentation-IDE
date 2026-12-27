@@ -1,5 +1,6 @@
 import type {
   ApiEvent,
+  AssetUploadResult,
   BuildMetadata,
   CreateSlideRequest,
   Diagnostic,
@@ -28,6 +29,7 @@ export interface ApiClient {
   fileTree(): Promise<FileNode>
   readFile(path: string): Promise<FileContent>
   writeFile(file: FileContent): Promise<FileWriteResult>
+  uploadAsset(file: File): Promise<AssetUploadResult>
   createSlide(request: CreateSlideRequest): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>

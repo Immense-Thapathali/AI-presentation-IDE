@@ -114,11 +114,39 @@ export interface paths {
             path?: never;
             cookie?: never;
         };
-        /** Read UTF-8 project file content */
+        /**
+         * Read UTF-8 project file content
+         * @description PNG, JPEG and PDF asset paths return BINARY_FILE.
+         */
         get: operations["readFile"];
-        /** Atomically write UTF-8 project file content */
+        /**
+         * Atomically write UTF-8 project file content
+         * @description PNG, JPEG and PDF asset paths return BINARY_FILE.
+         */
         put: operations["writeFile"];
         post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/assets": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Import a slide image into the opened project
+         * @description PNG, JPEG and PDF only. The filename extension must match the byte
+         *     signature. The server sanitizes a single basename and writes it below
+         *     assets/. An existing destination is never overwritten.
+         */
+        post: operations["uploadAsset"];
         delete?: never;
         options?: never;
         head?: never;
@@ -385,6 +413,10 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AssetUploadResult: {
+            /** @description Sanitized project-relative path under assets/. */
+            path: string;
+        };
         Error: {
             error: {
                 code: string;
@@ -912,6 +944,37 @@ export interface operations {
                     "application/json": components["schemas"]["FileWriteResult"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    uploadAsset: {
+        parameters: {
+            query: {
+                filename: string;
+            };
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                /** @description Raw file bytes, at most 8 MiB (8388608 bytes). */
+                "application/octet-stream": string;
+            };
+        };
+        responses: {
+            /** @description Imported asset */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AssetUploadResult"];
+                };
+            };
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            413: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

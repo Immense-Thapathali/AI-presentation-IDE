@@ -336,9 +336,10 @@ export class RealBuilder {
     const directories = includeTemplate
       ? ['template', slideDirectory]
       : [slideDirectory];
+    if (includeTemplate && await this.store.exists('assets')) directories.push('assets');
     for (const directory of directories) {
       for (const relativePath of await this.store.listFiles(directory)) {
-        if (relativePath === 'build' || relativePath.startsWith('build/')) continue;
+        if (directory === slideDirectory && relativePath.startsWith('build/')) continue;
         const sourcePath = `${directory}/${relativePath}`;
         await writeTemporaryFile(
           join(workspace, ...sourcePath.split('/')),

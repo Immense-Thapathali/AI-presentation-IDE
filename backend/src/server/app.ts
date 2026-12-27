@@ -18,6 +18,7 @@ import { SlideService } from '../core/slide-service.js';
 import { LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
+import { importAsset, isBinaryAssetPath, MAX_ASSET_BYTES } from '../core/asset-import.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { DocumentSessions, isPosPath, type DocumentState } from '../documents/session.js';
 import { PosError } from '../documents/pos.js';
@@ -96,6 +97,7 @@ function projectErrorStatus(error: ProjectError): number {
     case 'EXPORT_EMPTY':
       return 422;
     case 'SLIDE_ALREADY_EXISTS':
+    case 'ASSET_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
       return 409;
     case 'NOT_RENDERED':
@@ -450,6 +452,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       requestError('A project-relative path query parameter is required.');
     }
     const path = normalizeProjectPath(request.query.path);
+    if (isBinaryAssetPath(path)) throw new ProjectError('BINARY_FILE', 'Assets cannot be read as source text.');
     const content = await opened.store.readText(path);
     const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
     return reply.send({ path, content, expectedHash });
@@ -469,6 +472,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       requestError('expectedHash must be a string.');
     }
     const path = normalizeProjectPath(body.path);
+    if (isBinaryAssetPath(path)) throw new ProjectError('BINARY_FILE', 'Assets cannot be written as source text.');
     if (
       path === 'build' || path.startsWith('build/') ||
       path === '.slideforge' || path.startsWith('.slideforge/') ||
@@ -534,6 +538,24 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     emit(events, 'file.changed', { path, origin: 'app' });
     const expectedHash = createHash('sha256').update(body.content, 'utf8').digest('hex');
     return reply.send({ path, written: true, expectedHash });
+  });
+
+  await app.register(async (assets) => {
+    assets.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, body, done) => {
+      done(null, body);
+    });
+    assets.post<{ Querystring: { filename?: string } }>('/api/assets', {
+      bodyLimit: MAX_ASSET_BYTES,
+    }, async (request, reply) => {
+      const opened = requireProject();
+      if (typeof request.query.filename !== 'string' || !Buffer.isBuffer(request.body)) {
+        requestError('An upload requires a filename and an application/octet-stream body.');
+      }
+      const asset = await importAsset(opened.store, request.query.filename, request.body);
+      emit(events, 'file.changed', { path: asset.path, origin: 'app' });
+      await opened.builds.refreshStatuses();
+      return reply.code(201).send(asset);
+    });
   });
 
   app.post('/api/slides', async (request, reply) => {

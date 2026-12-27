@@ -33,6 +33,10 @@ PDFs except as an optional placeholder page.
   configurable API base URL for local wrapper use.
 - Successful build/render/export creation returns HTTP `202` with a job.
 - File writes are UTF-8 and atomic.
+- Binary image import uses `POST /api/assets` with `application/octet-stream`
+  and a `filename` query parameter. The route has its own 8 MiB limit and
+  verifies PNG, JPEG and PDF signatures against the extension. A sanitized
+  name is created atomically under `assets/`; collisions are rejected.
 - Errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
 - Job and file-change updates are published as named events over
   `GET /api/events`.

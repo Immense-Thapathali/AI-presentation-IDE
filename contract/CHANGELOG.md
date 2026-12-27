@@ -1,5 +1,14 @@
 # Contract changelog
 
+## 1.3.0 — asset import
+
+- `POST /api/assets?filename=…` imports up to 8 MiB of raw PNG, JPEG or PDF
+  bytes. The extension must match the signature. Unsafe paths are rejected;
+  portable names are stored under `assets/`. Existing names return
+  `409 ASSET_EXISTS` without replacing the original.
+- The UTF-8 `/api/files` route rejects PNG, JPEG and PDF asset paths with
+  `BINARY_FILE`.
+
 ## 1.2.0 — selectable LaTeX compiler
 
 - `slideforge.json` accepts an optional `latexCompiler` (`pdflatex` | `xelatex` |
