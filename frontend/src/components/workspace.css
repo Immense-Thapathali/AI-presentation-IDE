@@ -258,6 +258,9 @@
   align-items: center;
   gap: 6px;
 }
+.status-segment[data-warning] svg {
+  color: var(--warning);
+}
 .status-path {
   display: block;
   flex: 0 1 auto;

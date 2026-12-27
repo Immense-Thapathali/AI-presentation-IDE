@@ -4,6 +4,7 @@ export type Schemas = components['schemas']
 export type SlideId = Schemas['SlideId']
 export type SlideType = Schemas['SlideType']
 export type DeckEngine = Schemas['DeckEngine']
+export type LatexCompiler = Schemas['LatexCompiler']
 export type SlideStatus = Schemas['SlideStatus']
 export type SlideSummary = Schemas['SlideSummary']
 export type BuildMetadata = Schemas['BuildMetadata']
@@ -29,6 +30,7 @@ export type ProjectCreateRequest = {
   path: string
   title: string
   engine?: DeckEngine
+  latexCompiler?: LatexCompiler
 }
 export type PackageState = Schemas['PackageState']
 export type CreateSlideRequest = {

@@ -159,6 +159,16 @@ function TreeRows({
               const item = current.parentElement
               let next: HTMLButtonElement | undefined | null
               switch (event.key) {
+                case 'Enter':
+                case ' ': {
+                  const { path, directory } = current.dataset
+                  if (!path || event.ctrlKey || event.metaKey || event.altKey)
+                    return
+                  setFocusPath(path)
+                  if (directory === 'true') toggle(path)
+                  else open(path)
+                  break
+                }
                 case 'ArrowDown':
                   next = rows[index + 1]
                   break
@@ -212,6 +222,8 @@ function TreeRows({
               type="button"
               className="source-tree-row"
               data-kind={entry.directory ? 'folder' : kind}
+              data-path={entry.path}
+              data-directory={entry.directory}
               data-active={entry.path === activePath}
               tabIndex={entry.path === focusPath ? 0 : -1}
               onFocus={() => setFocusPath(entry.path)}

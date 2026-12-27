@@ -17,6 +17,7 @@ import type {
   ExportOptions,
   Health,
   Job,
+  LatexCompiler,
   PackageState,
   Project,
   ProjectCreateRequest,
@@ -31,7 +32,20 @@ import type {
 const apiError = (code: string, message: string) =>
   new ApiClientError(code, message)
 
+const missingTool = {
+  found: false,
+  state: 'missing' as const,
+  version: null,
+  path: null,
+  error: null,
+}
+
 const mockHealth: Health = {
+  latexCompilers: {
+    pdflatex: missingTool,
+    xelatex: missingTool,
+    lualatex: missingTool,
+  },
   builderMode: 'mock',
   builderModeReason: 'Mock builder mode was explicitly requested.',
   tools: {
@@ -133,6 +147,7 @@ let stepMs = 250
 let projectTitle = 'Electromagnetic Induction'
 let projectPath = './demo-lecture'
 let projectEngine: DeckEngine = 'beamer'
+let projectCompiler: LatexCompiler = 'pdflatex'
 let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
 const projects = new Map<
@@ -140,6 +155,7 @@ const projects = new Map<
   {
     title: string
     engine: DeckEngine
+    latexCompiler: LatexCompiler
     slides: SlideSummary[]
     files: Record<string, string>
     jobs: Job[]
@@ -199,6 +215,7 @@ function saveProject() {
   projects.set(projectPath, {
     title: projectTitle,
     engine: projectEngine,
+    latexCompiler: projectCompiler,
     slides,
     files,
     jobs,
@@ -212,7 +229,9 @@ const snapshot = (): Project => ({
     version: 1,
     title: projectTitle,
     author: 'STEM Lecturer',
-    ...(projectEngine !== 'beamer' && { engine: projectEngine }),
+    ...(projectEngine === 'beamer'
+      ? { latexCompiler: projectCompiler }
+      : { engine: projectEngine }),
     slides: slides.map((slide) => slide.id),
     settings: {
       aspectRatio: '16:9',
@@ -389,6 +408,7 @@ export class MockApiClient implements ApiClient {
     const saved = projects.get(path)
     projectPath = path
     projectEngine = saved?.engine ?? 'beamer'
+    projectCompiler = saved?.latexCompiler ?? 'pdflatex'
     slides = saved?.slides ?? initialSlides()
     files = saved?.files ?? demoFiles()
     jobs = saved?.jobs ?? []
@@ -414,6 +434,7 @@ export class MockApiClient implements ApiClient {
     projectPath = path
     projectTitle = title
     projectEngine = request.engine ?? 'beamer'
+    projectCompiler = request.latexCompiler ?? 'pdflatex'
     slides = [
       {
         id: '001-title',

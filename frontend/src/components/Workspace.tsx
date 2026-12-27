@@ -14,6 +14,7 @@ import {
   Search,
   Settings,
   Sun,
+  TriangleAlert,
 } from 'lucide-react'
 import {
   Group,
@@ -26,6 +27,8 @@ import {
   apiMode,
   type Diagnostic,
   type ExportOptions,
+  type Health,
+  type ProjectManifest,
   type SlideSummary,
   type SlideType,
   type VideoQuality,
@@ -45,7 +48,12 @@ import {
 } from '../ui'
 import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
-import { deckEngine, ENGINES } from '../features/engines'
+import {
+  deckCompiler,
+  deckEngine,
+  ENGINES,
+  LATEX_COMPILERS,
+} from '../features/engines'
 import {
   openDocument,
   saveDocument,
@@ -116,6 +124,37 @@ function ViewSwitch({
         </Tooltip>
       ))}
     </div>
+  )
+}
+
+function DeckEngineBadge({
+  manifest,
+  health,
+}: {
+  manifest: ProjectManifest
+  health: Health | null
+}) {
+  const engine = ENGINES[deckEngine(manifest)].label
+  const compiler = deckCompiler(manifest)
+  const tool = compiler && health?.latexCompilers?.[compiler]
+  const unavailable = tool && tool.state !== 'ready' ? tool.state : null
+  const label = compiler
+    ? `${engine} · ${LATEX_COMPILERS[compiler].label}`
+    : engine
+  const title =
+    compiler && unavailable
+      ? `${LATEX_COMPILERS[compiler].label} is ${unavailable} on this toolchain. Builds may fail.`
+      : 'Slide engine, set when the project was created'
+  return (
+    <span
+      className="status-segment"
+      data-testid="deck-engine"
+      data-warning={unavailable ? true : undefined}
+      title={title}
+    >
+      {unavailable && <TriangleAlert size={12} role="img" aria-label={title} />}
+      {label}
+    </span>
   )
 }
 
@@ -874,13 +913,7 @@ export function Workspace() {
         </span>
         <span className="status-spacer" />
         {project && (
-          <span
-            className="status-segment"
-            data-testid="deck-engine"
-            title="Slide engine, set when the project was created"
-          >
-            {ENGINES[deckEngine(project.manifest)].label}
-          </span>
+          <DeckEngineBadge manifest={project.manifest} health={health} />
         )}
         <span className="status-segment">
           {selected
