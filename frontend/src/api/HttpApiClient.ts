@@ -10,6 +10,7 @@ import type {
   FileWriteResult,
   Health,
   Job,
+  PackageState,
   Project,
   ProjectCreateRequest,
   ProjectOpenRequest,
@@ -90,6 +91,15 @@ export class HttpApiClient implements ApiClient {
     return this.request('/api/project/create', {
       method: 'POST',
       body: JSON.stringify(request),
+    })
+  }
+  packageState(): Promise<PackageState> {
+    return this.request('/api/project/package')
+  }
+  savePackage(path?: string): Promise<PackageState> {
+    return this.request('/api/project/package', {
+      method: 'POST',
+      body: JSON.stringify(path === undefined ? {} : { path }),
     })
   }
   async fileTree(): Promise<FileNode> {

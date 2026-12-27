@@ -7,14 +7,14 @@ export default tseslint.config(
   eslint.configs.recommended,
   ...tseslint.configs.recommended,
   {
-    files: ['src/**/*.ts', 'test/server.test.mjs'],
+    files: ['src/**/*.ts', 'test/server.test.mjs', 'test/pos*.test.mjs'],
     languageOptions: {
       globals: globals.node,
     },
   },
   {
     files: ['src/**/*.ts'],
-    ignores: ['src/core/node-file-system.ts'],
+    ignores: ['src/core/node-file-system.ts', 'src/documents/pos.ts', 'src/documents/session.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [{

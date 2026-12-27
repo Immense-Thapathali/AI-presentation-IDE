@@ -668,3 +668,15 @@ test('event stream emits named JSON events and releases listeners on disconnect'
   }
   assert.equal(events.subscriberCount, 0);
 });
+
+test('server shutdown closes open event streams before releasing workspaces', { timeout: 3_000 }, async (t) => {
+  const events = new EventHub();
+  const app = await makeApp(t, { events });
+  const address = await app.listen({ host: '127.0.0.1', port: 0 });
+  const response = await fetch(`${address}/api/events`, { signal: AbortSignal.timeout(2_000) });
+  const reader = response.body.getReader();
+  assert.equal((await reader.read()).done, false);
+  await app.close();
+  assert.equal((await reader.read()).done, true);
+  assert.equal(events.subscriberCount, 0);
+});

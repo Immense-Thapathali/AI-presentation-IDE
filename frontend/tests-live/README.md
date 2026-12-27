@@ -12,3 +12,7 @@ VITE_DEMO_PROJECT_PATH=/path/to/disposable/demo-lecture \
 The config starts only Vite in live API mode on `127.0.0.1:4174`, using the standard backend proxy. The default Playwright config does not run this test. Optionally set `SLIDEFORGE_LIVE_SCREENSHOTS=1` to save passing evidence under `docs/progress/screens/f6-live-*.png`.
 
 This workflow uses real HTTP and SSE with the B3 mock builder. It verifies clean-buffer refresh, dirty-buffer conflict resolution, hash-guarded saves, and recovery after external deletion. It does not assert real LaTeX/Manim rendering, video verification, final-quality rendering, or export.
+
+The POS live test uses the same disposable project. It saves the active
+directory as a native presentation, saves edits from two source tabs, and
+reopens it through Recent projects without scheduling a build.

@@ -10,6 +10,21 @@ Paper OS is a local-first, text/LaTeX-based slide output workspace for STEM
 lectures. It includes a React/Vite app, a local Node backend, a starter project,
 and an MCP server for presentation-aware coding agents.
 
+## Native presentations (`.pos`)
+
+Open a `.pos` path from Welcome, or use **File → Open .pos** in Electron.
+To package an ordinary project directory, open it and choose **Save .pos**
+in the workspace.
+Edit the unpacked working project as usual, then **Save** to write the
+original package. **Save As** creates a separate document at a new path.
+The file carries source, project-local assets, ordering, and design settings;
+build tools and caches are not included. Opening a document does not render
+its source. Use explicit real mode only for projects you trust. Missing
+literal asset references are reported as warnings so you can save drafts.
+
+See [the format spec](./docs/POS_FORMAT_SPEC.md) for package semantics and CLI
+commands for validating, unpacking, and repackaging agent-edited projects.
+
 ## Run locally
 
 Requires Node.js 20.19 or newer.

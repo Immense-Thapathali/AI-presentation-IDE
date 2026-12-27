@@ -144,7 +144,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
 
   await test.step('open the six-slide demo through Welcome and connect SSE', async () => {
     await page.goto('/')
-    await expect(page.getByText('LIVE API', { exact: true })).toBeVisible()
+    await expect(page.getByText(/^Live API$/i)).toBeVisible()
     const [opened, stream] = await Promise.all([
       responseFor(page, 'POST', '/api/project/open'),
       responseFor(page, 'GET', '/api/events'),
@@ -167,7 +167,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     expect(stream.status()).toBe(200)
     expect(stream.headers()['content-type']).toContain('text/event-stream')
     await expect(page).toHaveURL(/\/workspace$/)
-    await expect(page.getByText('LIVE API · MOCK BUILDER')).toBeVisible()
+    await expect(page.getByText(/^Live API · mock builder$/i)).toBeVisible()
   })
 
   await test.step('edit Faraday’s source and re-read the saved bytes from B3', async () => {

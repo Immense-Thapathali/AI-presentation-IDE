@@ -2,7 +2,7 @@ import tseslint from 'typescript-eslint';
 
 export default [{
   files: ['src/**/*.{ts,mjs}'],
-  ignores: ['src/core/node-file-system.ts', 'src/core/node-project-store.mjs'],
+  ignores: ['src/core/node-file-system.ts', 'src/core/node-project-store.mjs', 'src/documents/pos.ts', 'src/documents/session.ts'],
   languageOptions: {
     parser: tseslint.parser,
   },

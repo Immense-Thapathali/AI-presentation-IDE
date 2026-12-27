@@ -1,5 +1,12 @@
 # Contract changelog
 
+## 1.0.8 — native Paper Slides documents
+
+- `POST /api/project/open` accepts `.pos` files as well as project directories.
+- `GET /api/project/package` reports the active document attachment and dirty state.
+- `POST /api/project/package` saves the attached document or creates a new package.
+- Project-directory schema and MCP operations are unchanged.
+
 ## 1.0.7 — MCP authoring and checkpoints
 
 - Added conflict-guarded exact-text edits, bounded image/diagram imports,

@@ -403,7 +403,11 @@ export const useSourceStore = create<SourceState>((set, get) => ({
 }))
 
 useWorkspaceStore.subscribe((next, previous) => {
-  if (next.loadedPath === previous.loadedPath) return
+  if (
+    next.loadedPath === previous.loadedPath &&
+    next.projectEpoch === previous.projectEpoch
+  )
+    return
   projectGeneration++
   useSourceStore.setState({
     buffers: {},
@@ -441,7 +445,7 @@ function onEvent(event: ApiEvent) {
 }
 
 export function useSourceSession() {
-  const loadedPath = useWorkspaceStore((s) => s.loadedPath)
+  const projectEpoch = useWorkspaceStore((s) => s.projectEpoch)
   const projectLoaded = useWorkspaceStore((s) => s.project !== null)
   useEffect(() => {
     if (!projectLoaded) return
@@ -456,7 +460,7 @@ export function useSourceSession() {
       unsubscribe()
       window.clearInterval(timer)
     }
-  }, [loadedPath, projectLoaded])
+  }, [projectEpoch, projectLoaded])
 }
 
 export function useSourceWorkspace() {

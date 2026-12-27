@@ -47,7 +47,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Open an existing project directory */
+        /** Open an existing project directory or native presentation package */
         post: operations["openProject"];
         delete?: never;
         options?: never;
@@ -66,6 +66,24 @@ export interface paths {
         put?: never;
         /** Create a project directory with a default template */
         post: operations["createProject"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/project/package": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Read the active project's native document attachment and save state */
+        get: operations["getPackageState"];
+        put?: never;
+        /** Save the active project to its native package or a new .pos file */
+        post: operations["savePackage"];
         delete?: never;
         options?: never;
         head?: never;
@@ -411,6 +429,14 @@ export interface components {
             pageCount: number | null;
             verified: boolean | null;
         };
+        PackageState: {
+            path: string | null;
+            /** Format: uuid */
+            id: string | null;
+            dirty: boolean;
+            /** @description Non-fatal source diagnostics from the last package validation. */
+            warnings?: string[];
+        };
         Project: {
             manifest: components["schemas"]["slideforge.schema"];
             slides: components["schemas"]["SlideSummary"][];
@@ -675,7 +701,7 @@ export interface operations {
                  *     }
                  */
                 "application/json": {
-                    /** @description Local project directory path selected by the user. */
+                    /** @description Local project directory or native .pos package path. */
                     path: string;
                 };
             };
@@ -722,6 +748,55 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getPackageState: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Package state (null path and ID for an unattached directory) */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageState"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    savePackage: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    /** @description Destination for Save As. Omit to replace the attached package. */
+                    path?: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Package saved and attached to the active project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["PackageState"];
                 };
             };
             default: components["responses"]["Error"];

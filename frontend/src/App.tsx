@@ -9,6 +9,7 @@ import {
 import { KitchenSink } from './pages/KitchenSink'
 import { Welcome } from './pages/Welcome'
 import { Button, Spinner } from './ui'
+import { useDocumentSession } from './features/documents/session'
 
 const Workspace = lazy(async () => ({
   default: (await import('./components/Workspace')).Workspace,
@@ -45,6 +46,7 @@ class ScreenBoundary extends Component<
 }
 
 function App() {
+  useDocumentSession()
   const [path, setPath] = useState(window.location.pathname)
   useEffect(() => {
     const onPopState = () => setPath(window.location.pathname)

@@ -15,6 +15,7 @@ import type {
   ExportOptions,
   Health,
   Job,
+  PackageState,
   Project,
   ProjectCreateRequest,
   ProjectOpenRequest,
@@ -335,7 +336,24 @@ export class MockApiClient implements ApiClient {
     return mockHealth
   }
 
+  async packageState(): Promise<PackageState> {
+    return { id: null, path: null, dirty: false }
+  }
+
+  async savePackage(): Promise<PackageState> {
+    throw apiError(
+      'FEATURE_NOT_IMPLEMENTED',
+      'Use the live backend to save a .pos document.',
+    )
+  }
+
   async openProject({ path }: ProjectOpenRequest): Promise<Project> {
+    if (/\.pos$/i.test(path)) {
+      throw apiError(
+        'FEATURE_NOT_IMPLEMENTED',
+        'Use the live backend to open a .pos document.',
+      )
+    }
     path = path.trim()
     if (!path) throw apiError('VALIDATION_ERROR', 'Project path is required.')
     if (path === projectPath) return snapshot()

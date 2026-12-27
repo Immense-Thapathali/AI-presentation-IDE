@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.0.5
+  version: 1.0.8
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -82,7 +82,7 @@ paths:
     post:
       tags: [Project]
       operationId: openProject
-      summary: Open an existing project directory
+      summary: Open an existing project directory or native presentation package
       requestBody:
         required: true
         content:
@@ -95,7 +95,7 @@ paths:
                 path:
                   type: string
                   minLength: 1
-                  description: Local project directory path selected by the user.
+                  description: Local project directory or native .pos package path.
             example:
               path: ./demo-lecture
       responses:
@@ -138,6 +138,46 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/Project'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/project/package:
+    get:
+      tags: [Project]
+      operationId: getPackageState
+      summary: Read the active project's native document attachment and save state
+      responses:
+        '200':
+          description: Package state (null path and ID for an unattached directory)
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageState'
+        default:
+          $ref: '#/components/responses/Error'
+    post:
+      tags: [Project]
+      operationId: savePackage
+      summary: Save the active project to its native package or a new .pos file
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              properties:
+                path:
+                  type: string
+                  minLength: 1
+                  description: Destination for Save As. Omit to replace the attached package.
+      responses:
+        '200':
+          description: Package saved and attached to the active project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/PackageState'
         default:
           $ref: '#/components/responses/Error'
 
@@ -777,6 +817,23 @@ components:
           minimum: 0
         verified:
           type: [boolean, 'null']
+    PackageState:
+      type: object
+      additionalProperties: false
+      required: [path, id, dirty]
+      properties:
+        path:
+          type: [string, 'null']
+        id:
+          type: [string, 'null']
+          format: uuid
+        dirty:
+          type: boolean
+        warnings:
+          type: array
+          items:
+            type: string
+          description: Non-fatal source diagnostics from the last package validation.
     Project:
       type: object
       additionalProperties: false

@@ -8,6 +8,7 @@ import type {
   FileNode,
   Health,
   Job,
+  PackageState,
   FileWriteResult,
   Project,
   ProjectCreateRequest,
@@ -22,6 +23,8 @@ export interface ApiClient {
   project(): Promise<Project>
   openProject(request: ProjectOpenRequest): Promise<Project>
   createProject(request: ProjectCreateRequest): Promise<Project>
+  packageState(): Promise<PackageState>
+  savePackage(path?: string): Promise<PackageState>
   fileTree(): Promise<FileNode>
   readFile(path: string): Promise<FileContent>
   writeFile(file: FileContent): Promise<FileWriteResult>

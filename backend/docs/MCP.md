@@ -172,3 +172,12 @@ Copy the demo lecture as described above, then save this as
 7. Re-read the source to get its current hash before another edit. Use
    `list_checkpoints` and `restore_checkpoint` with `confirm: true` to recover a
    prior edit or deleted slide.
+
+## Working with `.pos` documents
+
+MCP uses the same unpacked working tree as the editor and builders. Run
+`slideforge pos unpack lecture.pos lecture-work`, start MCP on `lecture-work`,
+then use `slideforge pos pack lecture-work lecture-revised.pos` to save a
+new container. `slideforge pos inspect lecture.pos` validates the package
+and prints its manifest without running project code. See the
+[format specification](../../docs/POS_FORMAT_SPEC.md).

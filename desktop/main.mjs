@@ -1,6 +1,6 @@
-import { app, BrowserWindow, Menu } from "electron";
+import { app, BrowserWindow, dialog, ipcMain, Menu } from "electron";
 import { spawn } from "node:child_process";
-import { createReadStream } from "node:fs";
+import { createReadStream, existsSync } from "node:fs";
 import { cp, mkdir, stat } from "node:fs/promises";
 import { createServer, request } from "node:http";
 import path from "node:path";
@@ -18,6 +18,140 @@ const externalDesktopUrl = process.env.PAPER_OS_DESKTOP_URL;
 let backend;
 let staticServer;
 let quitting = false;
+let mainWindow;
+let trustedOrigin;
+let rendererListening = false;
+const pendingDocuments = [];
+const documentFilters = [{ name: "Paper OS Document", extensions: ["pos"] }];
+
+// Flags and remote URLs are ignored; the backend validates local documents.
+function documentPath(argument, cwd) {
+  if (argument.startsWith("-")) return null;
+  let candidate = argument;
+  try {
+    if (/^file:/i.test(argument)) candidate = fileURLToPath(argument);
+    else if (/^[a-z][a-z\d+.-]+:\/\//i.test(argument)) return null;
+    if (!/\.pos$/i.test(candidate)) return null;
+    return path.resolve(cwd, candidate);
+  } catch {
+    return null;
+  }
+}
+
+function flushDocuments() {
+  if (!rendererListening || !mainWindow || mainWindow.isDestroyed()) return;
+  while (pendingDocuments.length > 0) {
+    mainWindow.webContents.send("documents:open", pendingDocuments.shift());
+  }
+}
+
+function queueDocument(argument, cwd = process.cwd()) {
+  const document = documentPath(argument, cwd);
+  if (!document) return;
+  pendingDocuments.push(document);
+  flushDocuments();
+}
+
+function focusWindow() {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  if (mainWindow.isMinimized()) mainWindow.restore();
+  mainWindow.show();
+  mainWindow.focus();
+}
+
+function isTrustedSender(event) {
+  if (!mainWindow || mainWindow.isDestroyed()) return false;
+  const frame = event.senderFrame;
+  return (
+    event.sender === mainWindow.webContents &&
+    frame !== null &&
+    frame === mainWindow.webContents.mainFrame &&
+    new URL(frame.url).origin === trustedOrigin
+  );
+}
+
+async function selectOpenPath() {
+  const result = await dialog.showOpenDialog(mainWindow, {
+    title: "Open Paper OS Document",
+    filters: documentFilters,
+    properties: ["openFile"],
+  });
+  return result.canceled ? null : (result.filePaths[0] ?? null);
+}
+
+async function selectSavePath() {
+  let defaultPath = "Untitled.pos";
+  while (true) {
+    const result = await dialog.showSaveDialog(mainWindow, {
+      title: "Save Paper OS Document",
+      defaultPath,
+      filters: documentFilters,
+      properties: ["showOverwriteConfirmation"],
+    });
+    if (result.canceled || !result.filePath) return null;
+    if (/\.pos$/i.test(result.filePath)) return result.filePath;
+    defaultPath = `${result.filePath}.pos`;
+    // Ask again if adding the extension would overwrite an unconfirmed file.
+    if (!existsSync(defaultPath)) return defaultPath;
+  }
+}
+
+function registerDocumentIpc() {
+  for (const [channel, select] of [
+    ["documents:select-open", selectOpenPath],
+    ["documents:select-save", selectSavePath],
+  ]) {
+    ipcMain.handle(channel, (event) => {
+      if (!isTrustedSender(event)) throw new Error("Untrusted sender.");
+      return select();
+    });
+  }
+  ipcMain.on("documents:ready", (event) => {
+    if (!isTrustedSender(event)) return;
+    rendererListening = true;
+    flushDocuments();
+  });
+}
+
+function sendSave(saveAs) {
+  if (!mainWindow || mainWindow.isDestroyed()) return;
+  mainWindow.webContents.send("documents:save", saveAs);
+}
+
+function setApplicationMenu() {
+  Menu.setApplicationMenu(
+    Menu.buildFromTemplate([
+      ...(process.platform === "darwin" ? [{ role: "appMenu" }] : []),
+      {
+        label: "File",
+        submenu: [
+          {
+            label: "Open .pos…",
+            accelerator: "CmdOrCtrl+O",
+            click: async () => {
+              if (!mainWindow || mainWindow.isDestroyed()) return;
+              const selected = await selectOpenPath();
+              if (selected) queueDocument(selected);
+            },
+          },
+          {
+            label: "Save",
+            accelerator: "CmdOrCtrl+S",
+            click: () => sendSave(false),
+          },
+          {
+            label: "Save As…",
+            accelerator: "CmdOrCtrl+Shift+S",
+            click: () => sendSave(true),
+          },
+          { type: "separator" },
+          { role: process.platform === "darwin" ? "close" : "quit" },
+        ],
+      },
+      { role: "editMenu" },
+    ]),
+  );
+}
 
 const mimeTypes = {
   ".css": "text/css; charset=utf-8",
@@ -32,17 +166,6 @@ const mimeTypes = {
 };
 
 function backendCommand(projectPath) {
-  if (app.isPackaged) {
-    return {
-      command: process.execPath,
-      args: [
-        path.join(appRoot, "backend/.build/cli/main.js"),
-        "serve",
-        projectPath,
-      ],
-      env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
-    };
-  }
   return {
     command: process.execPath,
     args: [
@@ -50,7 +173,7 @@ function backendCommand(projectPath) {
       "serve",
       projectPath,
     ],
-    env: process.env,
+    env: { ...process.env, ELECTRON_RUN_AS_NODE: "1" },
   };
 }
 
@@ -145,23 +268,29 @@ async function prepareProjects() {
   };
 }
 
-async function waitForBackend(child) {
-  const deadline = Date.now() + 30_000;
-  while (Date.now() < deadline) {
-    if (child.exitCode !== null) {
-      throw new Error(`Paper OS backend exited with code ${child.exitCode}.`);
-    }
-    try {
-      const response = await fetch(
-        `http://127.0.0.1:${backendPort}/api/health`,
-      );
-      if (response.ok) return;
-    } catch {
-      // The service is still starting.
-    }
-    await new Promise((resolve) => setTimeout(resolve, 150));
-  }
-  throw new Error("Paper OS backend did not become ready within 30 seconds.");
+function waitForBackend(child) {
+  return new Promise((resolve, reject) => {
+    const finish = (error) => {
+      clearTimeout(timer);
+      child.removeListener("message", onMessage);
+      child.removeListener("exit", onExit);
+      child.removeListener("error", finish);
+      if (error) reject(error);
+      else resolve();
+    };
+    const onMessage = (message) => {
+      if (message?.type === "paper-os-backend-ready") finish();
+    };
+    const onExit = (code, signal) =>
+      finish(new Error(`Paper OS backend exited before startup (${signal ?? code}).`));
+    const timer = setTimeout(
+      () => finish(new Error("Paper OS backend did not become ready within 30 seconds.")),
+      30_000,
+    );
+    child.on("message", onMessage);
+    child.once("exit", onExit);
+    child.once("error", finish);
+  });
 }
 
 function createWindow(configuredUrl = frontendUrl) {
@@ -182,6 +311,16 @@ function createWindow(configuredUrl = frontendUrl) {
     },
   });
 
+  mainWindow = window;
+  trustedOrigin = url.origin;
+  // A new page has to subscribe again before queued documents are delivered.
+  window.webContents.on("did-navigate", () => {
+    rendererListening = false;
+  });
+  window.webContents.on("render-process-gone", () => {
+    rendererListening = false;
+  });
+
   window.webContents.setWindowOpenHandler(() => ({ action: "deny" }));
   window.webContents.on("will-navigate", (event, destination) => {
     if (new URL(destination).origin !== url.origin) event.preventDefault();
@@ -192,6 +331,17 @@ function createWindow(configuredUrl = frontendUrl) {
   window.webContents.on("will-attach-webview", (event) =>
     event.preventDefault(),
   );
+  window.webContents.on("will-prevent-unload", (event) => {
+    const result = dialog.showMessageBoxSync(window, {
+      type: "warning",
+      message: "This presentation has unsaved changes.",
+      detail: "Return to Paper Slides to save, or discard the changes.",
+      buttons: ["Keep Editing", "Discard Changes"],
+      defaultId: 0,
+      cancelId: 0,
+    });
+    if (result === 1) event.preventDefault();
+  });
   window.once("ready-to-show", () => window.show());
 
   if (smokeTest) {
@@ -200,7 +350,9 @@ function createWindow(configuredUrl = frontendUrl) {
         const rendererReady = await window.webContents.executeJavaScript(
           `document.querySelector('#root')?.childElementCount > 0
             && typeof window.require === 'undefined'
-            && typeof process === 'undefined'`,
+            && typeof process === 'undefined'
+            && ['open', 'save', 'onOpen', 'onSave']
+              .every((key) => typeof window.paperOSDocuments?.[key] === 'function')`,
         );
         if (!rendererReady)
           throw new Error("The renderer did not mount securely.");
@@ -264,7 +416,7 @@ async function start() {
         "The desktop renderer must use its trusted local development server.",
       );
     }
-    Menu.setApplicationMenu(null);
+    setApplicationMenu();
     createWindow(externalDesktopUrl);
     return;
   }
@@ -278,11 +430,11 @@ async function start() {
       SLIDEFORGE_HOST: "127.0.0.1",
       SLIDEFORGE_PORT: String(backendPort),
     },
-    stdio: "inherit",
+    stdio: ["ignore", "inherit", "inherit", "ipc"],
   });
   await waitForBackend(backend);
   staticServer = await startStaticServer();
-  Menu.setApplicationMenu(null);
+  setApplicationMenu();
   createWindow();
 }
 
@@ -316,19 +468,47 @@ function exitWithCleanup(code) {
     .then(() => app.exit(code));
 }
 
-app
-  .whenReady()
-  .then(start)
-  .catch((error) => {
-    process.stderr.write(
-      `${error instanceof Error ? error.message : "Desktop startup failed."}\n`,
-    );
-    exitWithCleanup(1);
+function run() {
+  app.on("open-file", (event, filePath) => {
+    event.preventDefault();
+    queueDocument(filePath);
+    focusWindow();
   });
+  // The original argv is forwarded because Chromium may rewrite the one it passes.
+  app.on("second-instance", (_event, _argv, workingDirectory, data) => {
+    for (const argument of data?.argv ?? [])
+      queueDocument(argument, workingDirectory);
+    focusWindow();
+  });
+  for (const argument of process.argv.slice(1)) queueDocument(argument);
+  registerDocumentIpc();
 
-app.on("before-quit", (event) => {
-  if (quitting) return;
-  event.preventDefault();
-  void stop().then(() => app.quit());
-});
-app.on("window-all-closed", () => app.quit());
+  app
+    .whenReady()
+    .then(start)
+    .catch((error) => {
+      process.stderr.write(
+        `${error instanceof Error ? error.message : "Desktop startup failed."}\n`,
+      );
+      exitWithCleanup(1);
+    });
+
+  app.on("before-quit", (event) => {
+    if (quitting) return;
+    event.preventDefault();
+    if (mainWindow && !mainWindow.isDestroyed()) {
+      mainWindow.close();
+      return;
+    }
+    exitWithCleanup(0);
+  });
+  app.on("window-all-closed", () => app.quit());
+}
+
+if (app.requestSingleInstanceLock({ argv: process.argv.slice(1) })) {
+  run();
+} else {
+  if (smokeTest)
+    process.stderr.write("Close Paper OS before running the smoke test.\n");
+  app.exit(smokeTest ? 1 : 0);
+}

@@ -23,8 +23,14 @@ import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
 import { resolveTheme, settingsStore } from '../features/commands/settingsStore'
 import { useSettings } from '../features/commands/useSettings'
+import {
+  confirmLeave,
+  openDocument,
+  recentProjects,
+  rememberProject,
+  useDocumentStore,
+} from '../features/documents/session'
 
-const recentKey = 'slideforge.recentProjects'
 const demoPath =
   apiMode === 'mock'
     ? './demo-lecture'
@@ -34,19 +40,6 @@ const maxwellDemoPath =
     ? import.meta.env.VITE_DEMO_MAXWELL_PROJECT_PATH ||
       './fixtures/maxwell-equations'
     : null
-function recentProjects(): string[] {
-  try {
-    const parsed: unknown = JSON.parse(localStorage.getItem(recentKey) ?? '[]')
-    return Array.isArray(parsed)
-      ? parsed
-          .filter((item): item is string => typeof item === 'string')
-          .slice(0, 5)
-      : []
-  } catch {
-    return []
-  }
-}
-
 const projectName = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
@@ -59,6 +52,7 @@ const focusField = (id: string) => {
 export function Welcome() {
   const { loading, error, load, createProject, clearError } =
     useWorkspaceStore()
+  const { busy: documentBusy, error: documentError } = useDocumentStore()
   const { settings } = useSettings()
   const dark = resolveTheme(settings.theme) === 'graphite'
   const [openPath, setOpenPath] = useState(demoPath)
@@ -67,11 +61,14 @@ export function Welcome() {
   const [recent, setRecent] = useState(recentProjects)
   const [createCollision, setCreateCollision] = useState(false)
   const remember = (path: string) => {
-    const next = [path, ...recent.filter((item) => item !== path)].slice(0, 5)
-    localStorage.setItem(recentKey, JSON.stringify(next))
-    setRecent(next)
+    setRecent(rememberProject(path))
   }
   const enter = async (path: string) => {
+    if (apiMode === 'live' && /\.pos$/i.test(path)) {
+      await openDocument(path)
+      return
+    }
+    if (!confirmLeave()) return
     await load(path)
     const state = useWorkspaceStore.getState()
     if (state.error) return
@@ -79,6 +76,7 @@ export function Welcome() {
     navigate('/workspace')
   }
   const create = async () => {
+    if (!confirmLeave()) return
     setCreateCollision(false)
     await createProject(createPath, title)
     const createError = useWorkspaceStore.getState().error
@@ -136,7 +134,7 @@ export function Welcome() {
             <Button
               tone="primary"
               size="large"
-              disabled={loading}
+              disabled={loading || !!documentBusy}
               onClick={() => void enter(demoPath)}
             >
               <Presentation aria-hidden="true" size={16} />
@@ -146,19 +144,29 @@ export function Welcome() {
               <Plus aria-hidden="true" size={16} />
               New project
             </Button>
+            {apiMode === 'live' && window.paperOSDocuments && (
+              <Button
+                size="large"
+                disabled={loading || !!documentBusy}
+                onClick={() => void openDocument()}
+              >
+                <FolderOpen aria-hidden="true" size={16} />
+                Open .pos
+              </Button>
+            )}
             <Button
               size="large"
               tone="ghost"
               onClick={() => focusField('project-path')}
             >
               <FolderOpen aria-hidden="true" size={16} />
-              Open folder path
+              {apiMode === 'live' ? 'Open local path' : 'Open folder path'}
             </Button>
             {maxwellDemoPath && (
               <Button
                 size="large"
                 tone="ghost"
-                disabled={loading}
+                disabled={loading || !!documentBusy}
                 onClick={() => void enter(maxwellDemoPath)}
               >
                 <Atom aria-hidden="true" size={16} />
@@ -167,6 +175,14 @@ export function Welcome() {
             )}
           </div>
         </div>
+        {documentError && (
+          <div className="error-banner" role="alert">
+            {documentError}
+          </div>
+        )}
+        {documentBusy === 'opening' && (
+          <p role="status">Opening presentation…</p>
+        )}
         {error && (
           <div className="error-banner" role="alert">
             {createCollision ? (
@@ -174,7 +190,7 @@ export function Welcome() {
                 This directory already contains project data, so nothing was
                 overwritten. Change the path below to try again, or{' '}
                 <Button
-                  disabled={loading}
+                  disabled={loading || !!documentBusy}
                   onClick={() => void enter(createPath)}
                 >
                   Open existing project
@@ -235,7 +251,11 @@ export function Welcome() {
                 </span>
                 <div>
                   <h2 id="open-heading">Open a project</h2>
-                  <p>A local path. Files stay on your machine.</p>
+                  <p>
+                    {apiMode === 'live'
+                      ? 'A project folder or .pos file on the connected backend.'
+                      : 'A local path. Files stay on your machine.'}
+                  </p>
                 </div>
               </header>
               <form
@@ -251,7 +271,7 @@ export function Welcome() {
                   onChange={(event) => setOpenPath(event.target.value)}
                   required
                 />
-                <Button type="submit" disabled={loading}>
+                <Button type="submit" disabled={loading || !!documentBusy}>
                   {loading ? <Spinner /> : 'Open project'}
                 </Button>
               </form>
@@ -290,7 +310,7 @@ export function Welcome() {
                   }}
                   required
                 />
-                <Button type="submit" disabled={loading}>
+                <Button type="submit" disabled={loading || !!documentBusy}>
                   Create project
                 </Button>
               </form>

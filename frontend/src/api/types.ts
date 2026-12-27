@@ -25,6 +25,7 @@ export type Project = Omit<Schemas['Project'], 'manifest'> & {
 export type ApiError = Schemas['Error']
 export type ProjectOpenRequest = { path: string }
 export type ProjectCreateRequest = { path: string; title: string }
+export type PackageState = Schemas['PackageState']
 export type CreateSlideRequest = {
   type: SlideType
   title: string

@@ -7,8 +7,10 @@ import {
   Hammer,
   Layers,
   Moon,
+  FolderOpen,
   PanelBottom,
   Play,
+  Save,
   Search,
   Settings,
   Sun,
@@ -43,6 +45,11 @@ import {
 } from '../ui'
 import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
+import {
+  openDocument,
+  saveDocument,
+  useDocumentStore,
+} from '../features/documents/session'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
 import { useBuildOutputs } from '../features/output/useBuildOutputs'
 import {
@@ -163,11 +170,17 @@ export function Workspace() {
     eventError,
     loading,
     loadedPath,
+    projectEpoch,
     load,
     run,
     clearError,
   } = useWorkspace()
   const source = useSourceWorkspace()
+  const {
+    info: document,
+    busy: documentBusy,
+    error: documentError,
+  } = useDocumentStore()
   useSourceSession()
   const { setAutosave } = source
   const { settings } = useSettings()
@@ -311,8 +324,7 @@ export function Workspace() {
   }
 
   function openWelcome() {
-    if (!dirty || window.confirm('Leave the workspace with unsaved edits?'))
-      navigate('/')
+    if (!documentBusy) navigate('/')
   }
 
   function verifyVideo(id: string, verified: boolean) {
@@ -341,7 +353,7 @@ export function Workspace() {
 
   const editor = (
     <Suspense fallback={<Skeleton />}>
-      <SourceEditor />
+      <SourceEditor key={projectEpoch} />
     </Suspense>
   )
   const preview = (
@@ -377,6 +389,24 @@ export function Workspace() {
       group: 'File',
       run: openWelcome,
     },
+    ...(apiMode === 'live'
+      ? ([
+          {
+            id: 'save-pos',
+            title: 'Save presentation',
+            group: 'File',
+            disabled: !project || !!documentBusy,
+            run: () => saveDocument(),
+          },
+          {
+            id: 'save-as-pos',
+            title: 'Save As .pos',
+            group: 'File',
+            disabled: !project || !!documentBusy,
+            run: () => saveDocument(true),
+          },
+        ] satisfies WorkspaceCommand[])
+      : []),
     { id: 'theme', title: 'Toggle theme', group: 'View', run: toggleTheme },
     {
       id: 'autosave',
@@ -537,8 +567,12 @@ export function Workspace() {
           </a>
           <div className="project-title">
             <strong>{project?.manifest.title ?? 'Slide'}</strong>
-            <small title={loadedPath ?? undefined}>
-              {loadedPath ? `Paper OS · ${loadedPath}` : 'Paper OS · Slide'}
+            <small title={document?.path ?? loadedPath ?? undefined}>
+              {document?.path
+                ? `.pos · ${document.dirty || dirty ? 'Unsaved changes' : 'Saved'}`
+                : loadedPath
+                  ? `Paper OS · ${loadedPath}`
+                  : 'Paper OS · Slide'}
             </small>
           </div>
           <span
@@ -566,6 +600,35 @@ export function Workspace() {
           </span>
         </div>
         <nav aria-label="Workspace controls" className="studio-actions">
+          {apiMode === 'live' && (
+            <div className="action-group">
+              {window.paperOSDocuments && (
+                <IconButton
+                  label="Open .pos"
+                  disabled={loading || !!documentBusy}
+                  onClick={() => void openDocument()}
+                >
+                  <FolderOpen size={15} aria-hidden="true" />
+                </IconButton>
+              )}
+              <Button
+                disabled={!project || loading || !!documentBusy}
+                onClick={() => saveDocument()}
+              >
+                <Save size={15} aria-hidden="true" />
+                {document?.path ? 'Save' : 'Save .pos'}
+              </Button>
+              {document?.path && (
+                <Button
+                  tone="ghost"
+                  disabled={loading || !!documentBusy}
+                  onClick={() => saveDocument(true)}
+                >
+                  Save As
+                </Button>
+              )}
+            </div>
+          )}
           <div className="action-group">
             <Tooltip
               label={`Build the selected slide (${modKey}+Enter)`}
@@ -690,6 +753,34 @@ export function Workspace() {
           </Button>
         </nav>
       </header>
+      {documentBusy && (
+        <div className="error-banner" role="status">
+          {documentBusy === 'saving'
+            ? 'Saving presentation…'
+            : 'Opening presentation…'}
+        </div>
+      )}
+      {documentError && (
+        <div className="error-banner" role="alert">
+          {documentError}
+          <Button
+            size="small"
+            onClick={() => useDocumentStore.setState({ error: null })}
+          >
+            Dismiss
+          </Button>
+        </div>
+      )}
+      {!!document?.warnings?.length && (
+        <details className="error-banner">
+          <summary>Package asset warnings ({document.warnings.length})</summary>
+          <ul>
+            {document.warnings.map((warning) => (
+              <li key={warning}>{warning}</li>
+            ))}
+          </ul>
+        </details>
+      )}
       {error && (
         <div className="error-banner" role="alert">
           {error}
@@ -722,7 +813,7 @@ export function Workspace() {
       >
         <Panel id="main" minSize={220} className="studio-main-panel">
           <main className="workspace studio-workspace" aria-label="Workspace">
-            {loading && !project ? (
+            {loading ? (
               <Skeleton />
             ) : (
               <SplitPane

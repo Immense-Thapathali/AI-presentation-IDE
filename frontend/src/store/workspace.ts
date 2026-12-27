@@ -22,6 +22,7 @@ interface WorkspaceState {
   buildUnavailable: boolean
   loading: boolean
   loadedPath: string | null
+  projectEpoch: number
   load: (projectPath?: string) => Promise<void>
   clearError: () => void
   createProject: (path: string, title: string) => Promise<void>
@@ -165,27 +166,38 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   buildUnavailable: false,
   loading: false,
   loadedPath: null,
+  projectEpoch: 0,
   async load(projectPath) {
     if (get().loading) return
     set({ loading: true, error: null })
     try {
-      const [health, project] = await Promise.all([
-        api.health(),
-        projectPath ? api.openProject({ path: projectPath }) : api.project(),
-      ])
-      const [jobs, problems] = await Promise.all([
+      const health = await api.health()
+      const project = await (projectPath
+        ? api.openProject({ path: projectPath })
+        : api.project())
+      const [jobs, problems] = await Promise.allSettled([
         loadJobs(),
         api.diagnostics(),
       ])
+      const refreshError = [jobs, problems].find(
+        (result) => result.status === 'rejected',
+      )
       set({
         health,
         project,
-        jobs: jobs ?? [],
-        buildUnavailable: jobs === null,
+        jobs: jobs.status === 'fulfilled' ? (jobs.value ?? []) : [],
+        buildUnavailable: jobs.status === 'fulfilled' && jobs.value === null,
         logs: [],
-        diagnostics: groupDiagnostics(problems),
-        eventError: null,
+        diagnostics:
+          problems.status === 'fulfilled'
+            ? groupDiagnostics(problems.value)
+            : {},
+        eventError:
+          refreshError?.status === 'rejected'
+            ? `Could not refresh workspace details: ${setError(refreshError.reason)}`
+            : null,
         loading: false,
+        projectEpoch: get().projectEpoch + 1,
         loadedPath:
           projectPath ?? (apiMode === 'mock' ? './demo-lecture' : null),
         selectedId: project.slides[0]?.id ?? null,
@@ -199,20 +211,22 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
     if (get().loading) return
     set({ loading: true, error: null })
     try {
-      const [health, project] = await Promise.all([
-        api.health(),
-        api.createProject({ path, title }),
-      ])
-      const jobs = await loadJobs()
+      const health = await api.health()
+      const project = await api.createProject({ path, title })
+      const [jobs] = await Promise.allSettled([loadJobs()])
       set({
         health,
         project,
-        jobs: jobs ?? [],
-        buildUnavailable: jobs === null,
+        jobs: jobs.status === 'fulfilled' ? (jobs.value ?? []) : [],
+        buildUnavailable: jobs.status === 'fulfilled' && jobs.value === null,
         logs: [],
         diagnostics: {},
-        eventError: null,
+        eventError:
+          jobs.status === 'rejected'
+            ? `Could not refresh workspace jobs: ${setError(jobs.reason)}`
+            : null,
         loading: false,
+        projectEpoch: get().projectEpoch + 1,
         loadedPath: path,
         selectedId: project.slides[0]?.id ?? null,
       })

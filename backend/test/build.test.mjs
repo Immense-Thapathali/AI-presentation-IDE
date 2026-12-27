@@ -45,7 +45,7 @@ async function startBuild(app, payload) {
   return response.json();
 }
 
-test('explicit real mode builds trusted project LaTeX figures and Manim sources', async (t) => {
+test('explicit real mode builds trusted LaTeX figures and Manim sources from an opened POS', async (t) => {
   const tools = await detectToolchain();
   if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
     if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
@@ -64,6 +64,18 @@ test('explicit real mode builds trusted project LaTeX figures and Manim sources'
     logger: false,
   });
   t.after(() => app.close());
+  const archive = path.join(temporaryDirectory, 'demo lecture.pos');
+  const saved = await app.inject({ method: 'POST', url: '/api/project/package', payload: { path: archive } });
+  assert.equal(saved.statusCode, 200, saved.body);
+  const opened = await app.inject({ method: 'POST', url: '/api/project/open', payload: { path: archive } });
+  assert.equal(opened.statusCode, 200, opened.body);
+  assert.deepEqual((await app.inject('/api/jobs')).json().jobs, []);
+
+  const artifact = async (file) => {
+    const response = await app.inject(`/artifacts/${file}`);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.rawPayload;
+  };
 
   const titleBuild = await startBuild(app, { scope: 'slide', slideId: '001-title' });
   const titleJob = await waitForJob(app, titleBuild.id, 120_000);
@@ -76,15 +88,10 @@ test('explicit real mode builds trusted project LaTeX figures and Manim sources'
     url: '/api/diagnostics?slideId=002-magnetic-flux',
   });
   assert.equal(tikzJob.status, 'succeeded', `${JSON.stringify(tikzJob)} ${tikzDiagnostics.body}`);
-  const tikzMetadata = JSON.parse(await readFile(
-    path.join(projectPath, 'slides/002-magnetic-flux/build/meta.json'),
-    'utf8',
-  ));
+  const tikzMetadata = JSON.parse((await artifact('002-magnetic-flux/build/meta.json')).toString('utf8'));
   assert.equal(tikzMetadata.builderMode, 'real');
   assert.ok(tikzMetadata.pageCount > 0);
-  assert.ok((await readFile(
-    path.join(projectPath, 'slides/002-magnetic-flux/build/figures/flux.pdf'),
-  )).subarray(0, 4).equals(Buffer.from('%PDF')));
+  assert.ok((await artifact('002-magnetic-flux/build/figures/flux.pdf')).subarray(0, 4).equals(Buffer.from('%PDF')));
 
   const pythonFigureBuild = await startBuild(app, { scope: 'slide', slideId: '003-faradays-law' });
   const pythonFigureJob = await waitForJob(app, pythonFigureBuild.id, 120_000);
@@ -97,9 +104,8 @@ test('explicit real mode builds trusted project LaTeX figures and Manim sources'
     'succeeded',
     `${JSON.stringify(pythonFigureJob)} ${pythonFigureDiagnostics.body}`,
   );
-  assert.ok((await readFile(
-    path.join(projectPath, 'slides/003-faradays-law/build/figures/induced-voltage.png'),
-  )).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+  assert.ok((await artifact('003-faradays-law/build/figures/induced-voltage.png'))
+    .subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
 
   const renderResponse = await app.inject({
     method: 'POST',
@@ -109,14 +115,11 @@ test('explicit real mode builds trusted project LaTeX figures and Manim sources'
   assert.equal(renderResponse.statusCode, 202, renderResponse.body);
   const renderJob = await waitForJob(app, renderResponse.json().id, 120_000);
   assert.equal(renderJob.status, 'succeeded', JSON.stringify(renderJob));
-  const video = await readFile(path.join(
-    projectPath,
-    'slides/004-coil-demo/build/scene.low.mp4',
-  ));
+  const video = await artifact('004-coil-demo/build/scene.low.mp4');
   assert.ok(video.subarray(4, 8).equals(Buffer.from('ftyp')));
-  assert.ok((await readFile(
-    path.join(projectPath, 'slides/004-coil-demo/build/poster.png'),
-  )).subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+  assert.ok((await artifact('004-coil-demo/build/poster.png'))
+    .subarray(0, 8).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10])));
+  assert.equal((await app.inject('/api/project/package')).json().dirty, false);
 });
 
 test('real mode fails clearly instead of silently falling back when tools are missing', async (t) => {

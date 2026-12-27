@@ -18,6 +18,8 @@ import { SlideService } from '../core/slide-service.js';
 import type { JobQuality, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { EventHub, type EventName } from './event-hub.js';
+import { DocumentSessions, isPosPath, type DocumentState } from '../documents/session.js';
+import { PosError } from '../documents/pos.js';
 import {
   detectToolchain,
   selectBuilderMode,
@@ -27,6 +29,7 @@ import {
 
 interface ProjectContext {
   rootPath: string;
+  document: DocumentState;
   store: ProjectStore;
   project: ProjectService;
   slides: SlideService;
@@ -119,7 +122,7 @@ function isNodeError(error: unknown): error is NodeJS.ErrnoException {
 
 function makeFileTree(context: ProjectContext, paths: string[]): FileNode {
   const root: FileNode = {
-    name: basename(context.rootPath),
+    name: basename(context.document.package?.path ?? context.rootPath),
     path: '',
     type: 'directory',
     children: [],
@@ -217,6 +220,7 @@ async function createContext(
   events: EventHub,
   createIfMissing = false,
   getRealBuilderTools?: () => Promise<RealBuilderTools>,
+  document?: DocumentState,
 ): Promise<ProjectContext> {
   const absolutePath = resolve(rootPath);
   const nodeStore = await NodeProjectStore.open(absolutePath, { createIfMissing });
@@ -236,6 +240,7 @@ async function createContext(
   );
   return {
     rootPath: absolutePath,
+    document: document ?? { workspace: absolutePath, package: null },
     store,
     project,
     slides,
@@ -268,17 +273,17 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return requireRealBuilderTools(await getToolchain());
   };
   const queue = new JobQueue((event, data) => emit(events, event, data));
-  let context: ProjectContext | null = options.projectPath
-    ? await createContext(
-      options.projectPath,
-      queue,
-      (await getBuilderSelection()).mode,
-      events,
-      false,
-      getRealBuilderTools,
-    )
-    : null;
-  app.addHook('onClose', async () => queue.close());
+  const documents = new DocumentSessions();
+  const closeEventStreams = new Set<() => void>();
+  let context: ProjectContext | null = null;
+  if (options.projectPath) await activateProject(options.projectPath, false, false);
+  app.addHook('preClose', async () => {
+    for (const close of closeEventStreams) close();
+  });
+  app.addHook('onClose', async () => {
+    await queue.close();
+    await documents.close();
+  });
 
   app.setErrorHandler((error: FastifyError | Error, request, reply) => {
     if (error instanceof HttpError) {
@@ -292,6 +297,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }
     if (error instanceof ProjectError) {
       return errorResponse(reply, projectErrorStatus(error), error.code, error.message, error.details);
+    }
+    if (error instanceof PosError) {
+      const status = error.code === 'POS_CONFLICT' ? 409 : error.code === 'POS_LIMIT' ? 413 : 400;
+      return errorResponse(reply, status, error.code, error.message);
     }
     if (isNodeError(error) && error.code === 'ENOENT') {
       return errorResponse(reply, 404, 'FILE_NOT_FOUND', 'The requested project file was not found.');
@@ -331,19 +340,26 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return context;
   }
 
-  async function activateProject(path: string, createIfMissing: boolean): Promise<ProjectContext> {
-    const opened = await createContext(
-      path,
-      queue,
-      (await getBuilderSelection()).mode,
-      events,
-      createIfMissing,
-      getRealBuilderTools,
-    );
-    const snapshot = await opened.builds.projectSnapshot();
-    context = opened;
-    emit(events, 'project.reloaded', { project: snapshot });
-    return opened;
+  async function activateProject(path: string, createIfMissing: boolean, notify = true) {
+    const document = await documents.open(path);
+    try {
+      const opened = await createContext(
+        document.workspace,
+        queue,
+        (await getBuilderSelection()).mode,
+        events,
+        createIfMissing,
+        getRealBuilderTools,
+        document,
+      );
+      const snapshot = await opened.builds.projectSnapshot();
+      context = opened;
+      if (notify) emit(events, 'project.reloaded', { project: snapshot });
+      return snapshot;
+    } catch (error) {
+      await documents.discard(document.workspace);
+      throw error;
+    }
   }
 
   app.get('/api/health', async (_request, reply) => {
@@ -363,8 +379,21 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   app.post('/api/project/open', async (request, reply) => {
     const body = recordBody(request.body, ['path'], ['path']);
     if (typeof body.path !== 'string' || body.path.trim() === '') requestError('Project path must be a non-empty string.');
-    const opened = await activateProject(body.path, false);
-    return reply.send(await opened.builds.projectSnapshot());
+    const path = body.path;
+    return reply.send(await documents.serialize(() => activateProject(path, false)));
+  });
+
+  app.get('/api/project/package', async (_request, reply) =>
+    reply.send(await documents.serialize(() => documents.status(requireProject().document))),
+  );
+
+  app.post('/api/project/package', async (request, reply) => {
+    const body = recordBody(request.body, ['path'], []);
+    const path = body.path;
+    if (path !== undefined && (typeof path !== 'string' || !path.trim())) {
+      requestError('Package path must be a non-empty string.');
+    }
+    return reply.send(await documents.serialize(() => documents.save(requireProject().document, path)));
   });
 
   app.post('/api/project/create', async (request, reply) => {
@@ -375,18 +404,23 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
-    const opened = await createContext(
-      body.path,
-      queue,
-      (await getBuilderSelection()).mode,
-      events,
-      true,
-      getRealBuilderTools,
-    );
-    await opened.project.create(body.title);
-    context = opened;
-    const snapshot = await opened.builds.projectSnapshot();
-    emit(events, 'project.reloaded', { project: snapshot });
+    const { path, title } = body;
+    if (isPosPath(path)) requestError('Create a project directory first, then use Save As to create a .pos package.');
+    const snapshot = await documents.serialize(async () => {
+      const opened = await createContext(
+        path,
+        queue,
+        (await getBuilderSelection()).mode,
+        events,
+        true,
+        getRealBuilderTools,
+      );
+      await opened.project.create(title);
+      const project = await opened.builds.projectSnapshot();
+      context = opened;
+      emit(events, 'project.reloaded', { project });
+      return project;
+    });
     return reply.code(201).send(snapshot);
   });
 
@@ -700,12 +734,18 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }, 15_000);
     heartbeat.unref();
     let disconnected = false;
+    const close = (): void => {
+      cleanup();
+      reply.raw.end();
+    };
     const cleanup = (): void => {
       if (disconnected) return;
       disconnected = true;
       clearInterval(heartbeat);
       unsubscribe();
+      closeEventStreams.delete(close);
     };
+    closeEventStreams.add(close);
     reply.raw.on('close', cleanup);
     reply.raw.socket?.on('close', cleanup);
     request.raw.on('aborted', cleanup);

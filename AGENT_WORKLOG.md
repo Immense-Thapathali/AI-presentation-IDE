@@ -132,6 +132,37 @@ The post-packaging CI run `52048852607` passed. Managed toolchain run
 was cancelled without a runner. The earlier published Linux preview artifact
 is version 0.3.0; it predates this alpha cleanup and is not an alpha rebuild.
 
+## Native Paper Slides documents
+
+The implementation keeps the current `slideforge.json` project and its
+per-slide LaTeX/Manim conventions as the working directory model;
+the retired `deck.json` and `theme.json` contracts do not return. The ZIP
+container adds document identity, a versioned manifest, and a SHA-256 file
+inventory without duplicating the project tree.
+
+Sonnet 5.6 implementation tracks started the work; the integration was
+completed in the shared checkout after the background tracks were cancelled.
+It adds a managed unpacked workspace, contract-typed open/save routes, and
+CLI pack/unpack/inspect commands for directory-based MCP workflows. Package
+open does not execute source; the existing real-build opt-in is unchanged.
+Opus 5.6 review caught two races in document switching and save-state
+tracking. The workbench now waits for pending loads, preserves dirty state
+when writes overlap a save, and warns about unresolved literal assets
+without blocking draft saves. Save As keeps atomic no-overwrite behavior;
+filesystems without hard links require staging the package on another drive.
+
+The full backend check passed 76 tests with the real toolchain required.
+It rendered an opened induction deck with LaTeX, TikZ, Python-generated
+figures, and Manim, and repackaged an MCP-edited Maxwell deck. Tests also
+cover archive rejection, byte-for-byte source and asset preservation, and
+process interruption immediately before atomic replacement. Frontend
+verification passed the production build, 29 unit tests, 21 browser tests,
+and two live acceptance tests including multi-buffer package saves.
+The Linux x64 AppImage build advertised the POS MIME type and passed cold
+and already-running file opens without automatically building; its backend
+shut down with Electron. Actual file-manager registration depends on the
+desktop integration. See `docs/POS_FORMAT_SPEC.md`.
+
 ## Alpha limitations
 
 - Real mode executes trusted project Python/LaTeX with user permissions; it is
