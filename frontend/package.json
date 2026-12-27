@@ -6,6 +6,7 @@
   "scripts": {
     "dev": "vite --host 127.0.0.1",
     "build": "tsc -b && vite build",
+    "build:desktop": "node ../scripts/build-frontend-desktop.mjs",
     "lint": "eslint src tests tests-live",
     "typecheck": "tsc -b",
     "check": "npm run typecheck && npm run lint && npm run format:check && npm run test:unit && npm run build && npm run test:e2e",
