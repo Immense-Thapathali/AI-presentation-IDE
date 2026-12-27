@@ -8,7 +8,7 @@ import {
 } from 'react'
 import { KitchenSink } from './pages/KitchenSink'
 import { Welcome } from './pages/Welcome'
-import { Button, Skeleton } from './ui'
+import { Button, Spinner } from './ui'
 
 const Workspace = lazy(async () => ({
   default: (await import('./components/Workspace')).Workspace,
@@ -67,8 +67,9 @@ function App() {
     <ScreenBoundary key={path}>
       <Suspense
         fallback={
-          <main aria-label="Loading screen">
-            <Skeleton />
+          <main className="screen-fallback" aria-label="Loading screen">
+            <Spinner />
+            <span>Loading…</span>
           </main>
         }
       >

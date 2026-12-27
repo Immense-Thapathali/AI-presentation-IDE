@@ -8,11 +8,12 @@ import {
   type CSSProperties,
   type ReactNode,
 } from 'react'
+import { ChevronDown, Inbox, Info, X } from 'lucide-react'
 import { Group, Panel, Separator } from 'react-resizable-panels'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
-  tone?: 'primary' | 'secondary' | 'danger'
-  size?: 'small' | 'medium'
+  tone?: 'primary' | 'secondary' | 'ghost' | 'danger'
+  size?: 'small' | 'medium' | 'large'
 }
 export function Button({
   children,
@@ -35,10 +36,15 @@ export function Button({
 interface IconButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   label: string
 }
-export function IconButton({ label, children, ...props }: IconButtonProps) {
+export function IconButton({
+  label,
+  children,
+  className = '',
+  ...props
+}: IconButtonProps) {
   return (
     <button
-      className="icon-button"
+      className={`icon-button ${className}`}
       type="button"
       aria-label={label}
       title={label}
@@ -130,9 +136,13 @@ export function Tabs<Value extends string>({
 export function Tooltip({
   label,
   children,
+  side = 'top',
+  align = 'center',
 }: {
   label: string
   children: (props: { 'aria-describedby': string }) => ReactNode
+  side?: 'top' | 'bottom'
+  align?: 'center' | 'end'
 }) {
   const id = useId()
   const [hovered, setHovered] = useState(false)
@@ -168,6 +178,8 @@ export function Tooltip({
         className="tooltip"
         role="tooltip"
         data-visible={visible || undefined}
+        data-side={side}
+        data-align={align}
         id={id}
       >
         {label}
@@ -252,7 +264,9 @@ export function Dialog({
         <>
           <div className="dialog-heading">
             <h2 id={titleId}>{title}</h2>
-            <Button onClick={onClose}>Close</Button>
+            <IconButton label="Close" title="Close (Esc)" onClick={onClose}>
+              <X size={16} aria-hidden="true" />
+            </IconButton>
           </div>
           {children}
         </>
@@ -268,9 +282,30 @@ export function Menu({
   label: string
   children: ReactNode
 }) {
+  const ref = useRef<HTMLDetailsElement>(null)
+  useEffect(() => {
+    const close = (event: Event) => {
+      const menu = ref.current
+      if (!menu?.open) return
+      if (event instanceof KeyboardEvent) {
+        if (event.key !== 'Escape') return
+        menu.querySelector('summary')?.focus()
+      } else if (menu.contains(event.target as Node)) return
+      menu.open = false
+    }
+    window.addEventListener('pointerdown', close)
+    window.addEventListener('keydown', close)
+    return () => {
+      window.removeEventListener('pointerdown', close)
+      window.removeEventListener('keydown', close)
+    }
+  }, [])
   return (
-    <details className="menu">
-      <summary>{label}</summary>
+    <details className="menu" ref={ref}>
+      <summary>
+        {label}
+        <ChevronDown size={14} aria-hidden="true" />
+      </summary>
       <div className="menu-items">{children}</div>
     </details>
   )
@@ -279,6 +314,7 @@ export function Menu({
 export function Toast({ message }: { message: string }) {
   return (
     <div className="toast" role="status">
+      <Info size={15} aria-hidden="true" />
       {message}
     </div>
   )
@@ -314,6 +350,21 @@ export function Badge({
     </span>
   )
 }
+export function BrandMark() {
+  return (
+    <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
+      <rect width="64" height="64" rx="16" fill="var(--accent-solid)" />
+      <path
+        d="M23 43V15h13a9 9 0 0 1 0 18H23"
+        fill="none"
+        stroke="#fff"
+        strokeWidth="5.5"
+        strokeLinejoin="round"
+      />
+      <circle cx="23" cy="49" r="4.5" fill="#fff" />
+    </svg>
+  )
+}
 export function Kbd({ children }: { children: ReactNode }) {
   return <kbd>{children}</kbd>
 }
@@ -327,13 +378,18 @@ export function EmptyState({
   title,
   detail,
   action,
+  icon,
 }: {
   title: string
   detail: string
   action?: ReactNode
+  icon?: ReactNode
 }) {
   return (
     <div className="empty-state">
+      <span className="empty-state-icon" aria-hidden="true">
+        {icon ?? <Inbox size={18} />}
+      </span>
       <h3>{title}</h3>
       <p>{detail}</p>
       {action}
@@ -356,11 +412,11 @@ export function SplitPane({
       orientation="horizontal"
       defaultLayout={
         right === undefined
-          ? { slides: 20, editor: 80 }
-          : { slides: 20, editor: 44, inspector: 36 }
+          ? { slides: 22, editor: 78 }
+          : { slides: 22, editor: 43, inspector: 35 }
       }
     >
-      <Panel id="slides" minSize="16%" className="resizable-panel">
+      <Panel id="slides" minSize={280} className="resizable-panel">
         {left}
       </Panel>
       <Separator

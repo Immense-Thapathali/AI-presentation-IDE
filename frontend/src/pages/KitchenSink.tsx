@@ -17,6 +17,21 @@ import {
   Tooltip,
 } from '../ui'
 
+const swatches = [
+  '--bg-app',
+  '--bg-panel',
+  '--bg-elevated',
+  '--bg-raised',
+  '--bg-inset',
+  '--border-strong',
+  '--accent-solid',
+  '--accent',
+  '--success',
+  '--warning',
+  '--danger',
+  '--info',
+]
+
 function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
   const [enabled, setEnabled] = useState(false)
   const [tab, setTab] = useState('one')
@@ -29,8 +44,17 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
           Buttons, icon buttons, tooltips, keyboard
         </h3>
         <div className="preview-row">
+          <Button size="small">Small</Button>
+          <Button>Medium</Button>
+          <Button size="large">Large</Button>
+          <Button tone="primary" disabled>
+            Disabled
+          </Button>
+        </div>
+        <div className="preview-row">
           <Button tone="primary">Primary</Button>
           <Button>Secondary</Button>
+          <Button tone="ghost">Ghost</Button>
           <Button tone="danger">Danger</Button>
           <Tooltip label="Copy selected item">
             {(description) => (
@@ -42,6 +66,17 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
           <Kbd>Ctrl</Kbd>
           <Kbd>Enter</Kbd>
         </div>
+      </section>
+      <section className="kitchen-section">
+        <h3>Color tokens</h3>
+        <ul className="swatches">
+          {swatches.map((token) => (
+            <li key={token}>
+              <span style={{ background: `var(${token})` }} />
+              {token.slice(2)}
+            </li>
+          ))}
+        </ul>
       </section>
       <section className="kitchen-section">
         <h3>Tabs, menu, dialog</h3>
@@ -98,14 +133,15 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
               <option value="appendix">Appendix</option>
             </select>
           </label>
-          <label className="field">
-            <span>Autosave</span>
+          <label className="field-inline">
+            <span>Autosave {enabled ? 'enabled' : 'disabled'}</span>
             <input
+              className="switch"
               type="checkbox"
+              role="switch"
               checked={enabled}
               onChange={(event) => setEnabled(event.target.checked)}
             />
-            <small>{enabled ? 'Enabled' : 'Disabled'}</small>
           </label>
         </div>
       </section>
