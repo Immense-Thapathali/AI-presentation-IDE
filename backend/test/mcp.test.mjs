@@ -812,6 +812,41 @@ test('same-path authoring calls serialize expectedHash and asset existence check
   assert.ok((await readFile(path.join(fixture, 'figures', 'concurrent.png'))).equals(accepted));
 });
 
+test('invalid writes are rejected before any file or checkpoint changes', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const call = (name, args = {}) => client.callTool({ name, arguments: args });
+  const checkpoints = async () => (await call('list_checkpoints')).structuredContent.checkpoints;
+  const slidePath = 'slides/001-title/slide.json';
+  const manifest = await readFile(path.join(fixture, 'slideforge.json'));
+  const slide = await readFile(path.join(fixture, slidePath));
+  const hash = createHash('sha256').update(slide).digest('hex');
+
+  const rejected = [
+    ['write_file', { path: slidePath, content: '{' }, 'INVALID_SLIDE'],
+    ['edit_file', { path: slidePath, expectedHash: hash, oldText: '{', newText: '[' }, 'INVALID_SLIDE'],
+    ['write_file', { path: 'slideforge.json', content: '{}' }, 'INVALID_PROJECT'],
+    ['write_file', { path: 'slides/Bad_Id/slide.tex', content: 'x' }, 'INVALID_SLIDE'],
+    ['update_slide', { slideId: '001-title', caption: 'text slides have no caption' }, 'INVALID_SLIDE'],
+    ['reorder_slides', { ids: ['001-title'] }, 'INVALID_ORDER'],
+    ['delete_slide', { slideId: '999-missing', confirm: true }, 'SLIDE_NOT_FOUND'],
+    ['mark_video_verified', { slideId: '001-title', verified: true }, 'INVALID_SLIDE'],
+  ];
+  for (const [name, args, code] of rejected) {
+    const result = await call(name, args);
+    assert.equal(result.isError, true, name);
+    assert.equal(result.structuredContent.error.code, code, name);
+  }
+  assert.deepEqual(await checkpoints(), []);
+  assert.deepEqual(await readFile(path.join(fixture, 'slideforge.json')), manifest);
+  assert.deepEqual(await readFile(path.join(fixture, slidePath)), slide);
+  assert.equal(existsSync(path.join(fixture, 'slides', 'Bad_Id')), false);
+
+  // A source file may be written before its slide metadata exists.
+  const early = await call('write_file', { path: 'slides/900-draft/slide.tex', content: 'draft' });
+  assert.equal(early.isError, false);
+});
+
 test('search_files returns bounded project-text matches and rejects internal paths', async (t) => {
   const fixture = await createPreviewFixture(t);
   await writeFile(path.join(fixture, 'search-notes.txt'), 'needle here\nsecond Needle\n');

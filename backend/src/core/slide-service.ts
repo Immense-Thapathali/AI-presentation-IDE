@@ -148,9 +148,9 @@ export class SlideService {
         if (relativePath === 'slide.json' || relativePath.startsWith('build/')) continue;
         const safePath = normalizeProjectPath(relativePath);
         const fullSourcePath = `${sourceDirectory}/${safePath}`;
-        await this.store.writeTextAtomic(
+        await this.store.writeBinaryAtomic(
           `${directory}/${safePath}`,
-          await this.store.readText(fullSourcePath),
+          await this.store.readBinary(fullSourcePath),
         );
       }
       const slides = [...manifest.slides];
@@ -167,6 +167,13 @@ export class SlideService {
   }
 
   async patch(id: string, patch: SlidePatch): Promise<SlideSummary> {
+    const validated = await this.preparePatch(id, patch);
+    await this.store.writeTextAtomic(`slides/${validated.id}/slide.json`, serialize(validated));
+    return summary(validated);
+  }
+
+  /** Validates a patch and returns the resulting metadata without writing it. */
+  async preparePatch(id: string, patch: SlidePatch): Promise<SlideMetadata> {
     const slide = await this.project.readSlide(id);
     const allowedKeys = slide.type === 'text'
       ? ['title', 'notes', 'depth']
@@ -192,12 +199,17 @@ export class SlideService {
     if (patch.depth !== undefined && !DEPTHS.has(patch.depth)) {
       throw new ProjectError('INVALID_SLIDE', 'Slide depth is invalid.');
     }
-    const validated = parseSlideMetadata(serialize(next), slide.id);
-    await this.store.writeTextAtomic(`slides/${slide.id}/slide.json`, serialize(validated));
-    return summary(validated);
+    return parseSlideMetadata(serialize(next), slide.id);
   }
 
   async markVideoVerified(id: string, verified: boolean): Promise<SlideSummary> {
+    const next = await this.prepareVerification(id, verified);
+    await this.store.writeTextAtomic(`slides/${next.id}/slide.json`, serialize(next));
+    return summary(next);
+  }
+
+  /** Checks that verification is allowed and returns the metadata without writing it. */
+  async prepareVerification(id: string, verified: boolean): Promise<VideoSlide> {
     const slide = await this.project.readSlide(id);
     if (slide.type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Verification is only allowed for video slides.');
@@ -223,13 +235,11 @@ export class SlideService {
         );
       }
     }
-    const next: VideoSlide = {
+    return {
       ...slide,
       verified,
       verifiedSourceHash: verified ? sourceHash : null,
     };
-    await this.store.writeTextAtomic(`slides/${slide.id}/slide.json`, serialize(next));
-    return summary(next);
   }
 
   async resetVerification(id: string): Promise<void> {
@@ -267,6 +277,13 @@ export class SlideService {
   }
 
   async reorder(ids: string[]): Promise<string[]> {
+    const manifest = await this.prepareReorder(ids);
+    await this.project.saveManifest(manifest);
+    return [...ids];
+  }
+
+  /** Validates a new order and returns the resulting manifest without writing it. */
+  async prepareReorder(ids: string[]): Promise<ProjectManifest> {
     const manifest = await this.project.readManifest();
     if (
       !Array.isArray(ids) ||
@@ -276,8 +293,7 @@ export class SlideService {
     ) {
       throw new ProjectError('INVALID_ORDER', 'Slide order must contain each existing slide exactly once.');
     }
-    await this.project.saveManifest({ ...manifest, slides: [...ids] });
-    return [...ids];
+    return { ...manifest, slides: [...ids] };
   }
 
   private insertIndex(ids: string[], afterId?: string): number {

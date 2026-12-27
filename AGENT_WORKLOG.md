@@ -234,6 +234,18 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   GitHub, and the distro `dvisvgm`/`texlive-base` provided the same packages.
   The shipped setup script is unchanged in this respect.
 
+## Hardening follow-ups
+
+- REST rejects non-loopback `Host` headers and cross-origin state-changing
+  requests (`403 FORBIDDEN_ORIGIN`). The desktop proxy now forwards the
+  browser's `Host`. Binding `SLIDEFORGE_HOST` to a LAN address no longer serves
+  remote clients.
+- Slide duplication copies files byte-for-byte.
+- MCP writes validate paths and metadata before checkpointing or writing.
+- Real-build cancellation and timeouts kill the whole POSIX process group.
+  Builds no longer receive terminal signals directly, so a hard-killed backend
+  can leave them running.
+
 ## Alpha limitations
 
 - Real mode executes trusted project Python/LaTeX with user permissions; it is

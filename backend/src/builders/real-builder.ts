@@ -434,6 +434,8 @@ async function runProcess(
       env,
       windowsHide: true,
       stdio: ['ignore', 'pipe', 'pipe'],
+      // Own process group, so termination also reaches grandchildren.
+      detached: process.platform !== 'win32',
     });
     let stdout = '';
     let stderr = '';
@@ -467,8 +469,18 @@ async function runProcess(
         killer.once('error', () => child.kill());
         killFallback = setTimeout(() => child.kill(), 2_000);
         killFallback.unref();
-      } else {
-        child.kill('SIGTERM');
+      } else if (child.pid !== undefined) {
+        const group = -child.pid;
+        const signalGroup = (signal: NodeJS.Signals): void => {
+          try {
+            process.kill(group, signal);
+          } catch {
+            // The group has already exited.
+          }
+        };
+        signalGroup('SIGTERM');
+        // Not cleared on close: a grandchild can ignore SIGTERM and outlive the leader.
+        setTimeout(() => signalGroup('SIGKILL'), 2_000).unref();
       }
     };
     const onAbort = (): void => terminate();
