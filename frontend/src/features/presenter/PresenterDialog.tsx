@@ -23,7 +23,7 @@ export function PresenterDialog({
 
   return (
     <dialog
-      className="presenter-dialog"
+      className="presenter-dialog surface-dialog"
       ref={dialog}
       aria-labelledby={titleId}
       onCancel={(event) => {
