@@ -1,0 +1,31 @@
+SyncTeX Version:1
+Input:1:slides/001-x/build/_wrapper.tex
+Input:2:slides/001-x/slide.tex
+Input:3:template/extra.tex
+Output:pdf
+Magnification:1000
+Unit:1
+X Offset:0
+Y Offset:0
+Content:
+!100
+{1
+[2,6:0,16445440:26312704,16445440,0
+(2,6:0,16445440:26312704,16445440,0
+(2,6:1973453,3617997:13156352,657818,197345
+g2,6:1973453,3617997
+)
+(2,6:7893811,6775523:6578176,657818,197345
+k3,3:8551629,6775523:65782
+)
+<9
+(2,6:1973453,13156352:13156352,657818,197345
+)
+>
+)
+]
+!300
+}1
+Postamble:
+Count:5
+Post scriptum:

@@ -221,6 +221,26 @@ div.cmd-status:not(:has(p)) {
 .cmd-title {
   flex: 1;
 }
+.project-search-list {
+  padding-inline: 0;
+}
+.project-search-result {
+  width: 100%;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding-block: var(--space-2);
+  text-align: left;
+  overflow-wrap: anywhere;
+}
+.project-search-result:hover,
+.project-search-result:focus-visible {
+  background: var(--selection);
+}
+.project-search-result code {
+  color: var(--text-2);
+  white-space: pre-wrap;
+}
 .cmd-empty {
   padding: var(--space-5) var(--space-3);
   color: var(--text-2);

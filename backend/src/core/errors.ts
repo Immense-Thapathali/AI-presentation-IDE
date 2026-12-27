@@ -41,7 +41,8 @@ export type ProjectErrorCode =
   | 'BUILD_IN_PROGRESS'
   | 'OUTPUT_MISSING'
   | 'OUTPUT_STALE'
-  | 'OUTPUT_FAILED';
+  | 'OUTPUT_FAILED'
+  | 'SOURCE_MAP_UNAVAILABLE';
 
 export class ProjectError extends Error {
   readonly details?: Record<string, unknown> | undefined;

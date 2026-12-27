@@ -15,6 +15,8 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   FileWriteResult,
   Health,
   Job,
@@ -24,6 +26,8 @@ import type {
   ProjectOpenRequest,
   SlideId,
   SlideSummary,
+  SourceLocation,
+  PagePoint,
   VideoQuality,
 } from './types'
 
@@ -116,6 +120,17 @@ export class HttpApiClient implements ApiClient {
   }
   async fileTree(): Promise<FileNode> {
     return (await this.request<{ tree: FileNode }>('/api/files/tree')).tree
+  }
+  searchFiles(
+    { query, directory, caseSensitive, limit }: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult> {
+    const params = new URLSearchParams({ query })
+    if (directory !== undefined) params.set('directory', directory)
+    if (caseSensitive !== undefined)
+      params.set('caseSensitive', String(caseSensitive))
+    if (limit !== undefined) params.set('limit', String(limit))
+    return this.request(`/api/files/search?${params}`, { signal })
   }
   readFile(path: string): Promise<FileContent> {
     return this.request(`/api/files?path=${encodeURIComponent(path)}`)
@@ -210,6 +225,16 @@ export class HttpApiClient implements ApiClient {
         return null
       throw error
     }
+  }
+  sourceLocation(id: SlideId, point: PagePoint): Promise<SourceLocation> {
+    const query = new URLSearchParams({
+      page: String(point.page),
+      x: point.x.toFixed(2),
+      y: point.y.toFixed(2),
+    })
+    return this.request(
+      `/api/slides/${encodeURIComponent(id)}/source-location?${query}`,
+    )
   }
   async jobs(): Promise<Job[]> {
     return (await this.request<{ jobs: Job[] }>('/api/jobs')).jobs

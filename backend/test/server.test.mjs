@@ -146,6 +146,74 @@ async function createProject(app, directory) {
   return response.json();
 }
 
+test('project text search returns literal locations, excludes binaries and internal files, and caps results', async (t) => {
+  const root = await temporaryDirectory(t);
+  const directory = path.join(root, 'project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  for (const [file, content] of [
+    ['notes/alpha.txt', 'Intro\r\n😀 NEEdle.* twice needle.*\r\n'],
+    ['notes/beta.txt', 'needle.*\n'.repeat(105)],
+    ['notes/large.txt', 'skip-only' + 'x'.repeat(256 * 1024)],
+    ['notes/raw.dat', Buffer.from('skip-only\0')],
+    ['notes/invalid.txt', Buffer.concat([Buffer.from('skip-only'), Buffer.from([0xff])])],
+    ['assets/plain.pdf', '%PDF-1.4\nskip-only'],
+    ['slides/001-title/build/detail.txt', 'skip-only'],
+    ['.slideforge/checkpoints/copy.txt', 'skip-only'],
+    ['node_modules/copied.txt', 'skip-only'],
+    ['.git/history.txt', 'skip-only'],
+  ]) {
+    const filename = path.join(directory, file);
+    await mkdir(path.dirname(filename), { recursive: true });
+    await writeFile(filename, content);
+  }
+  const search = async (options) => {
+    const response = await app.inject(`/api/files/search?${new URLSearchParams({ query: 'needle.*', ...options })}`);
+    assert.equal(response.statusCode, 200, response.body);
+    return response.json();
+  };
+  const all = await search({ limit: 100 });
+  assert.equal(all.matches.length, 100);
+  assert.equal(all.truncated, true);
+  assert.deepEqual(all.matches[0], {
+    path: 'notes/alpha.txt', line: 2, column: 4, text: '😀 NEEdle.* twice needle.*',
+  });
+  assert.deepEqual([...new Set(all.matches.map((match) => match.path))], ['notes/alpha.txt', 'notes/beta.txt']);
+  assert.equal((await search()).matches.length, 50);
+  const exact = await search({ query: 'NEEdle.*', caseSensitive: true, limit: 1 });
+  assert.deepEqual(exact, { matches: [all.matches[0]], truncated: false });
+  const rejectsRegex = await search({ query: 'Needle.+' });
+  assert.deepEqual(rejectsRegex, { matches: [], truncated: false });
+  assert.deepEqual(await search({ query: 'skip-only' }), { matches: [], truncated: false });
+
+  await mkdir(path.join(directory, 'budget'));
+  for (let index = 0; index < 9; index += 1) {
+    const text = index === 8 ? 'needle.*' : '';
+    await writeFile(path.join(directory, 'budget', `${index}.txt`), text.padEnd(256 * 1024, ' '));
+  }
+  assert.deepEqual(await search({ directory: 'budget' }), { matches: [], truncated: true });
+});
+
+test('project text search rejects invalid bounds and unsafe directories', async (t) => {
+  const root = await temporaryDirectory(t);
+  const directory = path.join(root, 'project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  const outside = path.join(root, 'outside');
+  await mkdir(outside);
+  await symlink(outside, path.join(directory, 'link'), 'junction');
+  for (const scope of ['../outside', 'slides/../assets', outside, '.slideforge', 'slides/build', 'link']) {
+    const response = await app.inject(`/api/files/search?query=x&directory=${encodeURIComponent(scope)}`);
+    assert.equal(response.statusCode, 400, response.body);
+    assert.equal(response.json().error.code, 'INVALID_PATH');
+  }
+  for (const query of ['', 'query=', 'query=x&limit=101', 'query=x&limit=0', 'query=x&caseSensitive=yes']) {
+    const response = await app.inject(`/api/files/search?${query}`);
+    assert.equal(response.statusCode, 400, response.body);
+    assert.equal(response.json().error.code, 'INVALID_REQUEST');
+  }
+});
+
 test('asset uploads enforce byte signatures, portable paths and a separate body limit', async (t) => {
   const root = await temporaryDirectory(t);
   const directory = path.join(root, 'project');

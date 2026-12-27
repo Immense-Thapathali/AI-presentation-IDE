@@ -7,6 +7,19 @@ import { mockHandout } from './mockHandout'
 import { mockAssetPath } from './mockAsset'
 import { mockAiEdit, mockHash } from './mockAi'
 import { ENGINES } from '../features/engines'
+import { normalizeProjectPath } from '../../../backend/src/core/path-safety'
+import {
+  isSearchBinaryPath,
+  isSearchExcludedPath,
+  isSearchText,
+  searchText,
+  SEARCH_DEFAULT_RESULTS,
+  SEARCH_MAX_BYTES,
+  SEARCH_MAX_FILE_BYTES,
+  SEARCH_MAX_FILES,
+  SEARCH_MAX_QUERY,
+  SEARCH_MAX_RESULTS,
+} from '../../../backend/src/core/project-search-text'
 import {
   isSlideLayout,
   layoutSource,
@@ -25,6 +38,8 @@ import type {
   DeckEngine,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   FileWriteResult,
   Diagnostic,
   ExportOptions,
@@ -521,6 +536,88 @@ export class MockApiClient implements ApiClient {
     }
     return root
   }
+  async searchFiles(
+    {
+      query,
+      directory,
+      caseSensitive,
+      limit = SEARCH_DEFAULT_RESULTS,
+    }: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult> {
+    signal?.throwIfAborted()
+    if (
+      typeof query !== 'string' ||
+      !query.length ||
+      query.length > SEARCH_MAX_QUERY ||
+      (directory !== undefined &&
+        (typeof directory !== 'string' || !directory.length)) ||
+      (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > SEARCH_MAX_RESULTS
+    ) {
+      throw apiError('INVALID_REQUEST', 'Invalid project search parameters.')
+    }
+    let scope = ''
+    if (directory !== undefined) {
+      try {
+        scope = normalizeProjectPath(directory)
+      } catch {
+        throw apiError(
+          'INVALID_PATH',
+          'Choose a project-relative search directory.',
+        )
+      }
+      if (isSearchExcludedPath(scope)) {
+        throw apiError(
+          'INVALID_PATH',
+          'This project area is not accessible through file tools.',
+        )
+      }
+    }
+    const paths = [...new Set([...Object.keys(files), ...assets.keys()])]
+      .sort()
+      .filter(
+        (path) =>
+          (!scope || path.startsWith(`${scope}/`)) &&
+          !isSearchExcludedPath(path),
+      )
+    if (scope && !paths.length) {
+      if (Object.hasOwn(files, scope) || assets.has(scope)) {
+        throw apiError(
+          'INVALID_PATH',
+          'Only project directories can be listed.',
+        )
+      }
+      throw apiError(
+        'FILE_NOT_FOUND',
+        'The requested project directory was not found.',
+      )
+    }
+    const matches: FileSearchResult['matches'] = []
+    const findMatches = searchText(query, caseSensitive)
+    const encoder = new TextEncoder()
+    let scannedBytes = 0
+    let truncated = paths.length > SEARCH_MAX_FILES
+    for (const path of paths.slice(0, SEARCH_MAX_FILES)) {
+      if (isSearchBinaryPath(path)) continue
+      const content = files[path]
+      const size = encoder.encode(content).byteLength
+      if (size > SEARCH_MAX_FILE_BYTES) continue
+      if (scannedBytes + size > SEARCH_MAX_BYTES) {
+        truncated = true
+        continue
+      }
+      scannedBytes += size
+      if (!isSearchText(content)) continue
+      for (const match of findMatches(path, content)) {
+        if (matches.length === limit) return { matches, truncated: true }
+        matches.push(match)
+      }
+    }
+    return { matches, truncated }
+  }
   async project(): Promise<Project> {
     return snapshot()
   }
@@ -778,6 +875,13 @@ export class MockApiClient implements ApiClient {
       pageCount: slide.pageCount,
       quality: qualities.get(id),
     }
+  }
+
+  async sourceLocation(): Promise<never> {
+    throw apiError(
+      'SOURCE_MAP_UNAVAILABLE',
+      'Click-to-source is unavailable for mock builds. Use real builds to enable it.',
+    )
   }
 
   async jobs(): Promise<Job[]> {

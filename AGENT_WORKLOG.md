@@ -337,3 +337,33 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
 - `PLAYWRIGHT_PORT=4701 npm run check` passed with the text compilers
   available: 108 backend tests, 48 frontend unit tests, and 27 browser
   tests. Six tests requiring the full managed toolchain skipped.
+
+## Editor help
+
+- CodeMirror provides find and replace in the active buffer and completion for
+  the deck engine's commands and project asset paths. Typst inserts `/assets/`
+  references, while Beamer inserts `assets/` references. The shortcuts help
+  lists all three editor features, and a test checks the new bindings against
+  the workspace and CodeMirror keymaps.
+- Contract 1.6.0 adds `GET /api/files/search`. REST and MCP use the same
+  guarded, bounded text scan. The default is 50 results, with a hard limit of
+  100. The search dialog and mock client search saved contents and use the
+  existing source navigation to open the result at its line and column.
+- `PLAYWRIGHT_PORT=4731 npm run check` passed: 109 backend tests, 58 frontend
+  unit tests, and 29 Chromium tests. Seven managed-toolchain tests skipped;
+  keyboard interaction was not browser-tested on macOS.
+
+## PDF click-to-source
+
+- Contract 1.7.0 adds `GET /api/slides/{id}/source-location`. Beamer builds use
+  `-synctex=1`; `backend/src/core/synctex.ts` is a small built-in reader, so no
+  `synctex` binary is needed.
+- SyncTeX only records the `\end{frame}` line for frame content, so
+  `source-location.ts` searches the frame for the word under the click (read
+  with pdf.js). Unmatched words open `\begin{frame}`.
+- Typst is unsupported (no source map in 0.15.1). The mock client reports the
+  lookup as unavailable rather than inventing a line. No MCP tool was added.
+- `PLAYWRIGHT_PORT=4711 npm run check` passed (six managed-toolchain tests
+  skipped). Real pdfLaTeX, XeLaTeX and LuaLaTeX mapping tests passed with
+  Ubuntu TeX Live 2023; a one-off browser run against a real pdfLaTeX backend
+  jumped to the clicked lines. TinyTeX, Windows and macOS are unverified.

@@ -47,12 +47,6 @@ export const addAssetSchema = z.object({
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']),
   contentBase64: z.string().min(1).max(11_184_812),
 });
-export const searchFilesSchema = z.object({
-  query: z.string().min(1).max(500),
-  directory: z.string().min(1).optional(),
-  caseSensitive: z.boolean().optional(),
-  limit: z.number().int().min(1).max(100).optional(),
-});
 export const listCheckpointsSchema = z.object({
   limit: z.number().int().min(1).max(100).optional(),
 });

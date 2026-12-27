@@ -44,6 +44,20 @@ export const sourceTheme = EditorView.theme({
     outline: '1px solid var(--border-strong)',
   },
   '.cm-source-diagnostics': { width: '14px' },
+  '.cm-panels, .cm-tooltip': {
+    backgroundColor: 'var(--bg-panel)',
+    color: 'var(--text-1)',
+    borderColor: 'var(--border-hairline)',
+  },
+  '.cm-search .cm-textfield, .cm-search .cm-button': {
+    background: 'var(--bg-editor)',
+    color: 'var(--text-1)',
+    borderColor: 'var(--border-strong)',
+  },
+  '.cm-tooltip-autocomplete ul li[aria-selected]': {
+    backgroundColor: 'var(--selection)',
+    color: 'var(--text-1)',
+  },
   '.cm-jump-line': { backgroundColor: 'var(--accent-tint)' },
 })
 

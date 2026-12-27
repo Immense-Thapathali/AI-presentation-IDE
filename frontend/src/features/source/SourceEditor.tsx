@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   EditorState,
+  Prec,
   RangeSet,
   StateEffect,
   StateField,
@@ -37,13 +38,17 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { api, type Diagnostic } from '../../api'
+import { autocompletion } from '@codemirror/autocomplete'
+import { search } from '@codemirror/search'
+import { api, type DeckEngine, type Diagnostic } from '../../api'
 import { settingsStore } from '../commands/settingsStore'
 import { Button, EmptyState, Skeleton } from '../../ui'
 import { sourceHighlight, sourceTheme } from './editorTheme'
 import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
 import { imageSource } from './assetSource'
+import { assetCompletion, commandCompletion } from './editorCompletions'
+import { editorCompletionKeymap, editorSearchKeymap } from './editorHelpKeys'
 import {
   isDirty,
   primaryFile,
@@ -63,6 +68,7 @@ export interface SourceEditorHandle {
 }
 
 export interface SourceEditorProps {
+  engine: DeckEngine
   /** Jump request; a new object (or changed values) moves the cursor. */
   jumpTarget?: SourceFileTarget | null
   autosaveDelayMs?: number
@@ -120,7 +126,13 @@ const baseName = (path: string) => path.split('/').at(-1) ?? path
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
   function SourceEditor(
-    { jumpTarget, autosaveDelayMs = 800, className = '', onAssetNotice },
+    {
+      engine,
+      jumpTarget,
+      autosaveDelayMs = 800,
+      className = '',
+      onAssetNotice,
+    },
     ref,
   ) {
     const ws = useSourceWorkspace()
@@ -269,6 +281,13 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           states.current.set(shown.current, view.current.state)
         }
         const content = useSourceStore.getState().buffers[path]?.content ?? ''
+        const completionSources =
+          imageSource(path) === engine
+            ? [
+                commandCompletion(engine),
+                assetCompletion(engine, () => useSourceStore.getState().tree),
+              ]
+            : []
         const state =
           states.current.get(path) ??
           EditorState.create({
@@ -288,6 +307,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               indentOnInput(),
               bracketMatching(),
               syntaxHighlighting(sourceHighlight),
+              search({ top: true }),
+              autocompletion({
+                override: completionSources,
+                defaultKeymap: false,
+              }),
+              Prec.highest(keymap.of(editorCompletionKeymap)),
               EditorState.tabSize.of(2),
               EditorView.contentAttributes.of({
                 'aria-label': `Source editor: ${path}`,
@@ -301,6 +326,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                     return true
                   },
                 },
+                ...editorSearchKeymap,
                 ...defaultKeymap,
                 ...historyKeymap,
               ]),
@@ -331,7 +357,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           applyJump(view.current, pending.line, pending.column)
       })()
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activePath, ready])
+    }, [activePath, engine, ready])
 
     useEffect(
       () => () => {
