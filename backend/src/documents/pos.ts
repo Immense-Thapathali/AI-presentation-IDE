@@ -142,7 +142,7 @@ async function fileDigest(fd: number, path: string, maxBytes: number, size: numb
 
 async function portableFile(path: string) {
   const status = await lstat(path);
-  if (!status.isFile() || await realpath(path) !== path) {
+  if (!status.isFile()) {
     throw new PosError('POS_PATH', 'Only regular files without symbolic links can be packaged.');
   }
   const handle = await open(path, readFlags);
