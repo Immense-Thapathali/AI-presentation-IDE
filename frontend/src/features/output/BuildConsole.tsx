@@ -13,6 +13,21 @@ import './banner.css'
 import './output.css'
 import './console.css'
 
+type ToolStatus = Health['tools']['latex']
+
+// Flattens optional per-compiler statuses into rows; pdfLaTeX is already the `latex` row.
+function toolEntries(tools: Health['tools']): [string, ToolStatus][] {
+  const { latexCompilers, ...core } = tools
+  const rows: [string, ToolStatus][] = Object.entries(core)
+  if (latexCompilers) {
+    rows.push(
+      ['xelatex', latexCompilers.xelatex],
+      ['lualatex', latexCompilers.lualatex],
+    )
+  }
+  return rows
+}
+
 export type { ConsoleLogLine, LogLevel }
 export type ConsoleTab = 'log' | 'problems' | 'jobs' | 'toolchain'
 
@@ -312,7 +327,7 @@ export function BuildConsole({
                 </div>
               ) : null}
               <ul className="console-tools">
-                {Object.entries(toolchain.tools).map(([name, t]) => (
+                {toolEntries(toolchain.tools).map(([name, t]) => (
                   <li key={name} data-found={t.found || undefined}>
                     <strong>{name}</strong>
                     <Badge tone={t.found ? 'complete' : 'failed'}>

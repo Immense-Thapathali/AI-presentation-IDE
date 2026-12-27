@@ -136,7 +136,7 @@ function DeckEngineBadge({
 }) {
   const engine = ENGINES[deckEngine(manifest)].label
   const compiler = deckCompiler(manifest)
-  const tool = compiler && health?.latexCompilers?.[compiler]
+  const tool = compiler && health?.tools.latexCompilers?.[compiler]
   const unavailable = tool && tool.state !== 'ready' ? tool.state : null
   const label = compiler
     ? `${engine} · ${LATEX_COMPILERS[compiler].label}`

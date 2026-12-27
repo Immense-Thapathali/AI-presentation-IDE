@@ -41,11 +41,6 @@ const missingTool = {
 }
 
 const mockHealth: Health = {
-  latexCompilers: {
-    pdflatex: missingTool,
-    xelatex: missingTool,
-    lualatex: missingTool,
-  },
   builderMode: 'mock',
   builderModeReason: 'Mock builder mode was explicitly requested.',
   tools: {
@@ -83,6 +78,11 @@ const mockHealth: Health = {
       version: null,
       path: null,
       error: null,
+    },
+    latexCompilers: {
+      pdflatex: missingTool,
+      xelatex: missingTool,
+      lualatex: missingTool,
     },
   },
 }
