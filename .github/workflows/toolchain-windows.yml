@@ -1,4 +1,4 @@
-name: Windows managed toolchain
+name: Managed toolchain
 
 on:
   push:
@@ -9,6 +9,10 @@ on:
       - 'backend/src/server/toolchain.ts'
       - 'backend/src/mcp/handlers.ts'
       - 'backend/test/toolchain.test.mjs'
+      - 'backend/test/build.test.mjs'
+      - 'backend/src/builders/real-builder.ts'
+      - 'backend/src/core/node-project-store.mjs'
+      - 'backend/test/node-project-store.test.mjs'
       - 'backend/test/server.test.mjs'
       - 'backend/test/mcp.test.mjs'
       - 'backend/package.json'
@@ -25,6 +29,10 @@ on:
       - 'backend/src/server/toolchain.ts'
       - 'backend/src/mcp/handlers.ts'
       - 'backend/test/toolchain.test.mjs'
+      - 'backend/test/build.test.mjs'
+      - 'backend/src/builders/real-builder.ts'
+      - 'backend/src/core/node-project-store.mjs'
+      - 'backend/test/node-project-store.test.mjs'
       - 'backend/test/server.test.mjs'
       - 'backend/test/mcp.test.mjs'
       - 'backend/package.json'
@@ -34,29 +42,61 @@ on:
       - 'package-lock.json'
       - '.github/workflows/toolchain-windows.yml'
   workflow_dispatch:
+    inputs:
+      macos_15_arm_only:
+        description: Verify only Apple silicon on macOS 15 when macos-latest is unavailable
+        type: boolean
+        default: false
 
 permissions:
   contents: read
 
 concurrency:
-  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}
+  group: ${{ github.workflow }}-${{ github.event.pull_request.number || github.ref }}${{ inputs.macos_15_arm_only && '-macos-15-arm' || '' }}
   cancel-in-progress: true
 
 jobs:
-  windows-toolchain:
-    name: Windows x64 setup and real output smoke tests
-    runs-on: windows-latest
+  toolchain:
+    name: ${{ matrix.os }} setup and real output smoke tests
+    strategy:
+      fail-fast: false
+      matrix:
+        os: ${{ fromJSON(inputs.macos_15_arm_only && '["macos-15"]' || '["windows-latest","ubuntu-latest","macos-latest","macos-15-intel"]') }}
+    runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:
       - name: Check out repository
-        uses: actions/checkout@v4
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
       - name: Set up Node.js
-        uses: actions/setup-node@v4
+        uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
         with:
           node-version: 22
           cache: npm
           cache-dependency-path: package-lock.json
+
+      - name: Install Linux native build dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y build-essential pkg-config libcairo2-dev libpango1.0-dev tar xz-utils perl
+
+      - name: Install Apple silicon native build dependencies
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
+        run: brew install cairo pkg-config
+
+      # Homebrew no longer ships Intel Cairo bottles. Use conda-forge for
+      # native libraries only; uv still provisions Python and every module.
+      - name: Install Intel Mac native build dependencies
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS -o micromamba https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  micromamba" | shasum -a 256 -c -
+          chmod +x micromamba
+          ./micromamba create -y -p "$PWD/native" -c conda-forge cairo
+          echo "PKG_CONFIG_PATH=$PWD/native/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LDFLAGS=-Wl,-rpath,$PWD/native/lib" >> "$GITHUB_ENV"
 
       - name: Install workspace dependencies
         run: npm ci --no-audit --no-fund
@@ -71,8 +111,16 @@ jobs:
         run: npm run toolchain:smoke
 
       - name: Install Playwright Chromium
+        if: runner.os == 'Windows'
         run: npx playwright install chromium
         working-directory: frontend
 
       - name: Check workspaces and API contract
+        if: runner.os == 'Windows'
         run: npm run check
+
+      - name: Check backend including the real demo build
+        if: runner.os != 'Windows'
+        env:
+          SLIDEFORGE_REQUIRE_TOOLCHAIN: '1'
+        run: npm run check --workspace @slideforge/backend

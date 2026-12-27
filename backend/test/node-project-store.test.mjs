@@ -35,6 +35,17 @@ test('Node project store performs atomic writes and safely lists project files',
   ]);
 });
 
+test('project listings work beneath a macOS-style aliased parent', { skip: process.platform === 'win32' }, async (t) => {
+  const base = await temporaryDirectory(t);
+  const realParent = path.join(base, 'private', 'var');
+  await mkdir(realParent, { recursive: true });
+  await symlink(realParent, path.join(base, 'var'));
+  const root = path.join(base, 'var', 'project');
+  const store = await NodeProjectStore.open(root, { createIfMissing: true });
+  await store.writeTextAtomic('slides/001-title/slide.tex', 'frame source');
+  assert.deepEqual(await store.listFiles('slides'), ['001-title/slide.tex']);
+});
+
 test('Node project store bounds source-tree listings when a limit is provided', async (t) => {
   const root = path.join(await temporaryDirectory(t), 'project');
   const store = await NodeProjectStore.open(root, { createIfMissing: true });

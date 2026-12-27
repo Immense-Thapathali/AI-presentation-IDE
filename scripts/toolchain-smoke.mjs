@@ -3,21 +3,15 @@ import { access, mkdir, mkdtemp, readFile, readdir, rm, stat, writeFile } from '
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
-import { fileURLToPath } from 'node:url';
 import { spawn } from 'node:child_process';
+import { toolchainRoot, versions } from './toolchain-platform.mjs';
 
-const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
-const versions = JSON.parse(await readFile(path.join(repositoryRoot, 'toolchain/versions.json'), 'utf8'));
-const toolchainRoot = getToolchainRoot();
 const manifestPath = path.join(toolchainRoot, 'manifest.json');
 const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
 const require = createRequire(import.meta.url);
 const ffmpegPath = require('ffmpeg-static');
 
-if (process.platform !== 'win32' || process.arch !== 'x64') {
-  throw new Error('The managed toolchain smoke test currently supports Windows x64 only.');
-}
-if (manifest.toolchainVersion !== versions.toolchainVersion || manifest.root !== toolchainRoot) {
+if (manifest.platform !== versions.platform || manifest.toolchainVersion !== versions.toolchainVersion || manifest.root !== toolchainRoot) {
   throw new Error(`Toolchain manifest does not match ${versions.toolchainVersion} at ${toolchainRoot}.`);
 }
 
@@ -165,14 +159,6 @@ try {
   } else {
     console.error(`Smoke test artifacts preserved at ${workRoot} and ${manimRoot}`);
   }
-}
-
-function getToolchainRoot() {
-  const localAppData = process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local');
-  return path.resolve(
-    process.env.SLIDEFORGE_TOOLCHAIN_HOME ||
-      path.join(localAppData, 'SlideForge', 'toolchains', 'windows-x64', versions.toolchainVersion),
-  );
 }
 
 async function findFilesWithExtension(directory, extension) {
