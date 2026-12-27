@@ -32,7 +32,7 @@
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--font-size-md);
   font-weight: 600;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -43,38 +43,7 @@
 }
 .output-header .badge {
   border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-  border-radius: 999px;
-}
-
-.output-banner {
-  display: flex;
-  flex: none;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-  margin: var(--space-2) var(--space-2) 0;
-  border: 1px solid color-mix(in srgb, var(--banner-tone) 35%, transparent);
-  border-radius: var(--radius-large);
-  padding: 6px var(--space-2) 6px var(--space-3);
-  background: var(--banner-bg);
-  color: var(--banner-tone);
-  font-size: 12px;
-}
-.output-banner > svg {
-  flex: none;
-}
-.output-banner > span {
-  min-width: 140px;
-  flex: 1;
-  color: var(--text-1);
-}
-.output-banner-warn {
-  --banner-tone: var(--warn);
-  --banner-bg: var(--warn-tint);
-}
-.output-banner-error {
-  --banner-tone: var(--error);
-  --banner-bg: var(--error-tint);
+  border-radius: var(--radius-pill);
 }
 
 .output-body {
@@ -133,7 +102,7 @@
     var(--bg-panel);
   background-size: 250% 100%;
   color: var(--text-3);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   animation: output-shimmer 1.6s linear infinite;
 }
 @keyframes output-shimmer {
@@ -195,12 +164,12 @@
   gap: var(--space-1);
   margin-bottom: var(--space-3);
   border: 1px solid var(--border-hairline);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 3px;
   background: var(--bg-elevated);
   box-shadow: var(--shadow-popover);
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
 }
 .pdf-nav span {
@@ -213,7 +182,7 @@
   height: 26px;
   place-items: center;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0;
   background: transparent;
   color: var(--text-1);
@@ -284,7 +253,7 @@
 .studio-preview > .studio-caption {
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-panel);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   line-height: 1.5;
 }
 

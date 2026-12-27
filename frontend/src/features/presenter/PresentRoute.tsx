@@ -29,6 +29,7 @@ import { PresenterDialog } from './PresenterDialog'
 import { getPresentation, setPresentation } from './session'
 import { SlideFrame } from './SlideFrame'
 import { usePresenterChannel } from './usePresenterChannel'
+import '../output/banner.css'
 import './presenter.css'
 
 const first = { index: 0, page: 1 }
@@ -377,7 +378,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           {slide.mock && <Badge tone="warning">Mock output</Badge>}
         </div>
         <div className="presenter-controls">
-          <Button size="small" onClick={openPresenterView}>
+          <Button size="small" tone="ghost" onClick={openPresenterView}>
             <ExternalLink size={14} aria-hidden="true" /> Presenter view
           </Button>
           <IconButton
@@ -386,13 +387,17 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           >
             {fullscreen ? <Minimize size={16} /> : <Maximize size={16} />}
           </IconButton>
-          <Button size="small" onClick={exit}>
+          <Button size="small" tone="ghost" onClick={exit}>
             Exit <Kbd>Esc</Kbd>
           </Button>
         </div>
       </header>
       {notice && (
-        <p className="presenter-notice" role="status">
+        <p
+          className="surface-banner presenter-notice"
+          data-tone="warn"
+          role="status"
+        >
           {notice}
         </p>
       )}
@@ -454,13 +459,14 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           >
             <ArrowRight size={16} />
           </IconButton>
-          <Button size="small" onClick={() => setShowJump(true)}>
+          <Button size="small" tone="ghost" onClick={() => setShowJump(true)}>
             Jump <Kbd>G</Kbd>
           </Button>
         </div>
         <div className="presenter-controls">
           <Button
             size="small"
+            tone="ghost"
             aria-pressed={showTimer}
             onClick={() => setShowTimer(!showTimer)}
           >
@@ -468,12 +474,18 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           </Button>
           <Button
             size="small"
+            tone="ghost"
             aria-pressed={showNotes}
             onClick={() => setShowNotes(!showNotes)}
           >
             Notes <Kbd>N</Kbd>
           </Button>
-          <Button size="small" aria-pressed={blackout} onClick={toggleBlackout}>
+          <Button
+            size="small"
+            tone="ghost"
+            aria-pressed={blackout}
+            onClick={toggleBlackout}
+          >
             {blackout ? 'Restore output' : 'Blackout'} <Kbd>B</Kbd>
           </Button>
           <IconButton
@@ -483,7 +495,12 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           >
             <PenLine size={16} />
           </IconButton>
-          <Button size="small" disabled={!strokes.length} onClick={clearInk}>
+          <Button
+            size="small"
+            tone="ghost"
+            disabled={!strokes.length}
+            onClick={clearInk}
+          >
             Clear ink <Kbd>C</Kbd>
           </Button>
           <span className="presenter-laser-hint">
