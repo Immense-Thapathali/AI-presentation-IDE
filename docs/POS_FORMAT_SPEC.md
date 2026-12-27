@@ -1,17 +1,17 @@
-# Paper OS Slides package format, version 1
+# Kernova Slides package format, version 1
 
 ## Scope
 
-`.pos` is the native Paper Slides document, intended for moving and saving an
+`.pos` is the native Kernova Slides document, intended for moving and saving an
 editable presentation as one file. The package is a ZIP file with an explicit
 document manifest, typed parts, a project-root relationship and an integrity
 inventory. It follows OPC's package/part separation, not its XML dialect:
-Paper OS defines the semantics, is not an OPC or `.pptx` implementation, and
+Kernova Slides defines the semantics, is not an OPC or `.pptx` implementation, and
 does not require `[Content_Types].xml` or `_rels/.rels`.
 
 The file extension is `.pos` (case-insensitive). The application MIME type
 `application/vnd.paper-os.slides+zip` is not IANA-registered. A ZIP file without
-a valid Paper OS manifest is not a Paper OS document.
+a valid Kernova Slides manifest is not a Kernova Slides document.
 
 ## Parts and relationships
 
@@ -31,7 +31,7 @@ The relationship from the package manifest to `slideforge.json` is mandatory.
 That project's ordered slide IDs identify `slides/<id>/slide.json`. Each
 slide's `source` or `scene` and optional `override` are relative to its slide
 directory. Existing `figures/` inputs and source references retain their
-directory-project semantics. Paper Slides uses `template/preamble.tex`, slide
+directory-project semantics. Kernova Slides uses `template/preamble.tex`, slide
 overrides, and manifest settings for presentation design; the retired
 prototype's `deck.json` and `theme.json` are not new competing sources of
 truth. An author-supplied design file can travel as an ordinary project part.

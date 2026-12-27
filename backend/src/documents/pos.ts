@@ -272,11 +272,11 @@ function readManifest(bytes: Buffer) {
   const value: unknown = JSON.parse(utf8.decode(bytes));
   if (typeof value === 'object' && value !== null && 'format' in value && value.format === FORMAT &&
     'version' in value && Number.isInteger(value.version) && value.version !== 1) {
-    throw new PosError('POS_VERSION', `Paper Slides does not support package version ${String(value.version)}.`);
+    throw new PosError('POS_VERSION', `Kernova Slides does not support package version ${String(value.version)}.`);
   }
   const manifest = manifestSchema.safeParse(value);
   if (!manifest.success || Date.parse(manifest.data.updatedAt) < Date.parse(manifest.data.createdAt)) {
-    throw new PosError('POS_INVALID', 'The document manifest is not valid Paper Slides package metadata.');
+    throw new PosError('POS_INVALID', 'The document manifest is not valid Kernova Slides package metadata.');
   }
   const names = new Names();
   names.add(MANIFEST);
@@ -485,7 +485,7 @@ export async function savePos(
     }
     if (options) {
       if (await replaced(path, options.expectedArchiveHash)) {
-        throw new PosError('POS_CONFLICT', 'The original document changed outside Paper Slides. Save As to a new path.');
+        throw new PosError('POS_CONFLICT', 'The original document changed outside Kernova Slides. Save As to a new path.');
       }
       await rename(temp, path);
     } else {

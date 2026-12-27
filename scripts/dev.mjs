@@ -110,7 +110,7 @@ async function waitForBackend(child) {
     }
     if (response?.ok) return;
     if (response) {
-      throw new Error(`The SlideForge project endpoint returned HTTP ${response.status}.`);
+      throw new Error(`The Kernova Slides project endpoint returned HTTP ${response.status}.`);
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }

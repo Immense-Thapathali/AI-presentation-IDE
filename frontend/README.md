@@ -1,6 +1,6 @@
-# Paper OS · Slide
+# Kernova Slides frontend
 
-This is the Slide workspace within Paper OS. It uses the in-memory mock API for isolated frontend tests. `npm run dev` from the repository root connects the workspace to the local backend and toolchain; set `SLIDEFORGE_BUILDER=mock` to use simulated builds.
+This is the Kernova Slides workspace. It uses the in-memory mock API for isolated frontend tests. `npm run dev` from the repository root connects the workspace to the local backend and toolchain; set `SLIDEFORGE_BUILDER=mock` to use simulated builds.
 
 ## Stack
 

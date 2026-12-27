@@ -55,7 +55,7 @@ import type {
   VideoQuality,
 } from './types'
 
-// In-memory mock of the Paper OS contract. Nothing here compiles or renders;
+// In-memory mock of the Kernova Slides contract. Nothing here compiles or renders;
 // "builds" only simulate job state transitions and scan sources for a marker.
 const apiError = (code: string, message: string) =>
   new ApiClientError(code, message)
@@ -119,9 +119,9 @@ const videoStub =
   'from manim import *\n\nclass Scene(Scene):\n    def construct(self):\n        pass\n'
 
 const templates: Record<DeckEngine, string> = {
-  beamer: '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+  beamer: '% Mock Kernova Slides template\n\\usepackage{amsmath}\n',
   typst:
-    '// Mock Paper OS Slide template\n#import "@preview/touying:0.8.1": *\n#import themes.simple: *\n',
+    '// Mock Kernova Slides template\n#import "@preview/touying:0.8.1": *\n#import themes.simple: *\n',
 }
 
 const textStarter = (title: string) =>

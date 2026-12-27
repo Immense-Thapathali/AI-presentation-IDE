@@ -1,4 +1,7 @@
-# SlideForge MCP server
+# Kernova Slides MCP server
+
+The configured server key and protocol implementation name remain `slideforge`
+for client compatibility; clients display the product title **Kernova Slides**.
 
 ## Start
 

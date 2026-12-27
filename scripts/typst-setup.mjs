@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Installs the pinned Typst compiler and the hash-locked Typst packages used by
-// Paper Slides Typst decks into <toolchain>/typst. Idempotent: a verified install
+// Kernova Slides Typst decks into <toolchain>/typst. Idempotent: a verified install
 // is left untouched. Packages are vendored so builds never touch the network.
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';

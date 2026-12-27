@@ -16,6 +16,7 @@
     "frontend"
   ],
   "scripts": {
+    "brand:generate": "python3 scripts/generate-kernova-brand-assets.py",
     "dev": "node scripts/dev.mjs all",
     "dev:fe": "npm run dev --workspace @slideforge/frontend",
     "dev:be": "node scripts/dev.mjs backend",
@@ -42,13 +43,13 @@
   },
   "build": {
     "appId": "com.paper-os.desktop",
-    "productName": "Paper OS",
+    "productName": "Kernova Slides",
     "asar": false,
     "fileAssociations": [
       {
         "ext": "pos",
-        "name": "Paper OS Slides",
-        "description": "Paper OS Slides presentation",
+        "name": "Kernova Slides",
+        "description": "Kernova Slides presentation",
         "mimeType": "application/vnd.paper-os.slides+zip",
         "role": "Editor"
       }
@@ -56,6 +57,7 @@
     "directories": {
       "output": "dist/desktop"
     },
+    "icon": "frontend/public/kernova-app-icon.png",
     "files": [
       "package.json",
       "desktop/**/*",
@@ -72,6 +74,9 @@
       ],
       "category": "Science",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "frontend/public/favicon.ico"
     }
   },
   "dependencies": {

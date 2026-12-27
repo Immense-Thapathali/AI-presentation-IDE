@@ -264,8 +264,8 @@ function Assistant({ slide }: { slide: SlideSummary }) {
           <strong>No AI provider is configured.</strong>
         </p>
         <p>
-          Set <code>OPENAI_API_KEY</code> in the environment of the Paper OS
-          backend and restart it. <code>SLIDEFORGE_OPENAI_MODEL</code>{' '}
+          Set <code>OPENAI_API_KEY</code> in the environment of the Kernova
+          Slides backend and restart it. <code>SLIDEFORGE_OPENAI_MODEL</code>{' '}
           optionally chooses the model. The key stays on the backend and is
           never stored in your project.
         </p>

@@ -1,7 +1,7 @@
 {
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "https://slideforge.local/contract/schemas/slide.schema.json",
-  "title": "SlideForge slide metadata",
+  "title": "Kernova Slides slide metadata",
   "type": "object",
   "additionalProperties": false,
   "required": ["id", "type", "title", "notes", "depth", "durationSec", "video"],

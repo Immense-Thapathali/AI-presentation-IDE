@@ -22,7 +22,7 @@ let mainWindow;
 let trustedOrigin;
 let rendererListening = false;
 const pendingDocuments = [];
-const documentFilters = [{ name: "Paper OS Document", extensions: ["pos"] }];
+const documentFilters = [{ name: "Kernova Slides Document", extensions: ["pos"] }];
 
 // Flags and remote URLs are ignored; the backend validates local documents.
 function documentPath(argument, cwd) {
@@ -72,7 +72,7 @@ function isTrustedSender(event) {
 
 async function selectOpenPath() {
   const result = await dialog.showOpenDialog(mainWindow, {
-    title: "Open Paper OS Document",
+    title: "Open Kernova Slides Document",
     filters: documentFilters,
     properties: ["openFile"],
   });
@@ -83,7 +83,7 @@ async function selectSavePath() {
   let defaultPath = "Untitled.pos";
   while (true) {
     const result = await dialog.showSaveDialog(mainWindow, {
-      title: "Save Paper OS Document",
+      title: "Save Kernova Slides Document",
       defaultPath,
       filters: documentFilters,
       properties: ["showOverwriteConfirmation"],
@@ -283,9 +283,9 @@ function waitForBackend(child) {
       if (message?.type === "paper-os-backend-ready") finish();
     };
     const onExit = (code, signal) =>
-      finish(new Error(`Paper OS backend exited before startup (${signal ?? code}).`));
+      finish(new Error(`Kernova Slides backend exited before startup (${signal ?? code}).`));
     const timer = setTimeout(
-      () => finish(new Error("Paper OS backend did not become ready within 30 seconds.")),
+      () => finish(new Error("Kernova Slides backend did not become ready within 30 seconds.")),
       30_000,
     );
     child.on("message", onMessage);
@@ -302,7 +302,13 @@ function createWindow(configuredUrl = frontendUrl) {
     minWidth: 960,
     minHeight: 640,
     show: false,
-    title: "Paper OS",
+    title: "Kernova Slides",
+    icon: path.join(
+      appRoot,
+      app.isPackaged
+        ? "frontend/dist/kernova-app-icon.png"
+        : "frontend/public/kernova-app-icon.png",
+    ),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
       contextIsolation: true,
@@ -336,7 +342,7 @@ function createWindow(configuredUrl = frontendUrl) {
     const result = dialog.showMessageBoxSync(window, {
       type: "warning",
       message: "This presentation has unsaved changes.",
-      detail: "Return to Paper Slides to save, or discard the changes.",
+      detail: "Return to Kernova Slides to save, or discard the changes.",
       buttons: ["Keep Editing", "Discard Changes"],
       defaultId: 0,
       cancelId: 0,
@@ -391,7 +397,7 @@ function createWindow(configuredUrl = frontendUrl) {
       (_event, code, description, _url, isMainFrame) => {
         if (!isMainFrame) return;
         process.stderr.write(
-          `Paper OS renderer failed to load (${code}): ${description}\n`,
+          `Kernova Slides renderer failed to load (${code}): ${description}\n`,
         );
         exitWithCleanup(1);
       },
@@ -510,6 +516,6 @@ if (app.requestSingleInstanceLock({ argv: process.argv.slice(1) })) {
   run();
 } else {
   if (smokeTest)
-    process.stderr.write("Close Paper OS before running the smoke test.\n");
+    process.stderr.write("Close Kernova Slides before running the smoke test.\n");
   app.exit(smokeTest ? 1 : 0);
 }

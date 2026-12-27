@@ -174,7 +174,7 @@ try {
       SLIDEFORGE_PORT: backendPort,
     },
   )
-  await waitForService(backend, `${backendUrl}/api/health`, 'Paper OS backend')
+  await waitForService(backend, `${backendUrl}/api/health`, 'Kernova Slides backend')
 
   const frontend = start(
     process.execPath,
@@ -196,7 +196,7 @@ try {
     },
     path.join(repoRoot, 'frontend'),
   )
-  await waitForService(frontend, frontendUrl, 'Paper OS frontend')
+  await waitForService(frontend, frontendUrl, 'Kernova Slides frontend')
 
   const electron = start(
     electronBinary,

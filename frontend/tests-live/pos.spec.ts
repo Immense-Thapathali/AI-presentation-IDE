@@ -59,7 +59,7 @@ test('saves every dirty source buffer and reopens the native presentation', asyn
     await controls.getByRole('button', { name: 'Save', exact: true }).click()
     await expect(page.getByText('.pos · Saved', { exact: true })).toBeVisible()
 
-    await page.getByRole('link', { name: 'Paper OS Slide home' }).click()
+    await page.getByRole('link', { name: 'Kernova Slides home' }).click()
     await page.getByRole('button', { name: /Induction live\.pos/ }).click()
     await expect(page.getByText('.pos · Saved', { exact: true })).toBeVisible()
     const reopened = await (

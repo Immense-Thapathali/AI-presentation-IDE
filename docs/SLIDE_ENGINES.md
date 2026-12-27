@@ -1,6 +1,6 @@
 # Slide engines: Beamer and Typst
 
-Paper Slides decks are built by one of two slide engines:
+Kernova Slides decks are built by one of two slide engines:
 
 | Engine | Deck template | Slide source | Per-slide override | Diagnostics source |
 | --- | --- | --- | --- | --- |

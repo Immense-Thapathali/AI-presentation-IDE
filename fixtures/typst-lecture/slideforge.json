@@ -1,7 +1,7 @@
 {
   "version": 1,
   "title": "Electromagnetism in Typst",
-  "author": "Paper Slides Demo",
+  "author": "Kernova Slides Demo",
   "engine": "typst",
   "slides": [
     "001-maxwell-equations",

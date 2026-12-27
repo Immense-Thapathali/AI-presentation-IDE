@@ -354,17 +354,12 @@ export function Badge({
 }
 export function BrandMark() {
   return (
-    <svg className="brand-mark" viewBox="0 0 64 64" aria-hidden="true">
-      <rect width="64" height="64" rx="16" fill="var(--accent-solid)" />
-      <path
-        d="M23 43V15h13a9 9 0 0 1 0 18H23"
-        fill="none"
-        stroke="#fff"
-        strokeWidth="5.5"
-        strokeLinejoin="round"
-      />
-      <circle cx="23" cy="49" r="4.5" fill="#fff" />
-    </svg>
+    <img
+      className="brand-mark"
+      src="/kernova-mark-dark.svg"
+      alt=""
+      aria-hidden="true"
+    />
   )
 }
 export function Kbd({ children }: { children: ReactNode }) {

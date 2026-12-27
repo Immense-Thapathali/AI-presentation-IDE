@@ -1,8 +1,8 @@
-# Paper OS Frontend Specification
+# Kernova Slides Frontend Specification
 
 ## Product and ownership
 
-Paper OS is a local-first text/LaTeX slide output workspace for STEM lecturers.
+Kernova Slides is a local-first text/LaTeX slide output workspace for STEM lecturers.
 Its familiar presentation-editor layout centers on slide navigation and a large
 built-output stage. The stage is read-only: show generated output without
 browser PDF-reader chrome; do not add direct object editing or a canvas

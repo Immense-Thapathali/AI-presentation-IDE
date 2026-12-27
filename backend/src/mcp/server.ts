@@ -10,6 +10,8 @@ export async function createSlideForgeMcp(projectPath: string): Promise<{
   const server = new McpServer({
     name: 'slideforge',
     version: '1.0.5',
+    title: 'Kernova Slides',
+    description: 'Kernova Slides project tools for source-based STEM presentations.',
   });
   const context = await createMcpContext(resolve(projectPath), server, {
     terminal: {

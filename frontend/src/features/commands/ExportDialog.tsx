@@ -132,7 +132,7 @@ export function ExportDialog({
             <a
               className="button button-secondary button-small"
               href={latestExportUrl}
-              download="paper-os-slide-handout.pdf"
+              download="kernova-slides-handout.pdf"
             >
               <Download size={14} aria-hidden="true" />
               Latest completed export
@@ -162,7 +162,7 @@ export function ExportDialog({
                 <a
                   className="button button-secondary button-small"
                   href={link}
-                  download="paper-os-slide-handout.pdf"
+                  download="kernova-slides-handout.pdf"
                 >
                   <Download size={14} aria-hidden="true" />
                   Download PDF

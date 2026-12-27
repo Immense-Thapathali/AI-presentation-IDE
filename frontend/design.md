@@ -1,4 +1,4 @@
-# Paper OS — Product UI Direction
+# Kernova Slides — Product UI Direction
 
 **Status:** Product direction confirmed; visual refinement remains iterative.
 **Date:** 2026-12-25
@@ -8,7 +8,7 @@
 
 ## Product boundary
 
-Paper OS presents slides authored as text or LaTeX. Normal mode uses a
+Kernova Slides presents slides authored as text or LaTeX. Normal mode uses a
 presentation-style layout with slide navigation, grouped project/build actions,
 a large output stage, and a collapsible build panel. The stage shows the
 generated output cleanly without browser PDF-reader controls. It is read-only:
@@ -37,7 +37,7 @@ What I kept: warm-neutral paper light theme, graphite dark theme, a slide-naviga
 
 ## 1. Design thesis
 
-> **Paper OS is a slide-output workspace, not a dashboard.** It makes source-authored slides easy to build, inspect, and present.
+> **Kernova Slides is a slide-output workspace, not a dashboard.** It makes source-authored slides easy to build, inspect, and present.
 
 ### 1.1 What we take from each reference
 
@@ -139,7 +139,7 @@ Syntax green is **not** used (teal for strings) so green stays exclusive to Veri
 
 ## 3. State language (the signature element)
 
-Paper OS's identity is that it **never overstates what it knows**. That is expressed through one consistent family of status glyphs. Each state has a **unique silhouette**, a **color**, and a **text label**; any one of the three is enough to tell them apart.
+Kernova Slides' identity is that it **never overstates what it knows**. That is expressed through one consistent family of status glyphs. Each state has a **unique silhouette**, a **color**, and a **text label**; any one of the three is enough to tell them apart.
 
 ### 3.1 Provenance states (properties of a result)
 
@@ -277,7 +277,7 @@ Presentation-first, output-centered. The slide navigation and built output stay 
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Paper OS   My lecture       Build slide   Build all   Present   More │ Top bar
+│ Kernova Slides   My lecture       Build slide   Build all   Present │ Top bar
 ├─────────────────┬────────────────────────────────────────────────────┤
 │ Slides          │ BUILT OUTPUT                         Ready         │
 │ 01  Introduction│                                                │
@@ -295,7 +295,7 @@ Presentation-first, output-centered. The slide navigation and built output stay 
 
 | Region           | Default size           | Behavior                                                                  |
 | ---------------- | ---------------------- | ------------------------------------------------------------------------- |
-| Top bar          | 56 px                  | Paper OS identity, project title, build and presentation actions          |
+| Top bar          | 56 px                  | Kernova Slides identity, project title, build and presentation actions    |
 | Slide navigation | 320 px (resizable)     | Ordered slide list and project files                                      |
 | Output stage     | Flexible, min 360 px   | Shows the built slide artifact without reader controls or source overlays |
 | Build panel      | Collapsed or resizable | Build log, Problems, Jobs and Toolchain; can be hidden and reopened       |
@@ -349,7 +349,7 @@ Monospace, tabular numerals, `text-xs`. Left → right:
 
 - Header: Run/Cancel, Clear, Copy, Wrap, timestamps toggle; elapsed time in tabular mono.
 - Output is selectable monospace on `--bg-panel`. ANSI colors map onto muted palette variants (never neon). Search with ⌘F, scroll-lock.
-- Large output: `Showing last 50,000 lines · Full log: .paperos/local/logs/run-18.log`.
+- Large output: `Showing last 50,000 lines · Full log: .kernova/local/logs/run-18.log`.
 - Footer line after a run: `Exited 0 · 2.4 s · Recorded run #18` with a link to the figure's provenance.
 
 ### 7.6 Sharing / export review (not a toggle)
@@ -391,7 +391,7 @@ Plain, specific, actionable; no illustrations.
 | ------------------ | ---------------------------------------------------------------------------------------------------------------------------------------- |
 | No project         | "Open a project folder to begin." · Open folder · Import repository                                                                      |
 | No figure selected | "Select a figure to see where it came from."                                                                                             |
-| Untracked figure   | "This file has no run record. Run the script that produces it from Paper OS to start tracking."                                          |
+| Untracked figure   | "This file has no run record. Run the script that produces it from Kernova Slides to start tracking."                                    |
 | Build failed       | "Build failed with 2 errors. The previous PDF is shown." · Go to first error                                                             |
 | TeX engine missing | "No LaTeX engine is installed. Tectonic (≈48 MB) can be downloaded. Nothing is downloaded until you choose." · Download · Use system TeX |
 | Loading            | Thin accent line + readout (`Compiling… 1.2 s`); skeleton rows in lists after 300 ms                                                     |

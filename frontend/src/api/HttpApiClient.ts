@@ -50,7 +50,7 @@ export class HttpApiClient implements ApiClient {
     } catch (error) {
       throw new ApiClientError(
         'BACKEND_UNREACHABLE',
-        'Could not reach the Paper OS backend.',
+        'Could not reach the Kernova Slides backend.',
         {
           cause: error instanceof Error ? error.message : String(error),
         },
@@ -315,7 +315,7 @@ export class HttpApiClient implements ApiClient {
       if (error instanceof ApiClientError) throw error
       throw new ApiClientError(
         'AI_NETWORK',
-        'The connection to the Paper OS backend was lost during AI generation.',
+        'The connection to the Kernova Slides backend was lost during AI generation.',
       )
     }
     throw new ApiClientError(
@@ -362,7 +362,10 @@ export class HttpApiClient implements ApiClient {
         try {
           data = JSON.parse(event.data)
         } catch (error) {
-          console.error(`[Paper OS] Could not parse event ${name}.`, error)
+          console.error(
+            `[Kernova Slides] Could not parse event ${name}.`,
+            error,
+          )
           return
         }
         listener({ name, data } as ApiEvent)

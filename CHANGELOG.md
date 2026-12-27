@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Rebrand the user-facing product as Kernova Slides, add the supplied geometric
+  logo and application icons, and update web, desktop, export and documentation
+  labels. Preserve legacy project, package, MIME, MCP, environment and storage
+  identifiers for compatibility.
+- Fix `.pos` conflict detection on Windows: `realpath` canonicalizes valid paths,
+  so package replacement now relies on regular-file and descriptor identity
+  checks instead.
 - Click a real Beamer preview to open the matching source line (SyncTeX, all
   three LaTeX compilers). Mock, stale and Typst previews explain why it is
   unavailable. Slides built earlier need one forced rebuild. Contract 1.7.0.

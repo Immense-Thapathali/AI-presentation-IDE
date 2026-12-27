@@ -145,7 +145,7 @@ scene source has been reviewed and verified.
 
 ## Scope and release cautions
 
-The Paper OS Electron AppImage is a desktop application installer, but it does
+The Kernova Slides Electron AppImage is a desktop application installer, but it does
 not include this managed build toolchain. It starts in mock mode and does not
 claim to be an offline LaTeX/Manim distribution. Before redistributing any
 toolchain binaries publicly, review

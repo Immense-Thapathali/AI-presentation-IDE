@@ -59,7 +59,7 @@ async function main(args: string[]): Promise<void> {
     await app.close();
     throw error;
   });
-  process.stderr.write(`SlideForge backend listening at ${address}\n`);
+  process.stderr.write(`Kernova Slides backend listening at ${address}\n`);
   process.send?.({ type: 'paper-os-backend-ready' });
 
   const close = async (): Promise<void> => {

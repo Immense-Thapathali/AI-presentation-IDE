@@ -99,8 +99,7 @@ export function Welcome() {
       <header className="welcome-brand">
         <div className="brand">
           <BrandMark />
-          <span>Paper OS</span>
-          <span className="product-badge">Slide</span>
+          <span>Kernova Slides</span>
         </div>
         <div className="welcome-brand-end">
           <Badge tone={apiMode === 'mock' ? 'warning' : 'muted'}>
@@ -132,7 +131,7 @@ export function Welcome() {
             and present, all from a local project.{' '}
             {apiMode === 'mock'
               ? 'Mock mode uses in-memory project data. No backend or rendering tool is connected.'
-              : 'Open a project on the connected Paper OS backend.'}
+              : 'Open a project on the connected Kernova Slides backend.'}
           </p>
           <div className="welcome-actions">
             <Button

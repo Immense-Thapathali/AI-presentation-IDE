@@ -163,7 +163,7 @@ export function saveDocument(saveAs = false) {
       const chosen = window.paperOSDocuments
         ? await window.paperOSDocuments.save()
         : window.prompt(
-            'Save As — path on the Paper OS backend',
+            'Save As — path on the Kernova Slides backend',
             browserDefault,
           )
       if (!chosen?.trim()) return
