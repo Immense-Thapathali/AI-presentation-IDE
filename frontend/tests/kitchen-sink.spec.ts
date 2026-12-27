@@ -21,7 +21,7 @@ test('welcome opens mock demo state', async ({ page }) => {
   await expect(
     page.getByRole('heading', { name: /Open your lecture/ }),
   ).toBeVisible()
-  await expect(page.getByText(/MOCK MODE/)).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await page.screenshot({
     path: '../docs/progress/screens/f1-welcome.png',
     fullPage: true,

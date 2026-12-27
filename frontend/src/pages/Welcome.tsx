@@ -1,11 +1,28 @@
 import { useState } from 'react'
+import {
+  ArrowRight,
+  Atom,
+  Folder,
+  FolderOpen,
+  Moon,
+  Plus,
+  Presentation,
+  Sun,
+} from 'lucide-react'
 import { navigate } from '../routing'
-import { Atom, FolderOpen, Plus, Presentation } from 'lucide-react'
 import { Field } from '../components/Field'
-import { Button, Badge, EmptyState, Spinner } from '../ui'
+import {
+  Badge,
+  BrandMark,
+  Button,
+  EmptyState,
+  IconButton,
+  Spinner,
+} from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
-import paperOsMark from '../../Assets/paperos-mark.svg'
+import { resolveTheme, settingsStore } from '../features/commands/settingsStore'
+import { useSettings } from '../features/commands/useSettings'
 
 const recentKey = 'slideforge.recentProjects'
 const demoPath =
@@ -30,21 +47,35 @@ function recentProjects(): string[] {
   }
 }
 
+const projectName = (path: string) =>
+  path.split(/[\\/]/).filter(Boolean).pop() ?? path
+
+const focusField = (id: string) => {
+  const input = document.getElementById(id) as HTMLInputElement | null
+  input?.focus()
+  input?.select()
+}
+
 export function Welcome() {
   const { loading, error, load, createProject, clearError } =
     useWorkspaceStore()
+  const { settings } = useSettings()
+  const dark = resolveTheme(settings.theme) === 'graphite'
   const [openPath, setOpenPath] = useState(demoPath)
   const [createPath, setCreatePath] = useState('./new-lecture')
   const [title, setTitle] = useState('My STEM Lecture')
   const [recent, setRecent] = useState(recentProjects)
   const [createCollision, setCreateCollision] = useState(false)
+  const remember = (path: string) => {
+    const next = [path, ...recent.filter((item) => item !== path)].slice(0, 5)
+    localStorage.setItem(recentKey, JSON.stringify(next))
+    setRecent(next)
+  }
   const enter = async (path: string) => {
     await load(path)
     const state = useWorkspaceStore.getState()
     if (state.error) return
-    const next = [path, ...recent.filter((item) => item !== path)].slice(0, 5)
-    localStorage.setItem(recentKey, JSON.stringify(next))
-    setRecent(next)
+    remember(path)
     navigate('/workspace')
   }
   const create = async () => {
@@ -56,12 +87,7 @@ export function Welcome() {
       return
     }
     if (!createError) {
-      const next = [
-        createPath,
-        ...recent.filter((item) => item !== createPath),
-      ].slice(0, 5)
-      localStorage.setItem(recentKey, JSON.stringify(next))
-      setRecent(next)
+      remember(createPath)
       navigate('/workspace')
     }
   }
@@ -70,27 +96,76 @@ export function Welcome() {
     <div className="welcome-page">
       <header className="welcome-brand">
         <div className="brand">
-          <img className="brand-mark" src={paperOsMark} alt="" />
+          <BrandMark />
           <span>Paper OS</span>
           <span className="product-badge">Slide</span>
         </div>
-        <Badge tone={apiMode === 'mock' ? 'warning' : 'muted'}>
-          {apiMode === 'mock' ? 'MOCK MODE' : 'LIVE API'}
-        </Badge>
+        <div className="welcome-brand-end">
+          <Badge tone={apiMode === 'mock' ? 'warning' : 'muted'}>
+            {apiMode === 'mock' ? 'Mock mode' : 'Live API'}
+          </Badge>
+          <IconButton
+            label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+            onClick={() =>
+              settingsStore.update({ theme: dark ? 'paper' : 'graphite' })
+            }
+          >
+            {dark ? (
+              <Sun size={16} aria-hidden="true" />
+            ) : (
+              <Moon size={16} aria-hidden="true" />
+            )}
+          </IconButton>
+        </div>
       </header>
       <main className="welcome-main">
         <div className="welcome-copy">
-          <p className="eyebrow">SLIDE · SOURCE-FIRST PRESENTATIONS</p>
+          <p className="eyebrow">Source-first STEM presentations</p>
           <h1>
             Open your lecture.
-            <br />
-            Build the output.
+            <span>Build the output.</span>
           </h1>
           <p>
+            Write slides in LaTeX and Manim, preview the real output and
+            present, all from a local project.{' '}
             {apiMode === 'mock'
               ? 'Mock mode uses in-memory project data. No backend or rendering tool is connected.'
               : 'Open a project on the connected Paper OS backend.'}
           </p>
+          <div className="welcome-actions">
+            <Button
+              tone="primary"
+              size="large"
+              disabled={loading}
+              onClick={() => void enter(demoPath)}
+            >
+              <Presentation aria-hidden="true" size={16} />
+              Open demo project
+            </Button>
+            <Button size="large" onClick={() => focusField('title')}>
+              <Plus aria-hidden="true" size={16} />
+              New project
+            </Button>
+            <Button
+              size="large"
+              tone="ghost"
+              onClick={() => focusField('project-path')}
+            >
+              <FolderOpen aria-hidden="true" size={16} />
+              Open folder path
+            </Button>
+            {maxwellDemoPath && (
+              <Button
+                size="large"
+                tone="ghost"
+                disabled={loading}
+                onClick={() => void enter(maxwellDemoPath)}
+              >
+                <Atom aria-hidden="true" size={16} />
+                Open Maxwell demo
+              </Button>
+            )}
+          </div>
         </div>
         {error && (
           <div className="error-banner" role="alert">
@@ -112,104 +187,116 @@ export function Welcome() {
           </div>
         )}
         <div className="welcome-grid">
-          <section className="welcome-card">
-            <FolderOpen aria-hidden="true" />
-            <h2>Open a project</h2>
-            <p>
-              Choose a local project path. It stays on your machine in a live
-              backend session.
-            </p>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                void enter(openPath)
-              }}
-            >
-              <Field
-                label="Project path"
-                value={openPath}
-                onChange={(event) => setOpenPath(event.target.value)}
-                required
+          <section
+            className="welcome-card recent-projects"
+            aria-labelledby="recent-heading"
+          >
+            <header>
+              <span className="welcome-card-icon">
+                <Folder size={17} aria-hidden="true" />
+              </span>
+              <div>
+                <h2 id="recent-heading">Recent projects</h2>
+                <p>Pick up where you left off.</p>
+              </div>
+            </header>
+            {recent.length ? (
+              <ul>
+                {recent.map((path) => (
+                  <li key={path}>
+                    <button
+                      type="button"
+                      disabled={loading}
+                      onClick={() => void enter(path)}
+                    >
+                      <Folder size={18} aria-hidden="true" />
+                      <span className="recent-name">
+                        <strong>{projectName(path)}</strong>
+                        <small>{path}</small>
+                      </span>
+                      <ArrowRight size={15} aria-hidden="true" />
+                    </button>
+                  </li>
+                ))}
+              </ul>
+            ) : (
+              <EmptyState
+                icon={<FolderOpen size={18} />}
+                title="No recent projects"
+                detail="Projects appear here after you open or create one."
               />
-              <Button
-                className="button-primary"
-                type="submit"
-                disabled={loading}
-              >
-                {loading ? <Spinner /> : 'Open project'}
-              </Button>
-            </form>
-            <Button disabled={loading} onClick={() => void enter(demoPath)}>
-              <Presentation aria-hidden="true" size={16} />
-              Open demo project
-            </Button>
-            {maxwellDemoPath && (
-              <Button
-                disabled={loading}
-                onClick={() => void enter(maxwellDemoPath)}
-              >
-                <Atom aria-hidden="true" size={16} />
-                Open Maxwell demo
-              </Button>
             )}
           </section>
-          <section className="welcome-card">
-            <Plus aria-hidden="true" />
-            <h2>Create a project</h2>
-            <p>Start a presentation with the default Slide template.</p>
-            <form
-              onSubmit={(event) => {
-                event.preventDefault()
-                void create()
-              }}
-            >
-              <Field
-                label="Title"
-                value={title}
-                onChange={(event) => setTitle(event.target.value)}
-                required
-              />
-              <Field
-                label="New project path"
-                value={createPath}
-                onChange={(event) => {
-                  setCreatePath(event.target.value)
-                  if (createCollision) {
-                    setCreateCollision(false)
-                    clearError()
-                  }
+          <div className="welcome-forms">
+            <section className="welcome-card" aria-labelledby="open-heading">
+              <header>
+                <span className="welcome-card-icon">
+                  <FolderOpen size={17} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 id="open-heading">Open a project</h2>
+                  <p>A local path. Files stay on your machine.</p>
+                </div>
+              </header>
+              <form
+                className="welcome-inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void enter(openPath)
                 }}
-                required
-              />
-              <Button
-                className="button-primary"
-                type="submit"
-                disabled={loading}
               >
-                Create project
-              </Button>
-            </form>
-          </section>
+                <Field
+                  label="Project path"
+                  value={openPath}
+                  onChange={(event) => setOpenPath(event.target.value)}
+                  required
+                />
+                <Button type="submit" disabled={loading}>
+                  {loading ? <Spinner /> : 'Open project'}
+                </Button>
+              </form>
+            </section>
+            <section className="welcome-card" aria-labelledby="create-heading">
+              <header>
+                <span className="welcome-card-icon">
+                  <Plus size={17} aria-hidden="true" />
+                </span>
+                <div>
+                  <h2 id="create-heading">Create a project</h2>
+                  <p>Start from the default Slide template.</p>
+                </div>
+              </header>
+              <form
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void create()
+                }}
+              >
+                <Field
+                  label="Title"
+                  value={title}
+                  onChange={(event) => setTitle(event.target.value)}
+                  required
+                />
+                <Field
+                  label="New project path"
+                  value={createPath}
+                  onChange={(event) => {
+                    setCreatePath(event.target.value)
+                    if (createCollision) {
+                      setCreateCollision(false)
+                      clearError()
+                    }
+                  }}
+                  required
+                />
+                <Button type="submit" disabled={loading}>
+                  Create project
+                </Button>
+              </form>
+            </section>
+          </div>
         </div>
-        <section className="recent-projects" aria-labelledby="recent-heading">
-          <h2 id="recent-heading">Recent projects</h2>
-          {recent.length ? (
-            <ul>
-              {recent.map((path) => (
-                <li key={path}>
-                  <button disabled={loading} onClick={() => void enter(path)}>
-                    {path}
-                  </button>
-                </li>
-              ))}
-            </ul>
-          ) : (
-            <EmptyState
-              title="No recent projects"
-              detail="Projects appear here after you open or create one."
-            />
-          )}
-        </section>
       </main>
     </div>
   )
