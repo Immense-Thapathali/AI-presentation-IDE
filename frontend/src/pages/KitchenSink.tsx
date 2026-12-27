@@ -21,8 +21,8 @@ const swatches = [
   '--bg-app',
   '--bg-panel',
   '--bg-elevated',
-  '--bg-raised',
-  '--bg-inset',
+  '--bg-sunken',
+  '--bg-editor',
   '--border-strong',
   '--accent-solid',
   '--accent',
@@ -35,6 +35,7 @@ const swatches = [
 function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
   const [enabled, setEnabled] = useState(false)
   const [tab, setTab] = useState('one')
+  const [segment, setSegment] = useState('source')
   const [dialog, setDialog] = useState(false)
   return (
     <div className="theme-example" data-theme={theme}>
@@ -92,6 +93,18 @@ function Examples({ theme }: { theme: 'graphite' | 'paper' }) {
           panelClassName="kitchen-tab-panel"
         >
           {tab === 'one' ? 'First example panel.' : 'Second example panel.'}
+        </Tabs>
+        <Tabs
+          variant="segmented"
+          label={`${theme} segmented`}
+          value={segment}
+          onChange={setSegment}
+          items={[
+            { value: 'source', label: 'Source' },
+            { value: 'history', label: 'History' },
+          ]}
+        >
+          {segment === 'source' ? 'Source panel.' : 'History panel.'}
         </Tabs>
         <div className="preview-row">
           <Menu label="More">

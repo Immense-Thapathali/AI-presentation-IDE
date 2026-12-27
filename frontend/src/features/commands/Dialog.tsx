@@ -83,7 +83,7 @@ export function Dialog({
         aria-modal="true"
         aria-label={title}
         tabIndex={-1}
-        className={`cmd-dialog ${className}`}
+        className={`cmd-dialog surface-dialog ${className}`}
         onKeyDown={onKeyDown}
       >
         {children}
@@ -100,7 +100,7 @@ export function DialogHeader({
   onClose: () => void
 }) {
   return (
-    <header className="cmd-dialog-header">
+    <header className="surface-dialog-heading">
       <h2>{title}</h2>
       <IconButton label="Close" title="Close (Esc)" onClick={onClose}>
         <X size={16} aria-hidden="true" />

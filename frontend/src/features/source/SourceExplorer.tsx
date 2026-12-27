@@ -354,6 +354,7 @@ export function SourceExplorer({
       aria-label="Explorer"
     >
       <Tabs<ExplorerTab>
+        variant="segmented"
         label="Explorer sections"
         value={tab}
         onChange={setTab}

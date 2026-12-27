@@ -61,7 +61,7 @@
   --bg-active: rgba(226, 229, 244, 0.11);
   --border-hairline: #24262e;
   --border-subtle: #31343e;
-  --border-strong: #5f6474;
+  --border-strong: #646979;
   --text-1: #eceef3;
   --text-2: #abafbc;
   --text-3: #9599a8;
@@ -98,7 +98,7 @@
   --bg-active: rgba(22, 26, 48, 0.09);
   --border-hairline: #e2e3e8;
   --border-subtle: #d3d5dc;
-  --border-strong: #858995;
+  --border-strong: #7c808c;
   --text-1: #17181d;
   --text-2: #4b4f5b;
   --text-3: #5b606c;
@@ -141,7 +141,7 @@
   --color-muted: var(--text-2);
   --color-focus: var(--accent);
   --shadow-float: var(--shadow-popover);
-  --focus-ring: 0 0 0 3px color-mix(in srgb, var(--accent) 30%, transparent);
+  --focus-ring: 0 0 0 2px var(--accent);
   color: var(--text-1);
   background: var(--bg-app);
 }
@@ -179,7 +179,7 @@ button:not(:disabled) {
 
 :focus-visible {
   outline: 2px solid var(--accent);
-  outline-offset: 1px;
+  outline-offset: 2px;
 }
 
 ::selection {

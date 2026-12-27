@@ -1,3 +1,4 @@
+import { Download } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { Dialog, DialogHeader } from './Dialog'
 import {
@@ -128,7 +129,12 @@ export function ExportDialog({
         )}
         {latestExportUrl && (
           <p>
-            <a href={latestExportUrl} download="paper-os-slide-handout.pdf">
+            <a
+              className="button button-secondary button-small"
+              href={latestExportUrl}
+              download="paper-os-slide-handout.pdf"
+            >
+              <Download size={14} aria-hidden="true" />
               Latest completed export
             </a>
           </p>
@@ -153,7 +159,12 @@ export function ExportDialog({
             <p className="cmd-ok">
               {status?.message ?? 'Export complete.'}{' '}
               {link && (
-                <a href={link} download="paper-os-slide-handout.pdf">
+                <a
+                  className="button button-secondary button-small"
+                  href={link}
+                  download="paper-os-slide-handout.pdf"
+                >
+                  <Download size={14} aria-hidden="true" />
                   Download PDF
                 </a>
               )}

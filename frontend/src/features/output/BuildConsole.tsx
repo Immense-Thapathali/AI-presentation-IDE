@@ -101,6 +101,7 @@ export function BuildConsole({
   return (
     <section aria-label="Build console" className="build-console">
       <Tabs
+        variant="underline"
         items={items}
         value={current}
         onChange={select}

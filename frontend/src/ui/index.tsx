@@ -64,7 +64,9 @@ export function Tabs<Value extends string>({
   panelClassName,
   panelStyle,
   focusPanel = false,
+  variant = 'underline',
 }: {
+  variant?: 'underline' | 'segmented'
   items: readonly { value: Value; label: string }[]
   value: Value
   onChange: (value: Value) => void
@@ -77,7 +79,7 @@ export function Tabs<Value extends string>({
   const id = useId()
   return (
     <>
-      <div className="tabs" role="tablist" aria-label={label}>
+      <div className={`tabs tabs-${variant}`} role="tablist" aria-label={label}>
         {items.map((item, index) => (
           <button
             id={`${id}-tab-${item.value}`}
@@ -219,7 +221,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog"
+      className="dialog surface-dialog"
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault()
@@ -262,13 +264,13 @@ export function Dialog({
     >
       {open && (
         <>
-          <div className="dialog-heading">
+          <div className="surface-dialog-heading">
             <h2 id={titleId}>{title}</h2>
             <IconButton label="Close" title="Close (Esc)" onClick={onClose}>
               <X size={16} aria-hidden="true" />
             </IconButton>
           </div>
-          {children}
+          <div className="surface-dialog-body">{children}</div>
         </>
       )}
     </dialog>
