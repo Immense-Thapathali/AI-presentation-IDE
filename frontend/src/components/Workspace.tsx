@@ -13,6 +13,7 @@ import {
   Save,
   Search,
   Settings,
+  Sparkles,
   Sun,
   TriangleAlert,
 } from 'lucide-react'
@@ -62,6 +63,8 @@ import {
   useDocumentStore,
 } from '../features/documents/session'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
+import { AiPanel } from '../features/ai/AiPanel'
+import { fixPrompt, useAiStore } from '../features/ai/store'
 import { useBuildOutputs } from '../features/output/useBuildOutputs'
 import {
   CommandSurface,
@@ -237,6 +240,9 @@ export function Workspace() {
     storage: localStorage,
   })
   const [consoleTab, setConsoleTab] = useState<ConsoleTab>('log')
+  const aiOpen = useAiStore((s) => s.open)
+  const toggleAi = () =>
+    aiOpen ? useAiStore.getState().close() : useAiStore.getState().show()
   const [dialog, setDialog] = useState<CommandDialog>(null)
   const [preflight, setPreflight] = useState(false)
   const [creating, setCreating] = useState<SlideType | null>(null)
@@ -325,6 +331,9 @@ export function Workspace() {
         event.altKey ||
         event.key !== 'Enter' ||
         (!event.ctrlKey && !event.metaKey) ||
+        // In the AI panel the shortcut sends the request; it must not build.
+        (event.target instanceof Element &&
+          event.target.closest('.ai-panel')) ||
         !selectedId ||
         dialog ||
         modalOpen
@@ -342,6 +351,22 @@ export function Workspace() {
     if (!problem.file) return
     if (view === 'preview') setView('split')
     void source.jumpTo({ path: problem.file, line: problem.line ?? undefined })
+  }
+
+  const fixableSlide = (problem: Diagnostic) =>
+    problem.severity !== 'info'
+      ? project?.slides.find(
+          (slide) => slide.id === problem.slideId && slide.type === 'text',
+        )
+      : undefined
+
+  // Opens the panel with the diagnostic as the request; the user still sends it.
+  function fixProblem(problem: Diagnostic) {
+    const slide = fixableSlide(problem)
+    if (!slide) return
+    if (view === 'preview') setView('split')
+    source.selectSlide(slide.id)
+    useAiStore.getState().show(fixPrompt(problem))
   }
 
   async function exportPdf(options: ExportOptions) {
@@ -456,6 +481,13 @@ export function Workspace() {
         ] satisfies WorkspaceCommand[])
       : []),
     { id: 'theme', title: 'Toggle theme', group: 'View', run: toggleTheme },
+    {
+      id: 'ai-assistant',
+      title: aiOpen ? 'Close AI assistant' : 'Open AI assistant',
+      group: 'Source',
+      disabled: !project,
+      run: toggleAi,
+    },
     {
       id: 'autosave',
       title: settings.autosave ? 'Disable autosave' : 'Enable autosave',
@@ -713,6 +745,20 @@ export function Workspace() {
           <ViewSwitch value={view} onChange={setView} />
           <span className="topbar-divider" aria-hidden="true" />
           <div className="action-group">
+            <Tooltip label="AI assistant" side="bottom">
+              {(description) => (
+                <IconButton
+                  label="AI assistant"
+                  title=""
+                  aria-pressed={aiOpen}
+                  disabled={!project}
+                  onClick={toggleAi}
+                  {...description}
+                >
+                  <Sparkles size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Tooltip>
             <Tooltip
               label={consoleOpen ? 'Hide console' : 'Show console'}
               side="bottom"
@@ -860,25 +906,28 @@ export function Workspace() {
         onLayoutChanged={consoleLayout.onLayoutChanged}
       >
         <Panel id="main" minSize={220} className="studio-main-panel">
-          <main className="workspace studio-workspace" aria-label="Workspace">
-            {loading ? (
-              <Skeleton />
-            ) : (
-              <SplitPane
-                key={view}
-                left={
-                  <SourceExplorer
-                    creating={creating}
-                    onCreateChange={setCreating}
-                    deleting={deleting}
-                    onDeleteChange={setDeleting}
-                  />
-                }
-                middle={view === 'preview' ? preview : editor}
-                right={view === 'split' ? preview : undefined}
-              />
-            )}
-          </main>
+          <div className="studio-main-row">
+            <main className="workspace studio-workspace" aria-label="Workspace">
+              {loading ? (
+                <Skeleton />
+              ) : (
+                <SplitPane
+                  key={view}
+                  left={
+                    <SourceExplorer
+                      creating={creating}
+                      onCreateChange={setCreating}
+                      deleting={deleting}
+                      onDeleteChange={setDeleting}
+                    />
+                  }
+                  middle={view === 'preview' ? preview : editor}
+                  right={view === 'split' ? preview : undefined}
+                />
+              )}
+            </main>
+            {aiOpen && !loading && project && <AiPanel slide={selected} />}
+          </div>
         </Panel>
         {consoleOpen && (
           <>
@@ -906,6 +955,8 @@ export function Workspace() {
                   onTabChange={setConsoleTab}
                   onCancelJob={cancelJob}
                   onJumpToProblem={jump}
+                  onFixProblem={fixProblem}
+                  canFixProblem={(problem) => !!fixableSlide(problem)}
                 />
               </div>
             </Panel>

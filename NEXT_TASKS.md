@@ -45,7 +45,7 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 - It survives a `.pos` save and reopen.
 - Tests cover oversized files, wrong types, name collisions and path traversal.
 
-## [ ] 2. Built-in AI panel
+## [x] 2. Built-in AI panel
 
 **Goal:** prompt, review the proposed edit, preview it, then accept or undo.
 Depends on task 1 only for image-related prompts.
@@ -56,17 +56,17 @@ Depends on task 1 only for image-related prompts.
   restore checkpoints. It is not exposed in the UI.
 
 **Build**
-- [ ] Put a provider interface in the backend, starting with one provider and a
+- [x] Put a provider interface in the backend, starting with one provider and a
       fake one for tests. Ask the owner which provider to use before starting.
-- [ ] Keep API keys in the backend only. Never put them in the project, `.pos`
+- [x] Keep API keys in the backend only. Never put them in the project, `.pos`
       files, logs, browser storage or API responses.
-- [ ] Tell the user what content is sent to the provider, and require opt-in.
-- [ ] Send the selected slide, deck template and current diagnostics as context.
-- [ ] Return a proposal and show it as a diff. Write nothing before Accept.
-- [ ] Reject a stale proposal if the source changed after it was generated.
-- [ ] Create a checkpoint before applying, and offer Undo through restore.
-- [ ] Support streaming, cancel and clear error messages.
-- [ ] Add "Fix this error" to build problems.
+- [x] Tell the user what content is sent to the provider, and require opt-in.
+- [x] Send the selected slide, deck template and current diagnostics as context.
+- [x] Return a proposal and show it as a diff. Write nothing before Accept.
+- [x] Reject a stale proposal if the source changed after it was generated.
+- [x] Create a checkpoint before applying, and offer Undo through restore.
+- [x] Support streaming, cancel and clear error messages.
+- [x] Add "Fix this error" to build problems.
 
 **Done when**
 - Edit, reject, accept and undo work on Beamer and Typst slides.

@@ -42,6 +42,8 @@ export interface BuildConsoleProps {
   onTabChange?: (tab: ConsoleTab) => void
   onCancelJob?: (jobId: string) => void
   onJumpToProblem?: (diagnostic: Diagnostic) => void
+  onFixProblem?: (diagnostic: Diagnostic) => void
+  canFixProblem?: (diagnostic: Diagnostic) => boolean
 }
 
 const tabLabels: Record<ConsoleTab, string> = {
@@ -79,6 +81,8 @@ export function BuildConsole({
   onTabChange,
   onCancelJob,
   onJumpToProblem,
+  onFixProblem,
+  canFixProblem,
 }: BuildConsoleProps) {
   const [inner, setInner] = useState<ConsoleTab>('log')
   const [filter, setFilter] = useState<'all' | LogLevel>('all')
@@ -200,7 +204,7 @@ export function BuildConsole({
                 const jumpable = Boolean(d.file) && Boolean(onJumpToProblem)
                 const Icon = severityIcons[d.severity]
                 return (
-                  <li key={d.id}>
+                  <li key={d.id} className="console-problem-row">
                     <button
                       type="button"
                       className="console-problem"
@@ -221,6 +225,11 @@ export function BuildConsole({
                         </span>
                       ) : null}
                     </button>
+                    {onFixProblem && canFixProblem?.(d) ? (
+                      <Button size="small" onClick={() => onFixProblem(d)}>
+                        Fix this error
+                      </Button>
+                    ) : null}
                   </li>
                 )
               })}

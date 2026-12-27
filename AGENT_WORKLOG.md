@@ -279,3 +279,28 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   The full managed-toolchain suite skipped six tests. A separate text-build
   smoke check used real pdfLaTeX (TinyTeX) and pinned Typst 0.15.1 to compile
   PNG, JPEG and PDF imports in single-slide previews and full decks.
+
+## Built-in AI panel
+
+- Contract 1.4.0 adds `/api/ai/*`. `backend/src/ai/` holds the provider
+  interface, an OpenAI provider (Chat Completions streaming over `fetch`, no new
+  dependency) and a fake provider selected only by
+  `SLIDEFORGE_AI_PROVIDER=fake`. The key is read from `OPENAI_API_KEY`; status
+  reports only `configured`. Provider error bodies are never forwarded or
+  logged because they can quote credentials.
+- The panel shows the exact instructions and context, and needs agreement
+  (kept in `sessionStorage` per provider). The backend refuses a request whose
+  context differs from what was shown.
+- Edits cover the selected text slide only; video scenes are not supported.
+  Proposals are held in memory, single use, and checked against the source
+  hash. Accept takes a checkpoint (`CheckpointService`, moved to `core/`) and
+  writes with the same guard as `PUT /api/files`.
+- Dirty buffers: Send, Accept and Undo are disabled while the slide or template
+  has unsaved, saving or conflicting editor content. Text typed during an Accept
+  is kept and shown as an external-change conflict.
+- Undo is offered only for edits applied since the backend and page started,
+  and is refused if the source changed afterwards. No build is started.
+- `PLAYWRIGHT_PORT=4651 npm run check` passed with the fake and mock providers
+  (six managed-toolchain tests skipped). No live OpenAI request was made, so the
+  default model `gpt-5-mini` and real model output are unverified. AI edits were
+  not compiled with a real LaTeX or Typst toolchain.

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.3.0
+  version: 1.4.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -13,6 +13,7 @@ tags:
   - name: System
   - name: Project
   - name: Files
+  - name: AI
   - name: Slides
   - name: Builds
   - name: Videos
@@ -683,6 +684,139 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/ai/status:
+    get:
+      tags: [AI]
+      operationId: getAiStatus
+      summary: Report whether an AI provider is configured
+      description: Never returns keys or any part of them.
+      responses:
+        '200':
+          description: AI configuration status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiStatus'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/context:
+    post:
+      tags: [AI]
+      operationId: getAiContext
+      summary: Show exactly what a request for this text slide would send
+      description: Read-only. Nothing is sent to the provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slideId]
+              properties:
+                slideId: { $ref: '#/components/schemas/SlideId' }
+      responses:
+        '200':
+          description: Content that would be sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiContext'
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals:
+    post:
+      tags: [AI]
+      operationId: createAiProposal
+      summary: Stream a proposed edit of one text slide
+      description: |
+        Sends `AiContext.instructions` as the system message and
+        `AiContext.content` + "\n\nRequest:\n" + `prompt` as the user message.
+        `contextHash` must match the current context (`409 AI_CONTEXT_CHANGED`).
+        Errors found before generation return a JSON Error. Otherwise the
+        response is Server-Sent Events: `delta` (AiDeltaEventData), then one
+        `proposal` (AiProposal) or `error` (AiErrorEventData). Closing the
+        connection cancels generation. Nothing is written to the project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiProposalRequest'
+      responses:
+        '200':
+          description: Server-Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals/{proposalId}:
+    delete:
+      tags: [AI]
+      operationId: rejectAiProposal
+      summary: Discard a proposal
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Discarded
+        '404': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals/{proposalId}/accept:
+    post:
+      tags: [AI]
+      operationId: acceptAiProposal
+      summary: Checkpoint the slide source, then apply a proposal
+      description: |
+        A proposal can be accepted once. `409 CONFLICT` if the source changed
+        since generation. Does not build.
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiApplyResult'
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/checkpoints/{checkpointId}/restore:
+    post:
+      tags: [AI]
+      operationId: undoAiEdit
+      summary: Undo an accepted AI edit by restoring its checkpoint
+      description: |
+        Only checkpoints created by accept in this backend session and open
+        project. `409 CONFLICT` if the source changed after the edit.
+      parameters:
+        - { name: checkpointId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiUndoResult'
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/events:
     get:
       tags: [Events]
@@ -789,6 +923,81 @@ components:
               message: No project is currently open.
               details: {}
   schemas:
+    AiStatus:
+      type: object
+      additionalProperties: false
+      required: [configured]
+      properties:
+        configured: { type: boolean }
+    AiContext:
+      type: object
+      additionalProperties: false
+      required: [slideId, path, sourceHash, provider, model, instructions, content, contextHash]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        path: { type: string }
+        sourceHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        provider: { type: string, enum: [openai, fake] }
+        model: { type: string }
+        instructions: { type: string }
+        content:
+          type: string
+          description: Slide source, deck template and slide diagnostics, verbatim.
+        contextHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+    AiProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [slideId, prompt, contextHash, consent]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        prompt: { type: string, minLength: 1, maxLength: 4000 }
+        contextHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        consent:
+          type: boolean
+          const: true
+          description: The user agreed to send this content to the provider.
+    AiDeltaEventData:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string }
+    AiErrorEventData:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [AI_AUTH, AI_RATE_LIMITED, AI_MODEL_UNAVAILABLE, AI_REQUEST_REJECTED, AI_PROVIDER_ERROR, AI_NETWORK, AI_INVALID_OUTPUT]
+        message: { type: string }
+    AiProposal:
+      type: object
+      additionalProperties: false
+      required: [proposalId, slideId, path, sourceHash, original, proposed]
+      properties:
+        proposalId: { type: string }
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        path: { type: string }
+        sourceHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        original: { type: string }
+        proposed: { type: string }
+    AiApplyResult:
+      type: object
+      additionalProperties: false
+      required: [path, expectedHash, checkpointId]
+      properties:
+        path: { type: string }
+        expectedHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        checkpointId: { type: string }
+    AiUndoResult:
+      type: object
+      additionalProperties: false
+      required: [path, expectedHash, safetyCheckpointId]
+      properties:
+        path: { type: string }
+        expectedHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        safetyCheckpointId: { type: string }
     AssetUploadResult:
       type: object
       required: [path]

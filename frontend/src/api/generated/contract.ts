@@ -375,6 +375,131 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/ai/status": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Report whether an AI provider is configured
+         * @description Never returns keys or any part of them.
+         */
+        get: operations["getAiStatus"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/context": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Show exactly what a request for this text slide would send
+         * @description Read-only. Nothing is sent to the provider.
+         */
+        post: operations["getAiContext"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/proposals": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Stream a proposed edit of one text slide
+         * @description Sends `AiContext.instructions` as the system message and
+         *     `AiContext.content` + "\n\nRequest:\n" + `prompt` as the user message.
+         *     `contextHash` must match the current context (`409 AI_CONTEXT_CHANGED`).
+         *     Errors found before generation return a JSON Error. Otherwise the
+         *     response is Server-Sent Events: `delta` (AiDeltaEventData), then one
+         *     `proposal` (AiProposal) or `error` (AiErrorEventData). Closing the
+         *     connection cancels generation. Nothing is written to the project.
+         */
+        post: operations["createAiProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/proposals/{proposalId}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Discard a proposal */
+        delete: operations["rejectAiProposal"];
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/proposals/{proposalId}/accept": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Checkpoint the slide source, then apply a proposal
+         * @description A proposal can be accepted once. `409 CONFLICT` if the source changed
+         *     since generation. Does not build.
+         */
+        post: operations["acceptAiProposal"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/ai/checkpoints/{checkpointId}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo an accepted AI edit by restoring its checkpoint
+         * @description Only checkpoints created by accept in this backend session and open
+         *     project. `409 CONFLICT` if the source changed after the edit.
+         */
+        post: operations["undoAiEdit"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/events": {
         parameters: {
             query?: never;
@@ -413,6 +538,57 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        AiStatus: {
+            configured: boolean;
+        };
+        AiContext: {
+            slideId: components["schemas"]["SlideId"];
+            path: string;
+            sourceHash: string;
+            /** @enum {string} */
+            provider: "openai" | "fake";
+            model: string;
+            instructions: string;
+            /** @description Slide source, deck template and slide diagnostics, verbatim. */
+            content: string;
+            contextHash: string;
+        };
+        AiProposalRequest: {
+            slideId: components["schemas"]["SlideId"];
+            prompt: string;
+            contextHash: string;
+            /**
+             * @description The user agreed to send this content to the provider.
+             * @constant
+             */
+            consent: true;
+        };
+        AiDeltaEventData: {
+            text: string;
+        };
+        AiErrorEventData: {
+            /** @enum {string} */
+            code: "AI_AUTH" | "AI_RATE_LIMITED" | "AI_MODEL_UNAVAILABLE" | "AI_REQUEST_REJECTED" | "AI_PROVIDER_ERROR" | "AI_NETWORK" | "AI_INVALID_OUTPUT";
+            message: string;
+        };
+        AiProposal: {
+            proposalId: string;
+            slideId: components["schemas"]["SlideId"];
+            path: string;
+            sourceHash: string;
+            original: string;
+            proposed: string;
+        };
+        AiApplyResult: {
+            path: string;
+            expectedHash: string;
+            checkpointId: string;
+        };
+        AiUndoResult: {
+            path: string;
+            expectedHash: string;
+            safetyCheckpointId: string;
+        };
         AssetUploadResult: {
             /** @description Sanitized project-relative path under assets/. */
             path: string;
@@ -1401,6 +1577,155 @@ export interface operations {
                     "application/pdf": string;
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAiStatus: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description AI configuration status */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiStatus"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getAiContext: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    slideId: components["schemas"]["SlideId"];
+                };
+            };
+        };
+        responses: {
+            /** @description Content that would be sent */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiContext"];
+                };
+            };
+            413: components["responses"]["Error"];
+            422: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    createAiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": components["schemas"]["AiProposalRequest"];
+            };
+        };
+        responses: {
+            /** @description Server-Sent Events stream */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "text/event-stream": string;
+                };
+            };
+            409: components["responses"]["Error"];
+            503: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    rejectAiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Discarded */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            404: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    acceptAiProposal: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                proposalId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Applied */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiApplyResult"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    undoAiEdit: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                checkpointId: string;
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["AiUndoResult"];
+                };
+            };
+            404: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };

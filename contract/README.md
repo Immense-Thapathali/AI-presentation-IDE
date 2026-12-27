@@ -38,6 +38,9 @@ PDFs except as an optional placeholder page.
   verifies PNG, JPEG and PDF signatures against the extension. A sanitized
   name is created atomically under `assets/`; collisions are rejected.
 - Errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
+- `/api/ai/*` edits one text slide through a backend-held provider. Proposals
+  are never written before accept, accept is guarded by the source hash and
+  checkpointed, and no response or log contains an API key.
 - Job and file-change updates are published as named events over
   `GET /api/events`.
 - Mock builder output must be clearly disclosed by health/toolchain information

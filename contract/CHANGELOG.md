@@ -1,5 +1,17 @@
 # Contract changelog
 
+## 1.4.0 — built-in AI panel
+
+- `GET /api/ai/status` reports only `configured`.
+- `POST /api/ai/context` returns, verbatim, what a request would send.
+- `POST /api/ai/proposals` streams (SSE) a proposed edit of one text slide and
+  requires `consent: true` and a matching `contextHash`. Closing the connection
+  cancels. Nothing is written.
+- `DELETE /api/ai/proposals/{id}` discards; `POST …/{id}/accept` checkpoints and
+  applies with the files API source-hash guard;
+  `POST /api/ai/checkpoints/{id}/restore` undoes. No build is started.
+- API keys come only from the backend environment and are never returned.
+
 ## 1.3.0 — asset import
 
 - `POST /api/assets?filename=…` imports up to 8 MiB of raw PNG, JPEG or PDF

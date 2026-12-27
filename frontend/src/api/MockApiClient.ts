@@ -5,8 +5,16 @@ import mockVideo from '../assets/mock/mock-slide.mp4'
 import mockPoster from '../assets/mock/poster.png'
 import { mockHandout } from './mockHandout'
 import { mockAssetPath } from './mockAsset'
+import { mockAiEdit, mockHash } from './mockAi'
 import { ENGINES } from '../features/engines'
 import type {
+  AiApplyResult,
+  AiContext,
+  AiProposal,
+  AiProposalRequest,
+  AiStatus,
+  AiStreamOptions,
+  AiUndoResult,
   ApiEvent,
   BuildMetadata,
   CreateSlideRequest,
@@ -168,6 +176,22 @@ const projects = new Map<
   }
 >()
 const listeners = new Set<(event: ApiEvent) => void>()
+
+let aiConfigured = true
+let aiCounter = 0
+const aiProposals = new Map<
+  string,
+  { project: string; path: string; original: string; proposed: string }
+>()
+const aiCheckpoints = new Map<
+  string,
+  { project: string; path: string; before: string; after: string }
+>()
+const aiConflict = () =>
+  apiError(
+    'CONFLICT',
+    'The slide source changed since this edit was generated.',
+  )
 
 const emit = (event: ApiEvent) =>
   listeners.forEach((listener) => listener(event))
@@ -768,6 +792,131 @@ export class MockApiClient implements ApiClient {
     return items.map((item) => ({ ...item }))
   }
 
+  async aiStatus(): Promise<AiStatus> {
+    return { configured: aiConfigured }
+  }
+
+  async aiContext(slideId: SlideId): Promise<AiContext> {
+    const slide = find(slideId)
+    if (slide.type !== 'text') {
+      throw apiError(
+        'AI_UNSUPPORTED_SLIDE',
+        'AI editing is available for text slides only.',
+      )
+    }
+    const engine = ENGINES[projectEngine]
+    const path = sourcePath(slide)
+    const source = files[path]
+    const found = (diagnostics[slideId] ?? []).map(
+      (item) =>
+        `- ${item.severity} [${item.source}] ${item.file ?? ''}:${item.line ?? ''}: ${item.message}`,
+    )
+    const content = [
+      `Deck engine: ${engine.label}`,
+      `File to edit: ${path}`,
+      `<current-file>\n${source}\n</current-file>`,
+      `Deck template (${engine.templatePath}, read-only):`,
+      `<template>\n${files[engine.templatePath] ?? '(missing)'}\n</template>`,
+      'Current diagnostics for this slide:',
+      found.join('\n') || '(none)',
+    ].join('\n')
+    return {
+      slideId,
+      path,
+      sourceHash: mockHash(source),
+      provider: 'fake',
+      model: 'mock',
+      instructions: `Mock instructions: edit one ${engine.label} slide.`,
+      content,
+      contextHash: mockHash(content),
+    }
+  }
+
+  async aiPropose(
+    { slideId, contextHash, consent }: AiProposalRequest,
+    { signal, onDelta }: AiStreamOptions,
+  ): Promise<AiProposal> {
+    if (consent !== true)
+      throw apiError('VALIDATION_ERROR', 'Consent is required.')
+    if (!aiConfigured)
+      throw apiError('AI_NOT_CONFIGURED', 'No AI provider is configured.')
+    const context = await this.aiContext(slideId)
+    if (context.contextHash !== contextHash) {
+      throw apiError(
+        'AI_CONTEXT_CHANGED',
+        'The content to be sent changed. Review it and send again.',
+      )
+    }
+    const project = projectPath
+    const original = files[context.path]
+    const proposed = mockAiEdit(original)
+    const step = Math.ceil(proposed.length / 3)
+    for (let start = 0; start < proposed.length; start += step) {
+      await new Promise((resolve) => setTimeout(resolve, stepMs))
+      if (signal.aborted)
+        throw apiError('AI_CANCELLED', 'Generation cancelled.')
+      onDelta(proposed.slice(start, start + step))
+    }
+    const proposalId = `mock-proposal-${++aiCounter}`
+    aiProposals.set(proposalId, {
+      project,
+      path: context.path,
+      original,
+      proposed,
+    })
+    return {
+      proposalId,
+      slideId,
+      path: context.path,
+      sourceHash: context.sourceHash,
+      original,
+      proposed,
+    }
+  }
+
+  async aiReject(proposalId: string): Promise<void> {
+    if (!aiProposals.delete(proposalId)) {
+      throw apiError('AI_PROPOSAL_NOT_FOUND', 'This proposal is gone.')
+    }
+  }
+
+  async aiAccept(proposalId: string): Promise<AiApplyResult> {
+    const proposal = aiProposals.get(proposalId)
+    if (!proposal || proposal.project !== projectPath) {
+      throw apiError('AI_PROPOSAL_NOT_FOUND', 'This proposal is gone.')
+    }
+    aiProposals.delete(proposalId)
+    const { project, path, original, proposed } = proposal
+    if (files[path] !== original) throw aiConflict()
+    const checkpointId = `mock-checkpoint-${++aiCounter}`
+    aiCheckpoints.set(checkpointId, {
+      project,
+      path,
+      before: original,
+      after: proposed,
+    })
+    await this.writeFile({ path, content: proposed })
+    return { path, expectedHash: mockHash(proposed), checkpointId }
+  }
+
+  async aiUndo(checkpointId: string): Promise<AiUndoResult> {
+    const change = aiCheckpoints.get(checkpointId)
+    if (!change || change.project !== projectPath) {
+      throw apiError(
+        'CHECKPOINT_NOT_FOUND',
+        'This AI edit can no longer be undone here.',
+      )
+    }
+    if (files[change.path] !== change.after) throw aiConflict()
+    aiCheckpoints.delete(checkpointId)
+    await this.writeFile({ path: change.path, content: change.before })
+    return {
+      path: change.path,
+      expectedHash: mockHash(change.before),
+      safetyCheckpointId: `mock-checkpoint-${++aiCounter}`,
+    }
+  }
+
   subscribe(
     listener: (event: ApiEvent) => void,
     onConnectionChange?: (connected: boolean) => void,
@@ -784,7 +933,13 @@ export const mockControls = {
   setStepMs(ms: number) {
     stepMs = ms
   },
+  setAiConfigured(value: boolean) {
+    aiConfigured = value
+  },
   reset() {
+    aiConfigured = true
+    aiProposals.clear()
+    aiCheckpoints.clear()
     slides = initialSlides()
     files = demoFiles()
     assets = new Map()

@@ -20,7 +20,7 @@ import { detectToolchain, selectBuilderMode, type ToolchainStatus, type ToolStat
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
-import { CheckpointService } from './checkpoints.js';
+import { CheckpointService } from '../core/checkpoints.js';
 import * as schemas from './schemas.js';
 import { runTerminalCommand } from './terminal.js';
 import {

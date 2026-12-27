@@ -34,6 +34,16 @@ export type ProjectCreateRequest = {
   latexCompiler?: LatexCompiler
 }
 export type PackageState = Schemas['PackageState']
+export type AiStatus = Schemas['AiStatus']
+export type AiContext = Schemas['AiContext']
+export type AiProposalRequest = Schemas['AiProposalRequest']
+export type AiProposal = Schemas['AiProposal']
+export type AiApplyResult = Schemas['AiApplyResult']
+export type AiUndoResult = Schemas['AiUndoResult']
+export type AiStreamOptions = {
+  signal: AbortSignal
+  onDelta: (text: string) => void
+}
 export type CreateSlideRequest = {
   type: SlideType
   title: string

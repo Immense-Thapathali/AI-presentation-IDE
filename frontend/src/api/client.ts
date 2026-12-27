@@ -1,4 +1,11 @@
 import type {
+  AiApplyResult,
+  AiContext,
+  AiProposal,
+  AiProposalRequest,
+  AiStatus,
+  AiStreamOptions,
+  AiUndoResult,
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
@@ -45,6 +52,17 @@ export interface ApiClient {
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>
   diagnostics(id?: SlideId): Promise<Diagnostic[]>
+  aiStatus(): Promise<AiStatus>
+  /** Exactly what a proposal request for this slide would send. */
+  aiContext(slideId: SlideId): Promise<AiContext>
+  /** Aborting `signal` cancels generation and rejects with AI_CANCELLED. */
+  aiPropose(
+    request: AiProposalRequest,
+    options: AiStreamOptions,
+  ): Promise<AiProposal>
+  aiReject(proposalId: string): Promise<void>
+  aiAccept(proposalId: string): Promise<AiApplyResult>
+  aiUndo(checkpointId: string): Promise<AiUndoResult>
   subscribe(
     listener: (event: ApiEvent) => void,
     onConnectionChange?: (connected: boolean) => void,

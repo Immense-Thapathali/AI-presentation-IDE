@@ -73,6 +73,30 @@ provided.
 In the live workspace, **Build all** runs the project build job, reports its
 progress, and refreshes slide statuses when it completes.
 
+### AI assistant
+
+The **AI assistant** panel proposes edits to the selected text slide (Beamer or
+Typst). It is optional and uses OpenAI. Set these variables for the backend
+before starting it:
+
+| Variable | Purpose |
+| --- | --- |
+| `OPENAI_API_KEY` | Required for the assistant. Read by the backend only. |
+| `SLIDEFORGE_OPENAI_MODEL` | Optional model name (default `gpt-5-mini`). |
+| `SLIDEFORGE_AI_PROVIDER` | `fake` selects an offline test provider. Leave unset otherwise. |
+
+```bash
+OPENAI_API_KEY=... npm run dev
+```
+
+`npm run dev` uses the live backend. The frontend's mock API mode instead uses a
+built-in mock assistant and sends nothing. Before the first request
+the panel shows the slide source, deck template and diagnostics that will be
+sent, and asks for your agreement. Nothing is written until you accept the diff;
+a checkpoint is taken first, and **Undo AI edit** restores it while the backend
+keeps running. Save unsaved changes before sending or accepting. The assistant
+never starts a build.
+
 The live Welcome page offers two disposable demos: the electromagnetic
 induction starter and a 10-slide Maxwell's equations deck with real LaTeX
 outputs and a rendered Manim wave animation. The Maxwell project sources and

@@ -24,6 +24,69 @@ it('uploads raw file bytes and encodes the filename separately', async () => {
   )
 })
 
+describe('HttpApiClient AI streaming', () => {
+  const request = {
+    slideId: '001-title',
+    prompt: 'edit',
+    contextHash: 'hash',
+    consent: true as const,
+  }
+  const stream = (...chunks: string[]) =>
+    new Response(
+      new ReadableStream({
+        start(controller) {
+          chunks.forEach((chunk) =>
+            controller.enqueue(new TextEncoder().encode(chunk)),
+          )
+          controller.close()
+        },
+      }),
+      { headers: { 'Content-Type': 'text/event-stream; charset=utf-8' } },
+    )
+  const propose = (response: Response, onDelta = vi.fn()) => {
+    vi.stubGlobal('fetch', vi.fn().mockResolvedValue(response))
+    return new HttpApiClient().aiPropose(request, {
+      signal: new AbortController().signal,
+      onDelta,
+    })
+  }
+
+  it('reassembles events split across chunks', async () => {
+    const onDelta = vi.fn()
+    await expect(
+      propose(
+        stream(
+          'event: delta\ndata: {"te',
+          'xt":"a"}\n\nevent: proposal\ndata: {"proposalId":"p"}\n\n',
+        ),
+        onDelta,
+      ),
+    ).resolves.toEqual({ proposalId: 'p' })
+    expect(onDelta).toHaveBeenCalledWith('a')
+  })
+
+  it('raises stream errors, JSON errors and truncated streams', async () => {
+    await expect(
+      propose(
+        stream(
+          'event: error\ndata: {"code":"AI_RATE_LIMITED","message":"Slow down"}\n\n',
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'AI_RATE_LIMITED', message: 'Slow down' })
+    await expect(
+      propose(
+        Response.json(
+          { error: { code: 'AI_NOT_CONFIGURED', message: 'No key' } },
+          { status: 503 },
+        ),
+      ),
+    ).rejects.toMatchObject({ code: 'AI_NOT_CONFIGURED' })
+    await expect(propose(stream())).rejects.toMatchObject({
+      code: 'AI_PROVIDER_ERROR',
+    })
+  })
+})
+
 describe('HttpApiClient build metadata', () => {
   const client = new HttpApiClient('/slideforge/')
   const id = '004-coil-demo'

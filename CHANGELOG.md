@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Built-in **AI assistant** panel (OpenAI, optional): propose an edit to the
+  selected Beamer or Typst slide, review the diff, then accept or undo. Shows
+  what is sent and requires opt-in, rejects stale proposals, takes a checkpoint
+  before writing, and adds **Fix this error** to build problems. Contract 1.4.0.
 - Import PNG, JPEG and PDF assets by dropping, pasting, or using **Insert image**
   in the editor command palette. Inserts a Beamer or Typst image reference at
   the cursor; assets work in slide and deck builds and travel with `.pos` files.
