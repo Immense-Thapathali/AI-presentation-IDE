@@ -62,6 +62,7 @@ export function SettingsDialog({
         <label className="cmd-row">
           <span>Autosave</span>
           <input
+            className="switch"
             type="checkbox"
             checked={settings.autosave}
             onChange={(e) => update({ autosave: e.target.checked })}
@@ -94,7 +95,11 @@ export function SettingsDialog({
             <p className="cmd-warn" role="status">
               Reload required: the API base URL only applies after the app
               restarts.{' '}
-              <button type="button" className="cmd-btn" onClick={onReload}>
+              <button
+                type="button"
+                className="button button-secondary button-small"
+                onClick={onReload}
+              >
                 Reload now
               </button>
             </p>
@@ -103,7 +108,7 @@ export function SettingsDialog({
         <footer className="cmd-footer">
           <button
             type="button"
-            className="cmd-btn"
+            className="button button-ghost"
             onClick={() => {
               setUrl(reset().apiBaseUrl)
             }}
@@ -112,7 +117,7 @@ export function SettingsDialog({
           </button>
           <button
             type="button"
-            className="cmd-btn cmd-btn-primary"
+            className="button button-primary"
             onClick={onClose}
           >
             Done

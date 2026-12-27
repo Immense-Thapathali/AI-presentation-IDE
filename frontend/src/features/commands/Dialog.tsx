@@ -4,6 +4,8 @@ import {
   type KeyboardEvent,
   type ReactNode,
 } from 'react'
+import { X } from 'lucide-react'
+import { IconButton } from '../../ui'
 import './commands.css'
 
 const FOCUSABLE =
@@ -100,14 +102,9 @@ export function DialogHeader({
   return (
     <header className="cmd-dialog-header">
       <h2>{title}</h2>
-      <button
-        type="button"
-        className="cmd-btn cmd-btn-ghost"
-        aria-label="Close"
-        onClick={onClose}
-      >
-        Esc
-      </button>
+      <IconButton label="Close" title="Close (Esc)" onClick={onClose}>
+        <X size={16} aria-hidden="true" />
+      </IconButton>
     </header>
   )
 }

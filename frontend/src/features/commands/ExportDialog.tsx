@@ -161,12 +161,16 @@ export function ExportDialog({
           )}
         </div>
         <footer className="cmd-footer">
-          <button type="button" className="cmd-btn" onClick={onClose}>
+          <button
+            type="button"
+            className="button button-ghost"
+            onClick={onClose}
+          >
             Close
           </button>
           <button
             type="submit"
-            className="cmd-btn cmd-btn-primary"
+            className="button button-primary"
             disabled={running}
           >
             {running ? 'Exporting…' : 'Export PDF'}

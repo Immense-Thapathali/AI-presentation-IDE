@@ -1,4 +1,6 @@
 import { useMemo, useState, type KeyboardEvent } from 'react'
+import { Search } from 'lucide-react'
+import { Kbd } from '../../ui'
 import { Dialog } from './Dialog'
 import type { WorkspaceCommand } from './types'
 
@@ -65,23 +67,26 @@ export function CommandPalette({
       align="top"
       initialFocus="input"
     >
-      <input
-        className="cmd-search"
-        role="combobox"
-        aria-expanded="true"
-        aria-controls="cmd-listbox"
-        aria-activedescendant={
-          results[index] ? `cmd-opt-${results[index].id}` : undefined
-        }
-        aria-label="Search commands"
-        placeholder="Type a command…"
-        value={query}
-        onChange={(e) => {
-          setQuery(e.target.value)
-          setActive(0)
-        }}
-        onKeyDown={onKeyDown}
-      />
+      <div className="cmd-search-row">
+        <Search size={17} aria-hidden="true" />
+        <input
+          className="cmd-search"
+          role="combobox"
+          aria-expanded="true"
+          aria-controls="cmd-listbox"
+          aria-activedescendant={
+            results[index] ? `cmd-opt-${results[index].id}` : undefined
+          }
+          aria-label="Search commands"
+          placeholder="Type a command…"
+          value={query}
+          onChange={(e) => {
+            setQuery(e.target.value)
+            setActive(0)
+          }}
+          onKeyDown={onKeyDown}
+        />
+      </div>
       <ul id="cmd-listbox" role="listbox" className="cmd-list">
         {results.map((c, i) => (
           <li
@@ -109,6 +114,18 @@ export function CommandPalette({
           </li>
         )}
       </ul>
+      <footer className="cmd-hints" aria-hidden="true">
+        <span>
+          <Kbd>↑</Kbd>
+          <Kbd>↓</Kbd> Navigate
+        </span>
+        <span>
+          <Kbd>↵</Kbd> Run
+        </span>
+        <span>
+          <Kbd>Esc</Kbd> Close
+        </span>
+      </footer>
     </Dialog>
   )
 }
