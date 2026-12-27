@@ -25,6 +25,9 @@ export type FileSearchResult = Schemas['FileSearchResult']
 export type FileSearchOptions = operations['searchFiles']['parameters']['query']
 export type FileWriteResult = Schemas['FileWriteResult']
 export type AssetUploadResult = Schemas['AssetUploadResult']
+export type SourceLocation = Schemas['SourceLocation']
+/** 1-based page; x and y in PDF points from the top-left corner. */
+export type PagePoint = { page: number; x: number; y: number }
 export type ProjectManifest = Omit<Schemas['slideforge.schema'], '$defs'>
 export type Project = Omit<Schemas['Project'], 'manifest'> & {
   manifest: ProjectManifest

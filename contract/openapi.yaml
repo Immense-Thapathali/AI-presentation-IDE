@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.6.0
+  version: 1.7.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -428,6 +428,46 @@ paths:
       responses:
         '204':
           description: Slide deleted
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/source-location:
+    get:
+      tags: [Slides]
+      operationId: getSourceLocation
+      summary: Map a point on a built slide page to a project source line
+      description: |
+        Uses the SyncTeX data of the current real Beamer build of a text slide.
+        `x` and `y` are PDF points (1/72 in) from the top-left corner of the
+        page. A point with no project source answers `found: false`. Fails with
+        409 `SOURCE_MAP_UNAVAILABLE` (mock builder, Typst, video slide, or a
+        build without a source map), `OUTPUT_STALE`, `OUTPUT_MISSING`,
+        `OUTPUT_FAILED` or `BUILD_IN_PROGRESS`.
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: x
+          in: query
+          required: true
+          schema: { type: number }
+        - name: y
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: The matching source position, if any
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceLocation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -1254,6 +1294,27 @@ components:
         lowRenderSourceHash:
           type: string
           pattern: '^[a-f0-9]{64}$'
+        synctexHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 of build/slide.synctex.gz written by the same real Beamer build.
+    SourceLocation:
+      type: object
+      additionalProperties: false
+      required: [found]
+      properties:
+        found:
+          type: boolean
+        path:
+          type: string
+          description: Project-relative source file; present when found.
+        line:
+          type: integer
+          minimum: 1
+        precision:
+          type: string
+          enum: [line, frame]
+          description: '`frame` means only the enclosing Beamer frame was identified.'
     Job:
       type: object
       additionalProperties: false

@@ -41,6 +41,9 @@ PDFs except as an optional placeholder page.
   verifies PNG, JPEG and PDF signatures against the extension. A sanitized
   name is created atomically under `assets/`; collisions are rejected.
 - Errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
+- `GET /api/slides/{id}/source-location` maps a click on a real Beamer preview
+  (PDF points from the top-left) to a project file and line using SyncTeX.
+  Mapped paths are project-relative; anything outside is never returned.
 - `/api/ai/*` edits one text slide through a backend-held provider. Proposals
   are never written before accept, accept is guarded by the source hash and
   checkpointed, and no response or log contains an API key.

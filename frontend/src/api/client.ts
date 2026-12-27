@@ -19,6 +19,8 @@ import type {
   Health,
   Job,
   PackageState,
+  PagePoint,
+  SourceLocation,
   FileWriteResult,
   Project,
   ProjectCreateRequest,
@@ -58,6 +60,8 @@ export interface ApiClient {
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>
   diagnostics(id?: SlideId): Promise<Diagnostic[]>
+  /** Source position under a point of the current build's PDF. */
+  sourceLocation(id: SlideId, point: PagePoint): Promise<SourceLocation>
   aiStatus(): Promise<AiStatus>
   /** Exactly what a proposal request for this slide would send. */
   aiContext(slideId: SlideId): Promise<AiContext>

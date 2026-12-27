@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Click a real Beamer preview to open the matching source line (SyncTeX, all
+  three LaTeX compilers). Mock, stale and Typst previews explain why it is
+  unavailable. Slides built earlier need one forced rebuild. Contract 1.7.0.
+
 - Find and replace in the current file, complete Beamer or Typst commands and
   project asset paths, and search saved project files with keyboard navigation
   to the matching line and column. The bounded REST search shares its

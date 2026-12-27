@@ -108,20 +108,28 @@ search setup was found.
 - All three work from the keyboard and are listed in the shortcuts help.
 - New shortcuts do not clash with existing ones.
 
-## [ ] 5. PDF click-to-source
+## [x] 5. PDF click-to-source
 
 **Goal:** click the preview and jump to the matching source line.
 
 **Build**
-- [ ] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
-- [ ] Typst: investigate whether the pinned CLI exposes source positions. If it
+- [x] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
+- [x] Typst: investigate whether the pinned CLI exposes source positions. If it
       does not, ship Beamer alone and record the limitation here.
-- [ ] Reject any mapped path outside the project.
-- [ ] Hide or explain the action for mock builds and stale previews.
+- [x] Reject any mapped path outside the project.
+- [x] Hide or explain the action for mock builds and stale previews.
 
 **Done when**
 - Clicking text in a real Beamer preview opens the right file near the right line.
 - Clicking an unmapped area does nothing harmful.
+
+**Limitations**
+- Typst decks are not supported. Pinned Typst 0.15.1 has no source map for PDF
+  output: `typst compile` has no such option, and introspection (`typst eval`)
+  reports page positions of elements but no source file or line.
+- SyncTeX attributes a whole Beamer frame to its `\end{frame}` line. The word
+  under the click recovers the line; images, most math and generated text land
+  on `\begin{frame}`. See `docs/SLIDE_ENGINES.md`.
 
 ## After these tasks
 

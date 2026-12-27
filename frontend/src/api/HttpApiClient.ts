@@ -26,6 +26,8 @@ import type {
   ProjectOpenRequest,
   SlideId,
   SlideSummary,
+  SourceLocation,
+  PagePoint,
   VideoQuality,
 } from './types'
 
@@ -223,6 +225,16 @@ export class HttpApiClient implements ApiClient {
         return null
       throw error
     }
+  }
+  sourceLocation(id: SlideId, point: PagePoint): Promise<SourceLocation> {
+    const query = new URLSearchParams({
+      page: String(point.page),
+      x: point.x.toFixed(2),
+      y: point.y.toFixed(2),
+    })
+    return this.request(
+      `/api/slides/${encodeURIComponent(id)}/source-location?${query}`,
+    )
   }
   async jobs(): Promise<Job[]> {
     return (await this.request<{ jobs: Job[] }>('/api/jobs')).jobs

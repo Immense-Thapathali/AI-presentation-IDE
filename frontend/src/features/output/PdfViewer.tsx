@@ -16,6 +16,9 @@ export interface PdfViewerProps {
   background?: 'light' | 'transparent'
   controls?: boolean
   ariaLabel?: string
+  /** Reports a click on the page in PDF points from its top-left corner. */
+  onPageClick?: (point: { page: number; x: number; y: number }) => void
+  clickHint?: string
 }
 
 const clamp = (n: number, max: number) => Math.min(Math.max(n, 1), max)
@@ -31,9 +34,13 @@ export default function PdfViewer({
   background = 'light',
   controls = true,
   ariaLabel = 'Slide PDF page',
+  onPageClick,
+  clickHint,
 }: PdfViewerProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
+  /** The page currently drawn and its size in PDF points. */
+  const drawn = useRef({ page: 1, width: 0, height: 0 })
   const [loaded, setLoaded] = useState<{
     src: string
     doc?: PDFDocumentProxy
@@ -110,6 +117,11 @@ export default function PdfViewer({
             ? size.w / base.width
             : Math.min(size.w / base.width, size.h / base.height)
         const viewport = pdfPage.getViewport({ scale })
+        drawn.current = {
+          page: current,
+          width: base.width,
+          height: base.height,
+        }
         const dpr = window.devicePixelRatio || 1
         canvas.width = Math.floor(viewport.width * dpr)
         canvas.height = Math.floor(viewport.height * dpr)
@@ -172,7 +184,24 @@ export default function PdfViewer({
             role="img"
             aria-label={`${ariaLabel} ${current}${numPages ? ` of ${numPages}` : ''}`}
             className="pdf-page"
-            style={{ visibility: doc ? 'visible' : 'hidden' }}
+            style={{
+              visibility: doc ? 'visible' : 'hidden',
+              cursor: onPageClick ? 'pointer' : undefined,
+            }}
+            title={clickHint}
+            onClick={
+              onPageClick &&
+              ((event) => {
+                const { page, width, height } = drawn.current
+                const box = event.currentTarget.getBoundingClientRect()
+                if (!doc || !box.width || !box.height || !width) return
+                onPageClick({
+                  page,
+                  x: ((event.clientX - box.left) / box.width) * width,
+                  y: ((event.clientY - box.top) / box.height) * height,
+                })
+              })
+            }
           />
         )}
         {!doc && !error ? (

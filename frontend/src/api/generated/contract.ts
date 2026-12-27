@@ -226,6 +226,31 @@ export interface paths {
         patch: operations["patchSlide"];
         trace?: never;
     };
+    "/api/slides/{id}/source-location": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Map a point on a built slide page to a project source line
+         * @description Uses the SyncTeX data of the current real Beamer build of a text slide.
+         *     `x` and `y` are PDF points (1/72 in) from the top-left corner of the
+         *     page. A point with no project source answers `found: false`. Fails with
+         *     409 `SOURCE_MAP_UNAVAILABLE` (mock builder, Typst, video slide, or a
+         *     build without a source map), `OUTPUT_STALE`, `OUTPUT_MISSING`,
+         *     `OUTPUT_FAILED` or `BUILD_IN_PROGRESS`.
+         */
+        get: operations["getSourceLocation"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/slides/order": {
         parameters: {
             query?: never;
@@ -733,6 +758,19 @@ export interface components {
             quality?: "low" | "high";
             sceneSourceHash?: string;
             lowRenderSourceHash?: string;
+            /** @description SHA-256 of build/slide.synctex.gz written by the same real Beamer build. */
+            synctexHash?: string;
+        };
+        SourceLocation: {
+            found: boolean;
+            /** @description Project-relative source file; present when found. */
+            path?: string;
+            line?: number;
+            /**
+             * @description `frame` means only the enclosing Beamer frame was identified.
+             * @enum {string}
+             */
+            precision?: "line" | "frame";
         };
         Job: {
             id: string;
@@ -1339,6 +1377,35 @@ export interface operations {
                     "application/json": components["schemas"]["SlideSummary"];
                 };
             };
+            default: components["responses"]["Error"];
+        };
+    };
+    getSourceLocation: {
+        parameters: {
+            query: {
+                page: number;
+                x: number;
+                y: number;
+            };
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The matching source position, if any */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SourceLocation"];
+                };
+            };
+            400: components["responses"]["Error"];
+            409: components["responses"]["Error"];
             default: components["responses"]["Error"];
         };
     };
