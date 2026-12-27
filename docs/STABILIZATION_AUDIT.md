@@ -67,8 +67,8 @@ No new major features were started.
 | Linux, Node 26.13.1 | `npm run check`: backend 115 passed, 0 failed, 10 skipped; frontend 62 unit tests and 30 Chromium E2E tests passed; typecheck, lint, formatting and builds passed. |
 | Linux, Node 22.24.0 | Backend `check` passed: 115 passed, 0 failed, 10 skipped. |
 | Linux, Node 24.24.0 | Backend `check` passed: 115 passed, 0 failed, 10 skipped. |
-| Windows, Node 22 | Full workspace check passed in CI run 52135958895; both formerly failing `.pos` tests passed. |
-| Combined rebrand + fix branch CI | Run 52135958895 passed all required jobs: Windows workspace, Linux backend on Node 22 and 24, frontend, API/contracts and security/dependency checks. |
+| Windows, Node 22 | Full workspace check passed in CI run 52136539516; both formerly failing `.pos` tests passed. |
+| Combined rebrand + fix branch CI | Run 52136539516 passed all required jobs: Windows workspace, Linux backend on Node 22 and 24, frontend, API/contracts and security/dependency checks. |
 | macOS | Not run. |
 
 The 10 local backend skips are real-toolchain integration tests: compiled
@@ -76,6 +76,12 @@ Beamer/Typst previews and decks, Manim/Python builds, compiler-backed
 click-to-source and toolchain integrity. They are reported as skipped because
 the managed toolchain is not installed here; they are not counted as passes.
 No physical OS matrix or macOS validation is claimed.
+
+The first attempt of run 52136539516 had one intermittent Windows Chromium
+accessibility-test timeout while opening a file with the keyboard. The same
+commit passed that test and the full Windows job on rerun without code changes.
+The test was not weakened; investigate this timing/focus flake during OS pilot
+testing.
 
 The dedicated `parallel_validation`, CodeQL and repository-path secret scanning
 tools were unavailable in this session. CI's security/dependency job passed;
@@ -85,11 +91,12 @@ that does not substitute for those separate checks.
 
 1. Run the managed-toolchain suite on supported Linux and Windows systems, and
    macOS when available; record actual compiler and renderer versions.
-2. Pilot one representative STEM deck end-to-end in Beamer and Typst: create,
+2. Investigate the intermittent Windows keyboard-navigation E2E timeout.
+3. Pilot one representative STEM deck end-to-end in Beamer and Typst: create,
    edit, import assets, build, inspect diagnostics, export PDF, present, then
    save/reopen `.pos`.
-3. Keep feature work paused while bug reports from that pilot are triaged.
-4. Before inviting untrusted projects or distributing broadly, design and test
+4. Keep feature work paused while bug reports from that pilot are triaged.
+5. Before inviting untrusted projects or distributing broadly, design and test
    OS-level isolation for real builds.
-5. Decide the license and supported OS/release policy before publishing
+6. Decide the license and supported OS/release policy before publishing
    installers.
