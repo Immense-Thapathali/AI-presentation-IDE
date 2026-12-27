@@ -413,17 +413,14 @@ export interface components {
                 ffmpeg: components["schemas"]["ToolStatus"];
                 /** @description Pinned Typst compiler plus hash-verified vendored Touying/Fletcher/CeTZ packages. */
                 typst: components["schemas"]["ToolStatus"];
-            };
-            latexCompilers?: {
-                pdflatex: components["schemas"]["ToolStatus"];
-                xelatex: components["schemas"]["ToolStatus"];
-                lualatex: components["schemas"]["ToolStatus"];
+                latexCompilers?: {
+                    pdflatex: components["schemas"]["ToolStatus"];
+                    xelatex: components["schemas"]["ToolStatus"];
+                    lualatex: components["schemas"]["ToolStatus"];
+                };
             };
         };
-        /**
-         * @description LaTeX compiler for Beamer decks. Absent means pdflatex.
-         * @enum {string}
-         */
+        /** @enum {string} */
         LatexCompiler: "pdflatex" | "xelatex" | "lualatex";
         /**
          * @description Slide engine chosen when a deck is created. Decks without an engine are Beamer decks.
@@ -558,7 +555,7 @@ export interface components {
              */
             engine?: "beamer" | "typst";
             /**
-             * @description LaTeX compiler for Beamer decks. Absent means pdflatex. Never set for typst.
+             * @description LaTeX compiler for Beamer decks. Absent means pdflatex. Not allowed on Typst decks.
              * @enum {string}
              */
             latexCompiler?: "pdflatex" | "xelatex" | "lualatex";
@@ -773,6 +770,7 @@ export interface operations {
                     path: string;
                     title: string;
                     engine?: components["schemas"]["DeckEngine"];
+                    /** @description Beamer decks only (default pdflatex). Rejected with INVALID_PROJECT for Typst decks. */
                     latexCompiler?: components["schemas"]["LatexCompiler"];
                 };
             };
