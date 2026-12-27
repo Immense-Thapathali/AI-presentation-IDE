@@ -1,6 +1,5 @@
 .source-explorer,
 .source-editor {
-  --control-height: 28px;
   display: flex;
   min-width: 0;
   height: 100%;
@@ -64,7 +63,7 @@
 }
 .source-toolbar .button {
   gap: var(--space-1);
-  min-height: var(--control-height);
+  min-height: var(--control-height-sm);
   margin-right: 2px;
   border-color: var(--border-hairline);
   border-radius: var(--radius-medium);
@@ -78,7 +77,7 @@
 }
 .source-toolbar .icon-button {
   width: 26px;
-  height: var(--control-height);
+  height: var(--control-height-sm);
   min-height: 0;
   border-color: transparent;
   border-radius: var(--radius-medium);
@@ -162,7 +161,7 @@
   width: 18px;
   flex: none;
   color: var(--text-3);
-  font: 500 11px var(--font-mono);
+  font: 500 var(--font-size-xs) var(--font-mono);
   text-align: center;
 }
 li[data-active='true'] .source-slide-index {
@@ -171,7 +170,6 @@ li[data-active='true'] .source-slide-index {
 .source-card {
   display: flex;
   min-width: 0;
-  max-width: 210px;
   flex: 1;
   flex-direction: column;
   gap: 5px;
@@ -234,7 +232,7 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   min-width: 0;
   flex: 1;
   overflow: hidden;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   font-weight: 500;
   text-overflow: ellipsis;
   white-space: nowrap;
@@ -251,8 +249,8 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   align-items: center;
   gap: var(--space-1);
   padding: 1px 6px;
-  border-radius: 999px;
-  font-size: 10px;
+  border-radius: var(--radius-pill);
+  font-size: var(--font-size-xs);
   font-weight: 500;
   line-height: 15px;
 }
@@ -264,10 +262,13 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   background: var(--verified-tint);
   color: var(--verified);
 }
-.source-status-stale,
-.source-status-building {
+.source-status-stale {
   background: var(--warn-tint);
   color: var(--warn);
+}
+.source-status-building {
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .source-status-building svg {
   animation: source-spin 1s linear infinite;
@@ -318,7 +319,7 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   border-radius: var(--radius-medium);
   background: transparent;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   text-align: left;
 }
 .source-tree-row:hover {
@@ -451,7 +452,7 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   border: 0;
   background: transparent;
   color: inherit;
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
 }
 .source-tab .source-tab-close {
@@ -476,10 +477,10 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
 }
 .source-tab-errors {
   padding: 0 5px;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--error-tint);
   color: var(--error);
-  font: 600 10px/16px var(--font-mono);
+  font: 600 var(--font-size-xs) / 16px var(--font-mono);
 }
 .source-editbar {
   display: flex;
@@ -496,7 +497,7 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   flex: 1;
   overflow: hidden;
   color: var(--text-3);
-  font-size: 11px;
+  font-size: var(--font-size-xs);
   white-space: nowrap;
 }
 .source-breadcrumb span {
@@ -516,110 +517,9 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   align-items: center;
   gap: 6px;
   color: var(--text-2);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
   white-space: nowrap;
   cursor: pointer;
-}
-.source-autosave input {
-  position: relative;
-  width: 28px;
-  height: 16px;
-  margin: 0;
-  border: 1px solid var(--border-strong);
-  border-radius: 999px;
-  background: var(--bg-sunken);
-  appearance: none;
-  cursor: pointer;
-  transition: background var(--motion-base) var(--easing-standard);
-}
-.source-autosave input::after {
-  position: absolute;
-  top: 2px;
-  left: 2px;
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  background: var(--text-2);
-  content: '';
-  transition: transform var(--motion-base) var(--easing-standard);
-}
-.source-autosave input:checked {
-  border-color: var(--accent-solid);
-  background: var(--accent-solid);
-}
-.source-autosave input:checked::after {
-  background: #fff;
-  transform: translateX(12px);
-}
-.source-save {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--accent-solid);
-  border-radius: var(--radius-medium);
-  background: var(--accent-solid);
-  color: #fff;
-  font-size: 12px;
-  font-weight: 500;
-}
-.source-save:hover:not(:disabled) {
-  background: var(--accent-solid-hover);
-}
-.source-save:disabled {
-  border-color: var(--border-hairline);
-  background: transparent;
-  color: var(--text-3);
-  cursor: default;
-}
-.source-banner {
-  display: flex;
-  flex-wrap: wrap;
-  flex: none;
-  align-items: center;
-  gap: var(--space-2) var(--space-3);
-  margin: var(--space-2) var(--space-2) 0;
-  padding: var(--space-2) var(--space-3);
-  border: 1px solid color-mix(in srgb, var(--error) 35%, transparent);
-  border-radius: var(--radius-large);
-  background: var(--error-tint);
-  color: var(--error);
-  font-size: 12px;
-}
-.source-banner > svg {
-  flex: none;
-}
-.source-banner-text {
-  display: flex;
-  min-width: 180px;
-  flex: 1;
-  flex-direction: column;
-  color: var(--text-1);
-}
-.source-banner button {
-  min-height: var(--control-height);
-  padding: 0 var(--space-3);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-medium);
-  background: var(--bg-elevated);
-  color: var(--text-1);
-  font-size: 12px;
-  font-weight: 500;
-}
-.source-banner button.is-primary {
-  border-color: var(--accent-solid);
-  background: var(--accent-solid);
-  color: #fff;
-}
-.source-conflict:not([data-deleted='true']) {
-  border-color: color-mix(in srgb, var(--warn) 40%, transparent);
-  background: var(--warn-tint);
-  color: var(--warn);
-}
-.source-conflict-actions {
-  display: flex;
-  gap: var(--space-2);
 }
 .source-slide:focus-visible,
 .source-tree-row:focus-visible,

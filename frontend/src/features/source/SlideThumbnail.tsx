@@ -14,6 +14,7 @@ export function SlideThumbnail({
   const el = useRef<HTMLSpanElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [visible, setVisible] = useState(false)
+  const [width, setWidth] = useState(0)
   const [failed, setFailed] = useState(false)
   const hasOutput =
     slide.type === 'text'
@@ -33,12 +34,20 @@ export function SlideThumbnail({
       setVisible(entry.isIntersecting)
     })
     observer.observe(node)
-    return () => observer.disconnect()
+    // Rounded up to 16px steps so dragging the splitter doesn't re-render constantly.
+    const resize = new ResizeObserver(([entry]) => {
+      setWidth(Math.ceil(entry.contentRect.width / 16) * 16)
+    })
+    resize.observe(node)
+    return () => {
+      observer.disconnect()
+      resize.disconnect()
+    }
   }, [hasOutput])
 
   useEffect(() => {
     const node = canvas.current
-    if (!visible || !node || !url || slide.type !== 'text') return
+    if (!visible || !width || !node || !url || slide.type !== 'text') return
     const lease = acquirePdf(url)
     let active = true
     let cancel: (() => void) | undefined
@@ -48,7 +57,10 @@ export function SlideThumbnail({
         if (!active) return
         const original = page.getViewport({ scale: 1 })
         const dpr = window.devicePixelRatio || 1
-        const fit = Math.min(320 / original.width, 180 / original.height)
+        const fit = Math.min(
+          width / original.width,
+          (width * 9) / 16 / original.height,
+        )
         const viewport = page.getViewport({ scale: fit * dpr })
         node.width = Math.round(viewport.width)
         node.height = Math.round(viewport.height)
@@ -65,7 +77,7 @@ export function SlideThumbnail({
       cancel?.()
       lease.release()
     }
-  }, [slide.type, url, visible])
+  }, [slide.type, url, visible, width])
 
   const Placeholder = slide.type === 'video' ? Film : FileText
 

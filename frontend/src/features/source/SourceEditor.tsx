@@ -39,7 +39,7 @@ import {
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
 import type { Diagnostic } from '../../api'
 import { settingsStore } from '../commands/settingsStore'
-import { EmptyState, Skeleton } from '../../ui'
+import { Button, EmptyState, Skeleton } from '../../ui'
 import { sourceHighlight, sourceTheme } from './editorTheme'
 import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
@@ -49,6 +49,7 @@ import {
   useSourceWorkspace,
   type SourceFileTarget,
 } from './useSourceWorkspace'
+import '../output/banner.css'
 import './source.css'
 
 export interface SourceEditorHandle {
@@ -407,6 +408,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           </nav>
           <label className="source-autosave">
             <input
+              className="switch"
               type="checkbox"
               checked={autosave}
               onChange={(e) =>
@@ -415,21 +417,21 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
             />
             Autosave
           </label>
-          <button
-            type="button"
-            className="source-save"
+          <Button
+            tone="primary"
+            size="small"
             title="Save (Ctrl/⌘+S)"
             disabled={!isDirty(active) || active?.saving || !!conflict}
             onClick={() => void ws.save()}
           >
             <Save size={13} aria-hidden="true" />
             {active?.saving ? 'Saving…' : 'Save'}
-          </button>
+          </Button>
         </div>
         {conflict && activePath && (
           <div
-            className="source-banner source-conflict"
-            data-deleted={conflict.content === null}
+            className="surface-banner"
+            data-tone={conflict.content === null ? 'error' : 'warn'}
             role="alert"
           >
             {conflict.content === null ? (
@@ -437,7 +439,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
             ) : (
               <FileWarning size={18} aria-hidden="true" />
             )}
-            <span className="source-banner-text">
+            <span className="surface-banner-text">
               <strong>
                 {conflict.content === null
                   ? 'File deleted on disk'
@@ -449,47 +451,47 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                   : `${baseName(activePath)} changed outside Paper OS. Choose which version to keep.`}
               </span>
             </span>
-            <div className="source-conflict-actions">
+            <div className="surface-banner-actions">
               {conflict.content === null ? (
                 <>
-                  <button type="button" onClick={() => close(activePath)}>
+                  <Button size="small" onClick={() => close(activePath)}>
                     Close file
-                  </button>
-                  <button
-                    type="button"
-                    className="is-primary"
+                  </Button>
+                  <Button
+                    size="small"
+                    tone="primary"
                     onClick={() => ws.keepLocal(activePath)}
                   >
                     Restore my version
-                  </button>
+                  </Button>
                 </>
               ) : (
                 <>
-                  <button
-                    type="button"
+                  <Button
+                    size="small"
                     onClick={() => ws.reloadExternal(activePath)}
                   >
                     Reload from disk
-                  </button>
-                  <button
-                    type="button"
-                    className="is-primary"
+                  </Button>
+                  <Button
+                    size="small"
+                    tone="primary"
                     onClick={() => ws.keepLocal(activePath)}
                   >
                     Keep my version
-                  </button>
+                  </Button>
                 </>
               )}
             </div>
           </div>
         )}
         {ws.message && (
-          <div className="source-banner" role="alert">
+          <div className="surface-banner" data-tone="error" role="alert">
             <CircleX size={16} aria-hidden="true" />
-            <span className="source-banner-text">{ws.message}</span>
-            <button type="button" onClick={() => ws.setMessage(null)}>
+            <span className="surface-banner-text">{ws.message}</span>
+            <Button size="small" onClick={() => ws.setMessage(null)}>
               Dismiss
-            </button>
+            </Button>
           </div>
         )}
         <div
@@ -510,15 +512,15 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           )}
           {active?.loading && <Skeleton />}
           {active?.error && (
-            <div className="source-banner" role="alert">
+            <div className="surface-banner" data-tone="error" role="alert">
               <AlertTriangle size={16} aria-hidden="true" />
-              <span className="source-banner-text">{active.error}</span>
-              <button
-                type="button"
+              <span className="surface-banner-text">{active.error}</span>
+              <Button
+                size="small"
                 onClick={() => void ws.openFile({ path: active.path })}
               >
                 Retry
-              </button>
+              </Button>
             </div>
           )}
           <div

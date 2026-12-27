@@ -29,14 +29,12 @@ export const sourceTheme = EditorView.theme({
   '.cm-lineNumbers .cm-gutterElement': {
     minWidth: '32px',
     padding: '0 var(--space-1) 0 var(--space-3)',
-    opacity: '0.75',
   },
   '.cm-activeLine': { backgroundColor: 'var(--bg-hover)' },
   '.cm-activeLineGutter': {
     backgroundColor: 'var(--bg-hover)',
     color: 'var(--text-1)',
   },
-  '.cm-lineNumbers .cm-activeLineGutter': { opacity: '1' },
   '&.cm-focused > .cm-scroller > .cm-selectionLayer .cm-selectionBackground, .cm-selectionBackground, ::selection':
     {
       backgroundColor: 'var(--selection)',
