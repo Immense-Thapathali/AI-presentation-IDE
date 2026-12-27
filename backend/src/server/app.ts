@@ -15,7 +15,8 @@ import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import type { ProjectStore } from '../core/project-store.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
-import type { DeckEngine, JobQuality, SlidePatch, SlideType } from '../core/model.js';
+import { LATEX_COMPILERS } from '../core/model.js';
+import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { DocumentSessions, isPosPath, type DocumentState } from '../documents/session.js';
@@ -400,7 +401,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   });
 
   app.post('/api/project/create', async (request, reply) => {
-    const body = recordBody(request.body, ['path', 'title', 'engine'], ['path', 'title']);
+    const body = recordBody(request.body, ['path', 'title', 'engine', 'latexCompiler'], ['path', 'title']);
     if (
       typeof body.path !== 'string' || body.path.trim() === '' ||
       typeof body.title !== 'string' || body.title.trim() === ''
@@ -410,8 +411,15 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     if (body.engine !== undefined && body.engine !== 'beamer' && body.engine !== 'typst') {
       requestError('Deck engine must be "beamer" or "typst".');
     }
+    if (body.latexCompiler !== undefined && !(LATEX_COMPILERS as readonly unknown[]).includes(body.latexCompiler)) {
+      requestError('LaTeX compiler must be "pdflatex", "xelatex" or "lualatex".');
+    }
     const { path, title } = body;
     const engine = (body.engine ?? 'beamer') as DeckEngine;
+    const compiler = body.latexCompiler as LatexCompiler | undefined;
+    if (engine === 'typst' && compiler !== undefined) {
+      throw new ProjectError('INVALID_PROJECT', 'A LaTeX compiler can only be chosen for Beamer decks.');
+    }
     if (isPosPath(path)) requestError('Create a project directory first, then use Save As to create a .pos package.');
     const snapshot = await documents.serialize(async () => {
       const opened = await createContext(
@@ -422,7 +430,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         true,
         getRealBuilderTools,
       );
-      await opened.project.create(title, '', engine);
+      await opened.project.create(title, '', engine, compiler);
       const project = await opened.builds.projectSnapshot();
       context = opened;
       emit(events, 'project.reloaded', { project });

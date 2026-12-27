@@ -11,12 +11,22 @@ export interface ProjectSettings {
 export type DeckEngine = 'beamer' | 'typst';
 export const DECK_ENGINES: readonly DeckEngine[] = ['beamer', 'typst'];
 
+export type LatexCompiler = 'pdflatex' | 'xelatex' | 'lualatex';
+export const LATEX_COMPILERS: readonly LatexCompiler[] = ['pdflatex', 'xelatex', 'lualatex'];
+export const LATEX_COMPILER_LABELS: Readonly<Record<LatexCompiler, string>> = {
+  pdflatex: 'pdfLaTeX',
+  xelatex: 'XeLaTeX',
+  lualatex: 'LuaLaTeX',
+};
+
 export interface ProjectManifest {
   version: 1;
   title: string;
   author: string;
   /** Absent in decks created before engine selection; those are Beamer decks. */
   engine?: DeckEngine;
+  /** Beamer decks only. Absent means pdflatex. */
+  latexCompiler?: LatexCompiler;
   slides: string[];
   settings: ProjectSettings;
 }
@@ -110,4 +120,8 @@ export type SlidePatch = TextSlidePatch | VideoSlidePatch;
 
 export function deckEngine(manifest: Pick<ProjectManifest, 'engine'>): DeckEngine {
   return manifest.engine ?? 'beamer';
+}
+
+export function latexCompiler(manifest: Pick<ProjectManifest, 'latexCompiler'>): LatexCompiler {
+  return manifest.latexCompiler ?? 'pdflatex';
 }

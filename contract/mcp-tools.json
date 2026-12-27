@@ -2,6 +2,7 @@
   "version": 2,
   "tools": [
     "project_health",
+    "toolchain_doctor",
     "list_slides",
     "get_slide",
     "list_files",

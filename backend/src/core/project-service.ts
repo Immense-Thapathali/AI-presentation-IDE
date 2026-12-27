@@ -5,7 +5,7 @@ import { normalizeProjectPath, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
 import { videoSceneSourceHash } from './video-verification.js';
 import { getEngine } from '../engines/index.js';
-import type { DeckEngine } from './model.js';
+import type { DeckEngine, LatexCompiler } from './model.js';
 
 const manifestPath = 'slideforge.json';
 
@@ -76,8 +76,13 @@ export class ProjectService {
     }
   }
 
-  async create(title: string, author = '', engineId: DeckEngine = 'beamer'): Promise<ProjectSnapshot> {
-    const manifest = defaultManifest(title, author, engineId);
+  async create(
+    title: string,
+    author = '',
+    engineId: DeckEngine = 'beamer',
+    latexCompiler?: LatexCompiler,
+  ): Promise<ProjectSnapshot> {
+    const manifest = defaultManifest(title, author, engineId, latexCompiler);
     const templateFiles = Object.entries(getEngine(engineId).templateFiles);
     try {
       if (

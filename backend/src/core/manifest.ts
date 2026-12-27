@@ -1,5 +1,6 @@
 import { ProjectError } from './errors.js';
-import type { DeckEngine, ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
+import { LATEX_COMPILERS } from './model.js';
+import type { DeckEngine, LatexCompiler, ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
 import { validateSlideFilename, validateSlideId } from './path-safety.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -23,10 +24,24 @@ function parseJsonObject(contents: string, label: string): Record<string, unknow
   return value;
 }
 
+function isLatexCompiler(value: unknown): value is LatexCompiler {
+  return (LATEX_COMPILERS as readonly unknown[]).includes(value);
+}
+
+function checkLatexCompiler(value: unknown, engine: unknown): asserts value is LatexCompiler | undefined {
+  if (value === undefined) return;
+  if (!isLatexCompiler(value)) {
+    throw new ProjectError('INVALID_PROJECT', 'LaTeX compiler must be "pdflatex", "xelatex" or "lualatex".');
+  }
+  if (engine === 'typst') {
+    throw new ProjectError('INVALID_PROJECT', 'A LaTeX compiler can only be chosen for Beamer decks.');
+  }
+}
+
 export function parseManifest(contents: string): ProjectManifest {
   const value = parseJsonObject(contents, 'slideforge.json');
   if (
-    !hasOnlyKeys(value, ['version', 'title', 'author', 'engine', 'slides', 'settings']) ||
+    !hasOnlyKeys(value, ['version', 'title', 'author', 'engine', 'latexCompiler', 'slides', 'settings']) ||
     value.version !== 1 ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
@@ -39,6 +54,8 @@ export function parseManifest(contents: string): ProjectManifest {
   if (value.engine !== undefined && value.engine !== 'beamer' && value.engine !== 'typst') {
     throw new ProjectError('INVALID_PROJECT', 'slideforge.json engine must be "beamer" or "typst".');
   }
+  const compiler = value.latexCompiler;
+  checkLatexCompiler(compiler, value.engine);
 
   const ids = value.slides.map((entry) => {
     if (typeof entry !== 'string') {
@@ -69,6 +86,7 @@ export function parseManifest(contents: string): ProjectManifest {
     title: value.title,
     author: value.author,
     ...(value.engine === undefined ? {} : { engine: value.engine }),
+    ...(compiler === undefined ? {} : { latexCompiler: compiler }),
     slides: ids,
     settings: {
       aspectRatio: '16:9',
@@ -171,7 +189,12 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   throw new ProjectError('INVALID_SLIDE', `Slide ${id} has an unsupported type or fields.`);
 }
 
-export function defaultManifest(title: string, author = '', engine: DeckEngine = 'beamer'): ProjectManifest {
+export function defaultManifest(
+  title: string,
+  author = '',
+  engine: DeckEngine = 'beamer',
+  latexCompiler?: LatexCompiler,
+): ProjectManifest {
   if (typeof title !== 'string' || typeof author !== 'string') {
     throw new ProjectError('INVALID_PROJECT', 'Project title and author must be text.');
   }
@@ -182,11 +205,13 @@ export function defaultManifest(title: string, author = '', engine: DeckEngine =
   if (engine !== 'beamer' && engine !== 'typst') {
     throw new ProjectError('ENGINE_UNSUPPORTED', 'Deck engine must be "beamer" or "typst".');
   }
+  checkLatexCompiler(latexCompiler, engine);
   return {
     version: 1,
     title: cleanTitle,
     author,
     engine,
+    ...(engine === 'beamer' ? { latexCompiler: latexCompiler ?? 'pdflatex' } : {}),
     slides: [],
     settings: {
       aspectRatio: '16:9',

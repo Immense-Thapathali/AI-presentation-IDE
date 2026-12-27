@@ -1,5 +1,16 @@
 # Contract changelog
 
+## 1.2.0 — selectable LaTeX compiler
+
+- `slideforge.json` accepts an optional `latexCompiler` (`pdflatex` | `xelatex` |
+  `lualatex`) on Beamer decks. Absent means `pdflatex`; new Beamer decks write it.
+- `POST /api/project/create` accepts an optional `latexCompiler`; combining it
+  with `engine: typst` fails with `INVALID_PROJECT`.
+- `Health.tools.latexCompilers` (optional) reports each compiler.
+- MCP adds `toolchain_doctor`; `create_deck` accepts `latexCompiler` and
+  `project_health` reports it.
+- `.pos` package manifests may carry an optional `buildLock`.
+
 ## 1.1.0 — slide engines and PDF export
 
 - `slideforge.json` accepts an optional `engine` (`beamer` | `typst`). Absent

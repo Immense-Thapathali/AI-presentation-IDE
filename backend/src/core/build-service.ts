@@ -10,7 +10,7 @@ import type {
   SlideMetadata,
   SlideStatus,
 } from './model.js';
-import { deckEngine } from './model.js';
+import { deckEngine, latexCompiler } from './model.js';
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
 import type { RealBuilderTools } from '../builders/real-builder.js';
@@ -179,14 +179,21 @@ export class BuildService {
 
   /** The only place that picks an engine/builder; everything else uses the SlideBuilder interface. */
   private async slideBuilder(requireTools = true): Promise<SlideBuilder> {
-    const engine = getEngine(deckEngine(await this.project.readManifest()));
+    const manifest = await this.project.readManifest();
+    const engine = getEngine(deckEngine(manifest));
     if (this.builderMode === 'mock' || !requireTools) {
       return createSlideBuilder({ engine, mode: this.builderMode, store: this.store });
     }
     if (!this.getRealBuilderTools) {
       throw new ProjectError('BUILDER_NOT_IMPLEMENTED', 'Real builders are not configured for this backend.');
     }
-    return createSlideBuilder({ engine, mode: 'real', store: this.store, tools: await this.getRealBuilderTools() });
+    return createSlideBuilder({
+      engine,
+      mode: 'real',
+      store: this.store,
+      tools: await this.getRealBuilderTools(),
+      latexCompiler: latexCompiler(manifest),
+    });
   }
 
   async renderVideo(slideId: string, quality: JobQuality): Promise<Job> {
@@ -549,6 +556,9 @@ export class BuildService {
         const path = `template/${relativePath}`;
         files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
       }
+      // pdflatex is left out so hashes of existing builds stay valid.
+      const compiler = latexCompiler(await this.project.readManifest());
+      if (compiler !== 'pdflatex') files['slideforge.latex-compiler'] = compiler;
     }
     return hashInputs(files);
   }

@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -19,6 +19,10 @@ import { ProjectService } from '../.build/core/project-service.js';
 import { SlideService } from '../.build/core/slide-service.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+
+// XeLaTeX/LuaLaTeX are optional, so only the single-tool entries must be ready.
+const notReady = (tools) =>
+  Object.entries(tools).some(([name, tool]) => name !== 'latexCompilers' && tool.state !== 'ready');
 
 const noTools = {
   latex: { found: false, state: 'missing', version: null, path: null, error: null },
@@ -48,7 +52,7 @@ async function startBuild(app, payload) {
 
 test('explicit real mode builds trusted LaTeX figures and Manim sources from an opened POS', async (t) => {
   const tools = await detectToolchain();
-  if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
+  if (notReady(tools)) {
     if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
     t.skip('The managed toolchain is not installed and ready.');
     return;
@@ -140,6 +144,59 @@ test('real mode fails clearly instead of silently falling back when tools are mi
   const job = await waitForJob(app, build.id);
   assert.equal(job.status, 'failed');
   assert.equal(job.errorCode, 'TOOLCHAIN_NOT_READY');
+});
+
+test('real Beamer builds run the selected compiler and name it when it is unavailable', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-compiler-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = path.join(directory, 'demo-lecture');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const manifestPath = path.join(projectPath, 'slideforge.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  // Node stands in for lualatex: its "bad option" error proves the selected executable ran.
+  const ready = { found: true, state: 'ready', version: 'test', path: process.execPath, error: null };
+  const absent = { ...ready, path: path.join(directory, 'no-such-pdflatex') };
+  const gone = { found: false, state: 'missing', version: null, path: null, error: 'Executable is missing.' };
+  const tools = {
+    latex: absent, python: ready, manim: ready, ffmpeg: ready, typst: gone,
+    latexCompilers: { pdflatex: absent, xelatex: gone, lualatex: ready },
+  };
+
+  for (const [compiler, code, message] of [
+    ['xelatex', 'TOOLCHAIN_NOT_READY', /XeLaTeX is not ready: Executable is missing/],
+    ['lualatex', undefined, /bad option: -file-line-error/],
+  ]) {
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, latexCompiler: compiler }));
+    const app = await createServer({ projectPath, builderMode: 'real', detectTools: async () => tools, logger: false });
+    t.after(() => app.close());
+    const build = await startBuild(app, { scope: 'slide', slideId: '001-title' });
+    const job = await waitForJob(app, build.id);
+    assert.equal(job.status, 'failed');
+    if (code) assert.equal(job.errorCode, code);
+    const diagnostics = await app.inject({ method: 'GET', url: '/api/diagnostics' });
+    assert.match(JSON.stringify(diagnostics.json()), message);
+  }
+});
+
+test('only a non-default compiler makes an existing text build stale', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-compiler-hash-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = path.join(directory, 'demo-lecture');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({ projectPath, builderMode: 'mock', detectTools: async () => noTools, logger: false });
+  t.after(() => app.close());
+  const build = await startBuild(app, { scope: 'slide', slideId: '001-title' });
+  assert.equal((await waitForJob(app, build.id)).status, 'succeeded');
+
+  const manifestPath = path.join(projectPath, 'slideforge.json');
+  const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
+  const statusWith = async (compiler) => {
+    await writeFile(manifestPath, JSON.stringify({ ...manifest, latexCompiler: compiler }));
+    const project = await app.inject({ method: 'GET', url: '/api/project' });
+    return project.json().slides.find((slide) => slide.id === '001-title').status;
+  };
+  assert.equal(await statusWith('pdflatex'), 'ready');
+  assert.equal(await statusWith('xelatex'), 'stale');
 });
 
 test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and cache status', async (t) => {
@@ -391,7 +448,7 @@ test('mock full-deck build and PDF export honour depth and video options', async
 
 test('real Beamer full-deck build and PDF export honour depth and video options', { timeout: 1_200_000 }, async (t) => {
   const tools = await detectToolchain();
-  if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
+  if (notReady(tools)) {
     if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
     t.skip('The managed toolchain is not installed and ready.');
     return;

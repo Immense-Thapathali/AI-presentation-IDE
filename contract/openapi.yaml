@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.1.0
+  version: 1.2.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -131,6 +131,9 @@ paths:
                   minLength: 1
                 engine:
                   $ref: '#/components/schemas/DeckEngine'
+                latexCompiler:
+                  $ref: '#/components/schemas/LatexCompiler'
+                  description: Beamer decks only (default pdflatex). Rejected with INVALID_PROJECT for Typst decks.
             example:
               path: ./my-lecture
               title: My STEM Lecture
@@ -796,6 +799,17 @@ components:
             typst:
               $ref: '#/components/schemas/ToolStatus'
               description: Pinned Typst compiler plus hash-verified vendored Touying/Fletcher/CeTZ packages.
+            latexCompilers:
+              type: object
+              additionalProperties: false
+              required: [pdflatex, xelatex, lualatex]
+              properties:
+                pdflatex: { $ref: '#/components/schemas/ToolStatus' }
+                xelatex: { $ref: '#/components/schemas/ToolStatus' }
+                lualatex: { $ref: '#/components/schemas/ToolStatus' }
+    LatexCompiler:
+      type: string
+      enum: [pdflatex, xelatex, lualatex]
     DeckEngine:
       type: string
       enum: [beamer, typst]

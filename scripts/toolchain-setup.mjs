@@ -28,15 +28,23 @@ const pythonProjectRoot = path.join(repositoryRoot, 'toolchain', 'python');
 const venvRoot = path.join(toolchainRoot, 'venv');
 const uvCacheRoot = path.join(toolchainRoot, 'uv-cache');
 
+let repairingHealthyInstall = false;
 if (await isAccessible(manifestPath)) {
   try {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     if (manifest.toolchainVersion === versions.toolchainVersion) {
       await verifyInstalledToolchain(manifest);
-      console.log(`Toolchain ${versions.toolchainVersion} is already installed and verified.`);
-      await installTypst({ offline });
-      console.log(`Install root: ${toolchainRoot}`);
-      process.exit(0);
+      // Installs made before compiler selection lack XeLaTeX/LuaLaTeX; upgrade them when online.
+      const lacksCompilers = !manifest.paths?.xelatex || !manifest.paths?.lualatex;
+      if (!lacksCompilers || offline) {
+        console.log(`Toolchain ${versions.toolchainVersion} is already installed and verified.`);
+        if (lacksCompilers) console.log('Run setup again without --offline to add XeLaTeX and LuaLaTeX.');
+        await installTypst({ offline });
+        console.log(`Install root: ${toolchainRoot}`);
+        process.exit(0);
+      }
+      repairingHealthyInstall = true;
+      console.log('Adding XeLaTeX and LuaLaTeX support to the existing toolchain.');
     }
   } catch (error) {
     console.warn(`Existing toolchain is incomplete: ${error instanceof Error ? error.message : String(error)}`);
@@ -194,7 +202,8 @@ try {
   console.log(`Installed footprint including npm-bundled FFmpeg: ${formatBytes(installedBytes + ffmpegBytes)}.`);
   console.log(`Setup time: ${durationSec}s.`);
 } catch (error) {
-  await rm(manifestPath, { force: true });
+  // A failed compiler upgrade must not disable a toolchain that was working.
+  if (!repairingHealthyInstall) await rm(manifestPath, { force: true });
   throw error;
 } finally {
   await rm(stagingRoot, { recursive: true, force: true });
@@ -231,6 +240,8 @@ function getInstalledPaths(ffmpegPath) {
     manim: path.join(bin, `manim${exe}`),
     pdflatex: path.join(texBin, `pdflatex${exe}`),
     latex: path.join(texBin, `latex${exe}`),
+    xelatex: path.join(texBin, `xelatex${exe}`),
+    lualatex: path.join(texBin, `lualatex${exe}`),
     dvisvgm: path.join(texBin, `dvisvgm${exe}`),
     texBin,
     ffmpeg: ffmpegPath,
@@ -243,11 +254,15 @@ async function verifyInstalledToolchain(manifest) {
     throw new Error('The installed toolchain manifest points to a different root or platform.');
   }
   const expectedPaths = getInstalledPaths(require('ffmpeg-static'));
-  if (manifest.paths && JSON.stringify(manifest.paths) !== JSON.stringify(expectedPaths)) {
+  const { xelatex, lualatex, ...legacyPaths } = expectedPaths;
+  const hasCompilers = Boolean(manifest.paths?.xelatex || manifest.paths?.lualatex) || !manifest.paths;
+  const comparable = hasCompilers ? expectedPaths : legacyPaths;
+  if (manifest.paths && JSON.stringify(manifest.paths) !== JSON.stringify(comparable)) {
     throw new Error('Installed toolchain paths do not match the managed toolchain layout.');
   }
   const paths = expectedPaths;
-  for (const name of ['python', 'manim', 'pdflatex', 'latex', 'dvisvgm', 'ffmpeg']) {
+  const compilers = hasCompilers ? ['xelatex', 'lualatex'] : [];
+  for (const name of ['python', 'manim', 'pdflatex', 'latex', 'dvisvgm', 'ffmpeg', ...compilers]) {
     const executable = paths[name];
     if (typeof executable !== 'string' || !(await isAccessible(executable))) {
       throw new Error(`Managed ${name} executable is missing: ${String(executable)}`);
@@ -283,6 +298,7 @@ async function verifyInstalledToolchain(manifest) {
   }
   await run(paths.pdflatex, ['--version'], { env });
   await run(paths.latex, ['--version'], { env });
+  for (const name of compilers) await run(name === 'xelatex' ? xelatex : lualatex, ['--version'], { env });
   await run(paths.dvisvgm, ['--version'], { env });
   await run(paths.ffmpeg, ['-version'], { env });
 }

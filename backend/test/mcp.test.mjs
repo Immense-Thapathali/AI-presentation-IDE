@@ -102,7 +102,7 @@ test('registered MCP tools match the contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 27);
+  assert.equal(names.length, 28);
 });
 
 test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {
@@ -247,6 +247,39 @@ test('render_preview reports failed real builds instead of using prior output', 
   assert.equal(preview.structuredContent?.error.code, 'OUTPUT_FAILED');
 });
 
+test('create_deck stores the LaTeX compiler and toolchain_doctor reports readiness without paths', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-mcp-doctor-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const ready = { found: true, state: 'ready', version: 'test', path: '/opt/tex/bin/tool', error: null };
+  const broken = {
+    found: false, state: 'missing', version: null, path: null,
+    error: 'Executable is missing: /home/some user/tex/xelatex',
+  };
+  const windowsError = { ...broken, error: 'Executable is missing: C:\\Users\\Some User\\lualatex.exe' };
+  const tools = {
+    latex: ready, python: ready, manim: ready, ffmpeg: ready, typst: ready,
+    latexCompilers: { pdflatex: ready, xelatex: broken, lualatex: windowsError },
+  };
+  const client = await createClient(t, directory, { detectTools: async () => tools });
+  const call = async (name, args = {}) => (await client.callTool({ name, arguments: args })).structuredContent;
+
+  assert.equal((await call('toolchain_doctor')).engine, null);
+  assert.equal((await call('create_deck', { title: 'T', engine: 'typst', latexCompiler: 'xelatex' })).error.code, 'INVALID_PROJECT');
+  const created = await call('create_deck', { title: 'T', engine: 'beamer', latexCompiler: 'xelatex' });
+  assert.equal(created.manifest.latexCompiler, 'xelatex');
+
+  const health = await call('project_health');
+  assert.equal(health.latexCompiler, 'xelatex');
+  const doctor = await call('toolchain_doctor');
+  assert.equal(doctor.ready, false);
+  assert.equal(doctor.latexCompiler, 'xelatex');
+  assert.deepEqual(Object.keys(doctor.tools).sort(), ['ffmpeg', 'lualatex', 'manim', 'pdflatex', 'python', 'typst', 'xelatex']);
+  assert.deepEqual(Object.keys(doctor.tools.xelatex).sort(), ['error', 'state', 'version']);
+  assert.equal(doctor.fixes.length, 1);
+  assert.match(doctor.fixes[0], /^xelatex is missing/);
+  assert.doesNotMatch(JSON.stringify([health, doctor]), /\/opt\/|\/home\/|Users|some user/);
+});
+
 test('opt-in MCP terminal runs bounded Bash commands in the project', async (t) => {
   const bashPath = process.env.SLIDEFORGE_BASH_PATH ??
     (process.platform === 'win32'
@@ -344,7 +377,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   await client.connect(transport);
   t.after(async () => client.close());
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 27);
+  assert.equal(listed.tools.length, 28);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

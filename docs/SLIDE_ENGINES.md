@@ -16,6 +16,16 @@ engines existed have no `engine` field and are Beamer decks. There is no UI or
 API to change the engine, engines are never mixed inside a deck, and nothing is
 converted automatically.
 
+## LaTeX compiler (Beamer only)
+
+A Beamer deck may set `"latexCompiler": "pdflatex" | "xelatex" | "lualatex"` in
+`slideforge.json`; absent means `pdflatex`. Choose it at creation
+(`POST /api/project/create { latexCompiler }` or MCP `create_deck`); new Beamer
+decks record `pdflatex` by default. Typst decks reject the field. Builds use the
+selected compiler with the same flags and fail with `TOOLCHAIN_NOT_READY`,
+naming it, when it is unavailable. TikZ figures always use pdfLaTeX. XeLaTeX or
+LuaLaTeX are needed for templates that use `fontspec`/`unicode-math`.
+
 ## One builder interface
 
 `backend/src/engines/` owns every engine-specific fact: template files, starter
@@ -88,7 +98,8 @@ fail instead of downloading.
 
 ## MCP
 
-- `create_deck { title, engine, author? }` scaffolds a deck in an empty MCP root.
+- `create_deck { title, engine, author?, latexCompiler? }` scaffolds a deck in an empty MCP root.
+- `toolchain_doctor` reports tool readiness for the deck and suggests fixes.
 - `create_slide`, `read_file`, `write_file`, `edit_file` edit sources.
 - `build_slide`, `build_all`, `render_preview` build and view output.
 - `get_diagnostics` returns `source: "typst"` errors with file/line/column.

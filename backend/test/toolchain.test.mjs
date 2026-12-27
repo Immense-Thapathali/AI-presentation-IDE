@@ -27,6 +27,9 @@ test('health uses bundled FFmpeg and does not substitute system Python for the m
   assert.match(status.python.error, supported ? /toolchain:setup/ : /No managed toolchain/);
   assert.equal(status.manim.state, 'missing');
   assert.equal(status.latex.state, 'missing');
+  for (const compiler of ['pdflatex', 'xelatex', 'lualatex']) {
+    assert.equal(status.latexCompilers[compiler].state, 'missing');
+  }
   assert.equal(status.ffmpeg.state, 'ready');
   assert.equal(status.ffmpeg.path, require('ffmpeg-static'));
   assert.match(status.ffmpeg.version, /ffmpeg version/i);
@@ -55,6 +58,8 @@ test('managed discovery uses the platform data directory and rejects foreign ove
   const save = () => writeFile(path.join(root, 'manifest.json'), JSON.stringify(manifest));
   await save();
   assert.equal((await detectToolchain()).python.error, `Executable is missing: ${paths.python}`);
+  const derived = path.join(paths.texBin, process.platform === 'win32' ? 'xelatex.exe' : 'xelatex');
+  assert.equal((await detectToolchain()).latexCompilers.xelatex.error, `Executable is missing: ${derived}`);
 
   process.env.SLIDEFORGE_TOOLCHAIN_HOME = root;
   manifest.toolchainVersion = 'another-version';

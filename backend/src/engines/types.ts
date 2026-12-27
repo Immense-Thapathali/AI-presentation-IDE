@@ -1,9 +1,10 @@
 import type { AssembledDeck, DeckEntry } from '../core/deck-assembler.js';
 import type { JobExecutionContext } from '../core/job-queue.js';
-import type { DeckEngine, Diagnostic, JobQuality, SlideMetadata, TextSlide } from '../core/model.js';
+import type { DeckEngine, Diagnostic, JobQuality, LatexCompiler, SlideMetadata, TextSlide } from '../core/model.js';
 
 export interface EngineTools {
-  latex: string;
+  /** Null when that compiler is not installed or unhealthy. */
+  latexCompilers: Record<LatexCompiler, string | null>;
   typst: string | null;
   typstPackagePath: string | null;
 }
@@ -15,6 +16,8 @@ export interface EngineCompileRequest {
   /** Absolute path of the generated wrapper inside slides/<id>/build. */
   wrapperPath: string;
   outputDirectory: string;
+  /** Compiler selected by the deck; only the Beamer engine uses it. */
+  latexCompiler: LatexCompiler;
   tools: EngineTools;
   run(executable: string, args: string[], label: string, env?: NodeJS.ProcessEnv): Promise<void>;
 }

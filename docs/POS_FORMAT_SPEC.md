@@ -75,6 +75,7 @@ reader does not run source code or fetch them.
 | `relationships` | `{ "project": "slideforge.json" }` |
 | `toolchain` | `{ "latex": "beamer", "python": "3", "manim": "community" }`, runtime families, not bundled tools |
 | `files` | Array of `{ "path": "<relative path>", "size": <bytes>, "sha256": "<64 lowercase hex digits>" }` |
+| `buildLock` | Optional; see [Build lock](#build-lock) |
 
 The file inventory covers every non-manifest part exactly once. Hash the
 original decompressed bytes, not parsed or re-encoded content. Inventory
@@ -92,6 +93,16 @@ families and is not the engine. Typst decks carry `template/deck.typ` and
 `slide.typ` sources and are validated like any other text part. Readers that
 predate engines reject Typst decks because `slideforge.json` contains an
 unknown field.
+
+### Build lock
+
+Save also writes an optional `buildLock` to the package manifest:
+`{ "engine": "beamer" | "typst", "latexCompiler"?, "toolchainVersion"?,
+"typstVersion"?, "texPackagesPinned": false }`. It records what the author
+used; it is informational and does not select or install tools.
+`texPackagesPinned` is `false` because TeX packages are not individually
+locked. Version 1 packages without it still open. Because v1 rejects unknown
+fields, application versions that predate `buildLock` cannot open newer files.
 
 ## Opening, saving, and migration
 
