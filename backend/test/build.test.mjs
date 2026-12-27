@@ -1,6 +1,9 @@
 import assert from 'node:assert/strict';
 import { Buffer } from 'node:buffer';
-import { cp, mkdtemp, readFile, rm } from 'node:fs/promises';
+import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
+import { existsSync, readFileSync } from 'node:fs';
+import { execFileSync } from 'node:child_process';
+import { RealBuilder } from '../.build/builders/real-builder.js';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -28,6 +31,16 @@ const noTools = {
   typst: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
+// A killed orphan may linger as a zombie until reaped, which still answers kill(0).
+function isRunning(pid) {
+  try {
+    process.kill(pid, 0);
+    return !(existsSync(`/proc/${pid}/stat`) && / Z /.test(readFileSync(`/proc/${pid}/stat`, 'utf8')));
+  } catch {
+    return false;
+  }
+}
+
 async function waitForJob(app, id, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -45,6 +58,49 @@ async function startBuild(app, payload) {
   assert.equal(response.statusCode, 202, response.body);
   return response.json();
 }
+
+test('cancelling a real build kills the whole process tree', {
+  skip: process.platform === 'win32',
+  timeout: 20_000,
+}, async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-kill-'));
+  const pidFile = path.join(directory, 'pid');
+  const manim = path.join(directory, 'manim');
+  // The grandchild ignores SIGTERM and holds no pipes, so only the group SIGKILL ends it.
+  // Builds run with a PATH limited to tool directories, so sleep needs an absolute path.
+  const sleep = execFileSync('sh', ['-c', 'command -v sleep'], { encoding: 'utf8' }).trim();
+  await writeFile(manim, `#!/bin/sh
+(trap '' TERM; exec ${sleep} 30) >/dev/null 2>&1 &
+echo $! > '${pidFile}'
+wait
+`, { mode: 0o755 });
+  let pid;
+  t.after(async () => {
+    if (pid && isRunning(pid)) process.kill(pid, 'SIGKILL');
+    await rm(directory, { recursive: true, force: true });
+  });
+
+  const controller = new globalThis.AbortController();
+  const builder = new RealBuilder(
+    { listFiles: async () => [], exists: async () => false },
+    { manim, python: manim, latex: manim, ffmpeg: manim },
+  );
+  const build = builder.buildVideo(
+    { id: '001-demo', scene: 'scene.py', sceneClass: 'Demo' },
+    'low',
+    'hash',
+    { signal: controller.signal, log: () => {}, setProgress: () => {} },
+  );
+  let settled = false;
+  const rejected = assert.rejects(build, { name: 'AbortError' }).finally(() => { settled = true; });
+  while (!pid && !settled) {
+    pid = Number(await readFile(pidFile, 'utf8').catch(() => ''));
+    await setTimeout(10);
+  }
+  controller.abort();
+  await rejected;
+  while (isRunning(pid)) await setTimeout(50);
+});
 
 test('explicit real mode builds trusted LaTeX figures and Manim sources from an opened POS', async (t) => {
   const tools = await detectToolchain();
