@@ -3,7 +3,6 @@ import { Buffer } from 'node:buffer';
 import { cp, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { execFileSync } from 'node:child_process';
-import { RealBuilder } from '../.build/builders/real-builder.js';
 import os from 'node:os';
 import path from 'node:path';
 import process from 'node:process';
@@ -20,6 +19,9 @@ import { JobQueue } from '../.build/core/job-queue.js';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
 import { ProjectService } from '../.build/core/project-service.js';
 import { SlideService } from '../.build/core/slide-service.js';
+import { RealBuilder } from '../.build/builders/real-builder.js';
+import { getEngine } from '../.build/engines/index.js';
+import { SLIDE_LAYOUTS } from '../.build/engines/layouts.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -62,6 +64,152 @@ async function startBuild(app, payload) {
   assert.equal(response.statusCode, 202, response.body);
   return response.json();
 }
+
+test('real slide workspaces expose assets to both engines without running a compiler', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-assets-build-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const store = await NodeProjectStore.open(directory);
+  const bytes = Buffer.from('89504e470d0a1a0a', 'hex');
+  await store.writeBinaryAtomic('assets/plot.png', bytes);
+  const tools = { latexCompilers: { pdflatex: 'fake-pdflatex' }, typst: 'fake-typst' };
+  const builder = new RealBuilder(store, tools);
+  const context = { log() {}, setProgress() {} };
+  for (const [id, reference] of [
+    ['beamer', '\\includegraphics{assets/plot.png}'],
+    ['typst', '#image("/assets/plot.png")'],
+  ]) {
+    const engine = getEngine(id);
+    const slide = { id: '001-image', type: 'text', source: engine.sourceFilename, override: null };
+    const sourcePath = `slides/${slide.id}/${slide.source}`;
+    await store.writeTextAtomic(sourcePath, reference);
+    for (const [file, content] of Object.entries(engine.templateFiles)) {
+      await store.writeTextAtomic(file, content);
+    }
+    const metadata = await builder.buildText(slide, 'test-hash', context, {
+      ...engine,
+      compile: (options) => engine.compile({
+        ...options,
+        run: async (_executable, args) => {
+          const compilerRoot = id === 'typst' ? args[args.indexOf('--root') + 1] : options.workspace;
+          assert.equal(compilerRoot, options.workspace);
+          assert.equal(await readFile(path.join(compilerRoot, sourcePath), 'utf8'), reference);
+          assert.deepEqual(await readFile(path.join(compilerRoot, 'assets/plot.png')), bytes);
+          const pdf = await PDFDocument.create();
+          pdf.addPage();
+          await writeFile(path.join(options.outputDirectory, '_wrapper.pdf'), await pdf.save());
+        },
+      }),
+    });
+    assert.equal(metadata.pageCount, 1);
+  }
+});
+
+test('asset edits make cached text builds stale', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-assets-cache-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const projectPath = path.join(directory, 'deck');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({ projectPath, builderMode: 'mock', detectTools: async () => noTools, logger: false });
+  t.after(() => app.close());
+  const upload = await app.inject({
+    method: 'POST', url: '/api/assets?filename=plot.png',
+    headers: { 'content-type': 'application/octet-stream' },
+    payload: Buffer.from('89504e470d0a1a0a', 'hex'),
+  });
+  assert.equal(upload.statusCode, 201, upload.body);
+  const slideId = '001-title';
+  const build = await startBuild(app, { scope: 'slide', slideId });
+  assert.equal((await waitForJob(app, build.id)).status, 'succeeded');
+  await writeFile(path.join(projectPath, upload.json().path), Buffer.from('89504e470d0a1a0a01', 'hex'));
+  const project = await app.inject('/api/project');
+  assert.equal(project.json().slides.find(({ id }) => id === slideId).status, 'stale');
+});
+
+test('real Beamer and Typst compile an uploaded PNG in previews and full decks', { timeout: 300_000 }, async (t) => {
+  const tools = await detectToolchain();
+  if (notReady(tools)) {
+    if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
+    t.skip('The managed toolchain is not installed and ready.');
+    return;
+  }
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-assets-real-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  const app = await createServer({ builderMode: 'real', detectTools: async () => tools, logger: false });
+  t.after(() => app.close());
+  const image = await readFile(path.join(root, 'frontend/src/assets/mock/poster.png'));
+  for (const engine of ['beamer', 'typst']) {
+    const projectPath = path.join(directory, engine);
+    const project = await app.inject({
+      method: 'POST', url: '/api/project/create',
+      payload: { path: projectPath, title: 'Asset test', engine },
+    });
+    assert.equal(project.statusCode, 201, project.body);
+    const slide = await app.inject({
+      method: 'POST', url: '/api/slides', payload: { type: 'text', title: 'Imported asset' },
+    });
+    assert.equal(slide.statusCode, 201, slide.body);
+    const slideId = slide.json().id;
+    const upload = await app.inject({
+      method: 'POST', url: '/api/assets?filename=Imported.PNG',
+      headers: { 'content-type': 'application/octet-stream' }, payload: image,
+    });
+    assert.equal(upload.statusCode, 201, upload.body);
+    const assetPath = upload.json().path;
+    const source = engine === 'beamer'
+      ? `\\begin{frame}\n\\includegraphics{${assetPath}}\n\\end{frame}\n`
+      : `== Imported asset\n#image("/${assetPath}")\n`;
+    await writeFile(path.join(projectPath, 'slides', slideId, getEngine(engine).sourceFilename), source);
+    const single = await startBuild(app, { scope: 'slide', slideId });
+    const result = await waitForJob(app, single.id, 120_000);
+    assert.equal(result.status, 'succeeded', JSON.stringify(result));
+    const preview = await app.inject(`/artifacts/${slideId}/build/slide.pdf`);
+    assert.equal(preview.statusCode, 200, preview.body);
+    const deck = await startBuild(app, { scope: 'all', force: true });
+    const all = await waitForJob(app, deck.id, 120_000);
+    assert.equal(all.status, 'succeeded', JSON.stringify(all));
+    assert.equal((await PDFDocument.load(await readFile(path.join(projectPath, 'build/deck.pdf')))).getPageCount(), 1);
+  }
+});
+
+test('all slide layouts build in real Beamer and Typst without Beamer overfull warnings', { timeout: 300_000 }, async (t) => {
+  const tools = await detectToolchain();
+  if (tools.latex.state !== 'ready' || tools.typst.state !== 'ready') {
+    if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
+    t.skip('The managed Beamer and Typst compilers are not installed and ready.');
+    return;
+  }
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-layouts-real-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const engine of ['beamer', 'typst']) {
+    const projectPath = path.join(directory, engine);
+    const store = await NodeProjectStore.open(projectPath, { createIfMissing: true });
+    const project = new ProjectService(store);
+    const slides = new SlideService(project, store);
+    await project.create('Layout test', '', engine);
+    // Text layouts contain no generated figures or video, so only the text compilers are needed.
+    const unused = path.join(directory, 'unused');
+    const builder = new RealBuilder(store, {
+      latex: tools.latex.path,
+      latexCompilers: { pdflatex: tools.latex.path },
+      typst: tools.typst.path,
+      python: unused,
+      manim: unused,
+      ffmpeg: unused,
+    });
+    for (const layout of SLIDE_LAYOUTS) {
+      const label = `${engine} ${layout}`;
+      const { id } = await slides.create('text', `${layout}: #1 & "data"`, undefined, layout);
+      const slide = await project.readSlide(id);
+      const logs = [];
+      const context = { signal: t.signal, log: (_stream, line) => logs.push(line), setProgress() {} };
+      const result = await builder.buildText(slide, 'test-hash', context, getEngine(engine)).catch((cause) => {
+        throw new Error(`${label}\n${logs.join('\n')}`, { cause });
+      });
+      if (engine === 'beamer') assert.doesNotMatch(logs.join('\n'), /Overfull \\[hv]box\b/i, label);
+      assert.equal(result.pageCount, 1, label);
+    }
+  }
+});
 
 test('cancelling a real build kills the whole process tree', {
   skip: process.platform === 'win32',

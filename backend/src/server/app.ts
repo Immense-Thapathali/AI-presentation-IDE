@@ -18,7 +18,13 @@ import { SlideService } from '../core/slide-service.js';
 import { LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
+import { importAsset, isBinaryAssetPath, MAX_ASSET_BYTES } from '../core/asset-import.js';
+import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
 import { EventHub, type EventName } from './event-hub.js';
+import { HttpError, recordBody, requestError } from './http-error.js';
+import { aiProviderFromEnv } from '../ai/index.js';
+import type { AiProvider } from '../ai/provider.js';
+import { registerAiRoutes } from '../ai/routes.js';
 import { DocumentSessions, isPosPath, type DocumentState } from '../documents/session.js';
 import { PosError } from '../documents/pos.js';
 import {
@@ -37,20 +43,9 @@ interface ProjectContext {
   builds: BuildService;
 }
 
-interface HttpErrorOptions {
-  statusCode: number;
-  code: string;
-  message: string;
-  details?: Record<string, unknown>;
-}
-
-class HttpError extends Error {
-  constructor(readonly options: HttpErrorOptions) {
-    super(options.message);
-  }
-}
-
 export interface ServerOptions {
+  /** Overrides the provider chosen from the environment. */
+  aiProvider?: AiProvider;
   projectPath?: string;
   builderMode?: string;
   detectTools?: () => Promise<ToolchainStatus>;
@@ -78,24 +73,6 @@ interface FileNode {
   children?: FileNode[];
 }
 
-function requestError(message: string): never {
-  throw new HttpError({ statusCode: 400, code: 'INVALID_REQUEST', message });
-}
-
-function recordBody(value: unknown, allowed: readonly string[], required: readonly string[]) {
-  if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-    return requestError('Request body must be an object.');
-  }
-  const body = value as Record<string, unknown>;
-  if (
-    Object.keys(body).some((key) => !allowed.includes(key)) ||
-    required.some((key) => !(key in body))
-  ) {
-    return requestError('Request body has missing or unsupported fields.');
-  }
-  return body;
-}
-
 function errorResponse(reply: FastifyReply, statusCode: number, code: string, message: string, details = {}) {
   return reply.code(statusCode).send({ error: { code, message, details } });
 }
@@ -105,10 +82,12 @@ function projectErrorStatus(error: ProjectError): number {
     case 'PROJECT_NOT_FOUND':
     case 'SLIDE_NOT_FOUND':
     case 'EXPORT_NOT_FOUND':
+    case 'CHECKPOINT_NOT_FOUND':
       return 404;
     case 'EXPORT_EMPTY':
       return 422;
     case 'SLIDE_ALREADY_EXISTS':
+    case 'ASSET_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
       return 409;
     case 'NOT_RENDERED':
@@ -117,6 +96,11 @@ function projectErrorStatus(error: ProjectError): number {
       return error.code === 'NOT_RENDERED' ? 409 : 400;
     case 'stale_render':
     case 'not_verified':
+    case 'SOURCE_MAP_UNAVAILABLE':
+    case 'OUTPUT_STALE':
+    case 'OUTPUT_MISSING':
+    case 'OUTPUT_FAILED':
+    case 'BUILD_IN_PROGRESS':
       return 409;
     case 'CONFLICT':
       return 409;
@@ -472,16 +456,111 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return reply.send({ tree: makeFileTree(opened, await opened.store.listFiles()) });
   });
 
+  app.get('/api/files/search', async (request, reply) => {
+    const opened = requireProject();
+    const { query, directory, caseSensitive, limit } = request.query as Record<string, unknown>;
+    const options = searchFilesSchema.safeParse({
+      query,
+      directory,
+      caseSensitive: caseSensitive === 'true' ? true : caseSensitive === 'false' ? false : caseSensitive,
+      limit: typeof limit === 'string' && /^\d+$/.test(limit) ? Number(limit) : limit,
+    });
+    if (!options.success) requestError('Invalid project search parameters.');
+    const { matches, truncated } = await searchProjectFiles(opened.store, options.data);
+    return reply.send({ matches, truncated });
+  });
+
   app.get<{ Querystring: { path?: string } }>('/api/files', async (request, reply) => {
     const opened = requireProject();
     if (typeof request.query.path !== 'string' || request.query.path.length === 0) {
       requestError('A project-relative path query parameter is required.');
     }
     const path = normalizeProjectPath(request.query.path);
+    if (isBinaryAssetPath(path)) throw new ProjectError('BINARY_FILE', 'Assets cannot be read as source text.');
     const content = await opened.store.readText(path);
     const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
     return reply.send({ path, content, expectedHash });
   });
+
+  /** Hash-guarded source write shared by PUT /api/files and accepted AI edits. */
+  async function writeProjectFile(
+    opened: ProjectContext,
+    requestedPath: string,
+    content: string,
+    expected: string | null | undefined,
+  ) {
+    const path = normalizeProjectPath(requestedPath);
+    if (isBinaryAssetPath(path)) throw new ProjectError('BINARY_FILE', 'Assets cannot be written as source text.');
+    if (
+      path === 'build' || path.startsWith('build/') ||
+      path === '.slideforge' || path.startsWith('.slideforge/') ||
+      path === '.git' || path.startsWith('.git/') ||
+      path === 'node_modules' || path.startsWith('node_modules/')
+    ) {
+      throw new ProjectError('WRITE_FORBIDDEN', 'Generated build and cache files cannot be written through the file API.');
+    }
+    if (
+      await opened.store.exists(path)
+    ) {
+      const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
+      if (
+        expected === null ||
+        (typeof expected === 'string' && expected !== currentHash)
+      ) {
+        throw new ProjectError(
+          'CONFLICT',
+          'The file changed since it was read.',
+          { details: { path, currentHash } },
+        );
+      }
+    } else if (typeof expected === 'string') {
+      throw new ProjectError(
+        'CONFLICT',
+        'The file changed since it was read.',
+        { details: { path, currentHash: null } },
+      );
+    }
+    if (path === 'slideforge.json') {
+      const manifest = parseManifest(content);
+      for (const id of manifest.slides) await opened.project.readSlide(id);
+      await opened.project.saveManifest(manifest);
+    } else if (/^slides\/[^/]+\/slide\.json$/.test(path)) {
+      const id = validateSlideId(path.split('/')[1] ?? '');
+      const metadata = parseSlideMetadata(content, id);
+      const sourceFiles = metadata.type === 'text'
+        ? [metadata.source, metadata.override].filter((source) => source !== null)
+        : [metadata.scene];
+      for (const source of sourceFiles) {
+        if (!(await opened.store.exists(`slides/${id}/${source}`))) {
+          throw new ProjectError('INVALID_SLIDE', `Slide ${id} source file is missing: ${source}`);
+        }
+      }
+      await opened.store.writeTextAtomic(path, JSON.stringify(metadata, null, 2));
+    } else {
+      await opened.store.writeTextAtomic(path, content);
+    }
+    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(path);
+    if (slideFileMatch) {
+      const slide = await opened.project.readSlide(slideFileMatch[1] ?? '');
+      if (
+        slide.type === 'video' &&
+        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
+      ) {
+        await opened.slides.resetVerification(slide.id);
+      }
+    }
+    await sourceChanged(opened, path);
+    const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
+    return { path, written: true, expectedHash };
+  }
+
+  async function sourceChanged(opened: ProjectContext, path: string) {
+    await opened.builds.refreshStatuses();
+    if (path === 'slideforge.json' || /^slides\/[^/]+\/slide\.json$/.test(path)) {
+      emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    }
+    emit(events, 'file.changed', { path, origin: 'app' });
+  }
 
   app.put('/api/files', async (request, reply) => {
     const opened = requireProject();
@@ -496,77 +575,38 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('expectedHash must be a string.');
     }
-    const path = normalizeProjectPath(body.path);
-    if (
-      path === 'build' || path.startsWith('build/') ||
-      path === '.slideforge' || path.startsWith('.slideforge/') ||
-      path === '.git' || path.startsWith('.git/') ||
-      path === 'node_modules' || path.startsWith('node_modules/')
-    ) {
-      throw new ProjectError('WRITE_FORBIDDEN', 'Generated build and cache files cannot be written through the file API.');
-    }
-    if (
-      await opened.store.exists(path)
-    ) {
-      const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
-      if (
-        body.expectedHash === null ||
-        (typeof body.expectedHash === 'string' && body.expectedHash !== currentHash)
-      ) {
-        throw new ProjectError(
-          'CONFLICT',
-          'The file changed since it was read.',
-          { details: { path, currentHash } },
-        );
+    return reply.send(await writeProjectFile(opened, body.path, body.content, body.expectedHash));
+  });
+
+  registerAiRoutes(app, {
+    provider: options.aiProvider ?? aiProviderFromEnv(),
+    requireProject,
+    writeFile: writeProjectFile,
+    fileChanged: sourceChanged,
+    streams: closeEventStreams,
+  });
+
+  await app.register(async (assets) => {
+    assets.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, body, done) => {
+      done(null, body);
+    });
+    assets.post<{ Querystring: { filename?: string } }>('/api/assets', {
+      bodyLimit: MAX_ASSET_BYTES,
+    }, async (request, reply) => {
+      const opened = requireProject();
+      if (typeof request.query.filename !== 'string' || !Buffer.isBuffer(request.body)) {
+        requestError('An upload requires a filename and an application/octet-stream body.');
       }
-    } else if (typeof body.expectedHash === 'string') {
-      throw new ProjectError(
-        'CONFLICT',
-        'The file changed since it was read.',
-        { details: { path, currentHash: null } },
-      );
-    }
-    if (path === 'slideforge.json') {
-      const manifest = parseManifest(body.content);
-      for (const id of manifest.slides) await opened.project.readSlide(id);
-      await opened.project.saveManifest(manifest);
-    } else if (/^slides\/[^/]+\/slide\.json$/.test(path)) {
-      const id = validateSlideId(path.split('/')[1] ?? '');
-      const metadata = parseSlideMetadata(body.content, id);
-      const sourceFiles = metadata.type === 'text'
-        ? [metadata.source, metadata.override].filter((source) => source !== null)
-        : [metadata.scene];
-      for (const source of sourceFiles) {
-        if (!(await opened.store.exists(`slides/${id}/${source}`))) {
-          throw new ProjectError('INVALID_SLIDE', `Slide ${id} source file is missing: ${source}`);
-        }
-      }
-      await opened.store.writeTextAtomic(path, JSON.stringify(metadata, null, 2));
-    } else {
-      await opened.store.writeTextAtomic(path, body.content);
-    }
-    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(path);
-    if (slideFileMatch) {
-      const slide = await opened.project.readSlide(slideFileMatch[1] ?? '');
-      if (
-        slide.type === 'video' &&
-        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
-      ) {
-        await opened.slides.resetVerification(slide.id);
-      }
-    }
-    await opened.builds.refreshStatuses();
-    if (path === 'slideforge.json' || /^slides\/[^/]+\/slide\.json$/.test(path)) {
-      emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
-    }
-    emit(events, 'file.changed', { path, origin: 'app' });
-    const expectedHash = createHash('sha256').update(body.content, 'utf8').digest('hex');
-    return reply.send({ path, written: true, expectedHash });
+      const asset = await importAsset(opened.store, request.query.filename, request.body);
+      emit(events, 'file.changed', { path: asset.path, origin: 'app' });
+      await opened.builds.refreshStatuses();
+      return reply.code(201).send(asset);
+    });
   });
 
   app.post('/api/slides', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['type', 'title', 'afterId'], ['type', 'title']);
+    const body = recordBody(request.body, ['type', 'title', 'afterId', 'layout'], ['type', 'title']);
     if (
       (body.type !== 'text' && body.type !== 'video') ||
       typeof body.title !== 'string' ||
@@ -574,7 +614,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
     }
-    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined);
+    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined, body.layout);
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
@@ -622,6 +662,23 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     emit(events, 'project.reloaded', { project });
     return reply.send({ slides: project.slides });
   });
+
+  app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+    '/api/slides/:id/source-location',
+    async (request, reply) => {
+      const number = (name: 'page' | 'x' | 'y') => {
+        const value = request.query[name];
+        const parsed = typeof value === 'string' && value !== '' ? Number(value) : NaN;
+        if (!Number.isFinite(parsed)) requestError(`${name} must be a number.`);
+        return parsed;
+      };
+      const query = { page: number('page'), x: number('x'), y: number('y') };
+      if (!Number.isInteger(query.page) || query.page < 1) requestError('page must be a positive integer.');
+      return reply.send(
+        await requireProject().builds.sourceLocation(validateSlideId(request.params.id), query),
+      );
+    },
+  );
 
   app.get('/api/diagnostics', async (request, reply) => {
     const opened = requireProject();

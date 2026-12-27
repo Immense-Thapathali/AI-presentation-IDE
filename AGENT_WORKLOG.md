@@ -273,3 +273,97 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   TinyTeX-1 compiled a `fontspec`/`unicode-math` document with XeLaTeX and
   LuaLaTeX under the builder's TeX restrictions. Real Beamer builds with these
   compilers and the updated setup script were not run.
+
+## Editor asset import
+
+- Contract 1.3.0 adds `POST /api/assets` with its own 8 MiB limit and checks
+  PNG, JPEG and PDF signatures against their extensions. Portable names
+  resolve under `assets/`; case-insensitive collisions return `409 ASSET_EXISTS`
+  without replacing the original. SVG and path traversal are rejected.
+- Drop, paste, and **Insert image** insert an image reference at the cursor.
+  Beamer resolves `assets/...` from the compiler's workspace working
+  directory, independently of the generated-figure `\graphicspath`. Typst
+  resolves `/assets/...` through `--root`. Full decks reuse the same slide
+  builder, which now copies asset inputs and includes them in cache
+  invalidation. `.pos` already archives and restores those files.
+- `PLAYWRIGHT_PORT=4621 npm run check` passed, including asset validation,
+  concurrent uploads, workspace copying, `.pos` round trip, and editor tests.
+  The full managed-toolchain suite skipped six tests. A separate text-build
+  smoke check used real pdfLaTeX (TinyTeX) and pinned Typst 0.15.1 to compile
+  PNG, JPEG and PDF imports in single-slide previews and full decks.
+
+## Built-in AI panel
+
+- Contract 1.4.0 adds `/api/ai/*`. `backend/src/ai/` holds the provider
+  interface, an OpenAI provider (Chat Completions streaming over `fetch`, no new
+  dependency) and a fake provider selected only by
+  `SLIDEFORGE_AI_PROVIDER=fake`. The key is read from `OPENAI_API_KEY`; status
+  reports only `configured`. Provider error bodies are never forwarded or
+  logged because they can quote credentials.
+- The panel shows the exact instructions and context, and needs agreement
+  (kept in `sessionStorage` per provider). The backend refuses a request whose
+  context differs from what was shown.
+- Edits cover the selected text slide only; video scenes are not supported.
+  Proposals are held in memory, single use, and checked against the source
+  hash. Accept takes a checkpoint (`CheckpointService`, moved to `core/`) and
+  writes with the same guard as `PUT /api/files`.
+- Dirty buffers: Send, Accept and Undo are disabled while the slide or template
+  has unsaved, saving or conflicting editor content. Text typed during an Accept
+  is kept and shown as an external-change conflict.
+- Undo is offered only for edits applied since the backend and page started,
+  and is refused if the source changed afterwards. No build is started.
+- `PLAYWRIGHT_PORT=4651 npm run check` passed with the fake and mock providers
+  (six managed-toolchain tests skipped). No live OpenAI request was made, so the
+  default model `gpt-5-mini` and real model output are unverified. AI edits were
+  not compiled with a real LaTeX or Typst toolchain.
+
+## Slide layouts and snippets
+
+- Contract 1.5.0 adds optional text-slide `layout` input to REST and MCP.
+  Omitting it preserves the engine's existing starter. Layouts seed source
+  rather than persisting metadata; the mock, server, and snippet picker
+  use the same templates. Mock builds remain the default.
+- New text slides can start from seven layouts. **Insert snippet** inserts a
+  body fragment at the cursor in the deck's engine. Figures use a box until
+  replaced with a reference under `assets/`. The Beamer code layout uses
+  built-in `verbatim` in a fragile frame, so it needs neither an added
+  package nor shell escape. Typst layouts use built-in syntax and the
+  existing Touying deck theme.
+- The real layout test passed with all 14 slides producing one page each
+  and no Beamer overfull warnings. Full `npm run toolchain:setup` stopped
+  at missing native Cairo/Pango prerequisites. The separate text-only
+  verification used the expanded TinyTeX release from the pinned date
+  with upstream pgfplots and Typst 0.15.1 with its hash-locked packages.
+- `PLAYWRIGHT_PORT=4701 npm run check` passed with the text compilers
+  available: 108 backend tests, 48 frontend unit tests, and 27 browser
+  tests. Six tests requiring the full managed toolchain skipped.
+
+## Editor help
+
+- CodeMirror provides find and replace in the active buffer and completion for
+  the deck engine's commands and project asset paths. Typst inserts `/assets/`
+  references, while Beamer inserts `assets/` references. The shortcuts help
+  lists all three editor features, and a test checks the new bindings against
+  the workspace and CodeMirror keymaps.
+- Contract 1.6.0 adds `GET /api/files/search`. REST and MCP use the same
+  guarded, bounded text scan. The default is 50 results, with a hard limit of
+  100. The search dialog and mock client search saved contents and use the
+  existing source navigation to open the result at its line and column.
+- `PLAYWRIGHT_PORT=4731 npm run check` passed: 109 backend tests, 58 frontend
+  unit tests, and 29 Chromium tests. Seven managed-toolchain tests skipped;
+  keyboard interaction was not browser-tested on macOS.
+
+## PDF click-to-source
+
+- Contract 1.7.0 adds `GET /api/slides/{id}/source-location`. Beamer builds use
+  `-synctex=1`; `backend/src/core/synctex.ts` is a small built-in reader, so no
+  `synctex` binary is needed.
+- SyncTeX only records the `\end{frame}` line for frame content, so
+  `source-location.ts` searches the frame for the word under the click (read
+  with pdf.js). Unmatched words open `\begin{frame}`.
+- Typst is unsupported (no source map in 0.15.1). The mock client reports the
+  lookup as unavailable rather than inventing a line. No MCP tool was added.
+- `PLAYWRIGHT_PORT=4711 npm run check` passed (six managed-toolchain tests
+  skipped). Real pdfLaTeX, XeLaTeX and LuaLaTeX mapping tests passed with
+  Ubuntu TeX Live 2023; a one-off browser run against a real pdfLaTeX backend
+  jumped to the clicked lines. TinyTeX, Windows and macOS are unverified.

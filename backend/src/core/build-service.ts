@@ -1,3 +1,5 @@
+import { createHash } from 'node:crypto';
+import { locateSource, type SourceLocation, type SourceQuery } from './source-location.js';
 import { hashInputs } from './hash-service.js';
 import { ProjectError } from './errors.js';
 import type { DiagnosticStore } from './diagnostic-store.js';
@@ -39,6 +41,7 @@ interface StoredBuildMetadata {
   quality?: JobQuality;
   sceneSourceHash?: string;
   lowRenderSourceHash?: string;
+  synctexHash?: string;
 }
 
 interface SlideBuildStatus {
@@ -314,6 +317,36 @@ export class BuildService {
     };
   }
 
+  /** Maps a point on a built slide page (PDF points from top-left) to a source line. */
+  async sourceLocation(slideId: string, query: SourceQuery): Promise<SourceLocation> {
+    const slide = await this.project.readSlide(slideId);
+    const unavailable = (reason: string) => new ProjectError('SOURCE_MAP_UNAVAILABLE', reason);
+    if (slide.type !== 'text') throw unavailable('Click-to-source works on text slides only.');
+    if (this.builderMode === 'mock') {
+      throw unavailable('Click-to-source is unavailable for mock builds. Use real builds to enable it.');
+    }
+    const engine = getEngine(deckEngine(await this.project.readManifest()));
+    if (!engine.sourceMapFilename) {
+      throw unavailable(`${engine.label} does not provide source positions, so click-to-source is unavailable.`);
+    }
+    // Rejects mock, stale, failed, building and missing output.
+    const { output } = await this.previewArtifact(slideId);
+    const path = `slides/${slideId}/build/slide.synctex.gz`;
+    const expected = (await this.readMetadata(slideId))?.synctexHash;
+    const syncTex = expected && await this.store.exists(path) ? await this.store.readBinary(path) : null;
+    if (!syncTex || createHash('sha256').update(syncTex).digest('hex') !== expected) {
+      throw unavailable('This build has no source map. Force a rebuild to enable click-to-source.');
+    }
+    return locateSource({
+      store: this.store,
+      slideDirectory: `slides/${slideId}`,
+      sourceFilename: slide.source,
+      syncTex,
+      pdf: output!,
+      query,
+    });
+  }
+
   private async enqueueSlide(slide: SlideMetadata, force: boolean): Promise<Job> {
     const video = slide.type === 'video';
     return this.queue.enqueue({
@@ -552,9 +585,13 @@ export class BuildService {
       files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
     }
     if (slide.type === 'text') {
-      for (const relativePath of await this.store.listFiles('template')) {
-        const path = `template/${relativePath}`;
-        files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
+      const directories = ['template'];
+      if (await this.store.exists('assets')) directories.push('assets');
+      for (const directory of directories) {
+        for (const relativePath of await this.store.listFiles(directory)) {
+          const path = `${directory}/${relativePath}`;
+          files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
+        }
       }
       // pdflatex is left out so hashes of existing builds stay valid.
       const compiler = latexCompiler(await this.project.readManifest());

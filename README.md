@@ -24,6 +24,39 @@ and the sample `fixtures/typst-lecture`.
 Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 `xelatex` or `lualatex`) at creation.
 
+### Slide layouts and snippets
+
+When creating a text slide, choose **Blank**, **Title and content**,
+**Two-column**, **Figure with caption**, **Equation**, **Theorem**, **Code**,
+or **Section**. Layouts seed editable Beamer or Typst source. The figure layout
+starts with a box that compiles without an image; replace it with a reference
+to an imported file in `assets/`.
+
+To add part of a layout to an existing source file, open the command palette
+and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
+deck's language. In Beamer, place body snippets inside a frame.
+
+### Import slide images
+
+With a `.tex` or `.typ` source open, drop or paste an image into the editor, or
+choose **Insert image** in the command palette. PNG, JPEG and PDF files up to
+8 MiB are copied into `assets/`, and an engine-specific image reference is
+inserted at the cursor. SVG is not supported. If the sanitized filename is
+already taken, rename the file and try again; the existing asset is unchanged.
+Imported assets are included when you save a `.pos` document.
+
+### Editor help
+
+- In the source editor, press **Ctrl+F** (**⌘F** on macOS) to find and replace
+  text in the current file, including unsaved edits.
+- Beamer and Typst command suggestions appear as you type. Press **Ctrl+Space**
+  (**Option+I** also works on macOS) to show completions manually. Image paths
+  come from the project's `assets/` directory and use `/assets/` in Typst.
+- Press **Ctrl+Shift+F** (**⌘⇧F** on macOS), or choose **Search project** in the
+  command palette, to find literal text across saved files. Press **Enter** to
+  search, then **↓** to focus the first result and **Enter** to jump to it.
+  Binary and generated files are excluded. Results are capped.
+
 ## Native presentations (`.pos`)
 
 Open a `.pos` path from Welcome, or use **File → Open .pos** in Electron.
@@ -63,6 +96,30 @@ provided.
 
 In the live workspace, **Build all** runs the project build job, reports its
 progress, and refreshes slide statuses when it completes.
+
+### AI assistant
+
+The **AI assistant** panel proposes edits to the selected text slide (Beamer or
+Typst). It is optional and uses OpenAI. Set these variables for the backend
+before starting it:
+
+| Variable | Purpose |
+| --- | --- |
+| `OPENAI_API_KEY` | Required for the assistant. Read by the backend only. |
+| `SLIDEFORGE_OPENAI_MODEL` | Optional model name (default `gpt-5-mini`). |
+| `SLIDEFORGE_AI_PROVIDER` | `fake` selects an offline test provider. Leave unset otherwise. |
+
+```bash
+OPENAI_API_KEY=... npm run dev
+```
+
+`npm run dev` uses the live backend. The frontend's mock API mode instead uses a
+built-in mock assistant and sends nothing. Before the first request
+the panel shows the slide source, deck template and diagnostics that will be
+sent, and asks for your agreement. Nothing is written until you accept the diff;
+a checkpoint is taken first, and **Undo AI edit** restores it while the backend
+keeps running. Save unsaved changes before sending or accepting. The assistant
+never starts a build.
 
 The live Welcome page offers two disposable demos: the electromagnetic
 induction starter and a 10-slide Maxwell's equations deck with real LaTeX

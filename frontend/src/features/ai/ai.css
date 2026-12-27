@@ -1,0 +1,118 @@
+.studio-main-row {
+  position: relative;
+  display: flex;
+  height: 100%;
+  min-height: 0;
+}
+.studio-main-row > .studio-workspace {
+  flex: 1;
+}
+.ai-panel {
+  display: flex;
+  width: clamp(300px, 30vw, 440px);
+  flex: none;
+  flex-direction: column;
+  min-height: 0;
+  border-left: 1px solid var(--border-subtle);
+  background: var(--bg-panel);
+  font-size: var(--font-size-sm);
+}
+.ai-panel > header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  border-bottom: 1px solid var(--border-hairline);
+  padding: var(--space-1) var(--space-3);
+}
+.ai-panel h2 {
+  margin: 0;
+  font-size: var(--font-size-md);
+}
+.ai-body {
+  flex: 1;
+  min-height: 0;
+  overflow: auto;
+  margin: 0;
+  padding: var(--space-3);
+}
+.ai-body > * + * {
+  margin-top: var(--space-3);
+}
+.ai-body p {
+  margin-block: 0;
+}
+.ai-body form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.ai-body textarea {
+  width: 100%;
+  resize: vertical;
+  border: 1px solid var(--border-strong);
+  border-radius: var(--radius-medium);
+  padding: var(--space-2);
+  background: var(--bg-sunken);
+  color: var(--text-1);
+  font: inherit;
+}
+.ai-body pre {
+  max-height: 260px;
+  overflow: auto;
+  margin: var(--space-2) 0 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  padding: var(--space-2);
+  background: var(--bg-sunken);
+  font-family: var(--font-mono);
+  font-size: var(--font-size-xs);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.ai-consent {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+}
+.ai-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.ai-warning {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  color: var(--warn);
+}
+.ai-error {
+  color: var(--danger);
+}
+.ai-notice:empty {
+  display: none;
+}
+.ai-diff span[data-kind] {
+  display: block;
+}
+.ai-diff span[data-kind='add'] {
+  background: color-mix(in srgb, var(--success) 18%, transparent);
+}
+.ai-diff span[data-kind='remove'] {
+  background: color-mix(in srgb, var(--danger) 18%, transparent);
+}
+.ai-diff span[data-kind='skip'] {
+  color: var(--text-3);
+}
+
+@media (max-width: 900px) {
+  .ai-panel {
+    position: absolute;
+    z-index: 5;
+    top: 0;
+    right: 0;
+    bottom: 0;
+    box-shadow: -8px 0 24px rgb(0 0 0 / 25%);
+  }
+}

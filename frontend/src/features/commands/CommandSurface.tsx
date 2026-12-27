@@ -3,6 +3,9 @@ import { CommandPalette } from './CommandPalette'
 import { ExportDialog } from './ExportDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { ShortcutsHelp } from './ShortcutsHelp'
+import { isProjectSearchShortcut } from './shortcuts'
+import { ProjectSearchPanel } from '../source/ProjectSearchPanel'
+import type { FileSearchMatch } from '../../api'
 import { buildCommands, buildShortcuts } from './commandModel'
 import type { SettingsStore } from './settingsStore'
 import type {
@@ -15,7 +18,8 @@ import type {
   WorkspaceCommand,
 } from './types'
 
-export type CommandDialog = 'palette' | 'export' | 'settings' | 'help' | null
+export type CommandDialog =
+  'palette' | 'export' | 'settings' | 'help' | 'project-search' | null
 
 export interface CommandSurfaceProps {
   actions?: WorkspaceActions
@@ -27,6 +31,7 @@ export interface CommandSurfaceProps {
   settingsStore?: SettingsStore
   apiMode?: 'live' | 'mock'
   shortcutsBlocked?: boolean
+  onOpenSearchMatch?: (match: FileSearchMatch) => void
   latestExportUrl?: string
   onReload?: () => void
   onSettingsChange?: (settings: UiSettings) => void
@@ -52,6 +57,7 @@ export function CommandSurface({
   settingsStore,
   apiMode,
   shortcutsBlocked = false,
+  onOpenSearchMatch,
   latestExportUrl,
   onReload,
   onSettingsChange,
@@ -78,8 +84,17 @@ export function CommandSurface({
     const onKey = (e: KeyboardEvent) => {
       if (e.defaultPrevented || e.repeat) return
       if (
+        onOpenSearchMatch &&
+        (!dialog || dialog === 'palette') &&
+        isProjectSearchShortcut(e)
+      ) {
+        e.preventDefault()
+        setDialog('project-search')
+      } else if (
         (e.ctrlKey || e.metaKey) &&
         !e.altKey &&
+        !e.shiftKey &&
+        dialog !== 'project-search' &&
         e.key.toLowerCase() === 'k'
       ) {
         e.preventDefault()
@@ -98,7 +113,7 @@ export function CommandSurface({
     }
     window.addEventListener('keydown', onKey)
     return () => window.removeEventListener('keydown', onKey)
-  }, [dialog, setDialog, shortcutsBlocked])
+  }, [dialog, onOpenSearchMatch, setDialog, shortcutsBlocked])
 
   const commands = useMemo(
     () =>
@@ -106,9 +121,10 @@ export function CommandSurface({
         actions,
         extraCommands,
         canExport: !!onExport,
+        canSearch: !!onOpenSearchMatch,
         open: (d) => setDialog(d),
       }),
-    [actions, extraCommands, onExport, setDialog],
+    [actions, extraCommands, onExport, onOpenSearchMatch, setDialog],
   )
   const shortcuts = useMemo(
     () => buildShortcuts(extraShortcuts),
@@ -140,6 +156,9 @@ export function CommandSurface({
       )}
       {dialog === 'help' && (
         <ShortcutsHelp shortcuts={shortcuts} onClose={close} />
+      )}
+      {dialog === 'project-search' && onOpenSearchMatch && (
+        <ProjectSearchPanel onClose={close} onOpen={onOpenSearchMatch} />
       )}
     </>
   )

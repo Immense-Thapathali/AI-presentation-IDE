@@ -1,0 +1,136 @@
+# Next tasks
+
+Feature work for the browser version of Paper OS, in priority order.
+Status: `[ ]` open, `[x]` done.
+
+## Rules for the agent
+
+- Do one task at a time, in order, each on its own branch and pull request.
+- Read `contract/README.md` first. For any API or format change, update the
+  contract first, add an entry to `contract/CHANGELOG.md`, then run
+  `npm run generate:api --workspace @slideforge/frontend`.
+- Support both Beamer and Typst decks unless a task says otherwise.
+- Keep `HttpApiClient` and `MockApiClient` in step.
+- Reuse the existing path-safety, storage and UI components.
+- Never enable real builds automatically. Mock mode stays the default.
+- Add focused tests. `npm run check` must pass before a task is marked done.
+- Tick the task here and update `CHANGELOG.md` when it is finished.
+
+Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
+
+## [x] 1. Asset import
+
+**Goal:** drag, paste or pick an image and have it appear in the slide.
+
+**Current state**
+- `/api/files` reads and writes UTF-8 text only (`backend/src/server/app.ts`),
+  and the server body limit is 2 MiB.
+- `ProjectStore.writeBinaryAtomic` already exists.
+- Drag handling in `SourceExplorer.tsx` is for reordering slides; keep it working.
+- `.pos` packages already carry files under `assets/`.
+
+**Build**
+- [x] First confirm how real builds resolve `assets/` paths in each engine, for
+      single-slide previews and full deck builds. Fix resolution if needed.
+- [x] Add an upload endpoint that writes to `assets/`, with its own size limit.
+      Do not raise the global limit.
+- [x] Accept PNG, JPEG and PDF. Check file contents, not just the extension.
+      Leave SVG out: Beamer needs conversion, and SVG can carry scripts.
+- [x] Sanitize names, and never silently overwrite an existing file.
+- [x] Support drop and paste in the editor, plus an "Insert image" command.
+- [x] Insert `\includegraphics` for Beamer or `image()` for Typst at the cursor.
+
+**Done when**
+- An imported image renders in a real build with both engines.
+- It survives a `.pos` save and reopen.
+- Tests cover oversized files, wrong types, name collisions and path traversal.
+
+## [x] 2. Built-in AI panel
+
+**Goal:** prompt, review the proposed edit, preview it, then accept or undo.
+Depends on task 1 only for image-related prompts.
+
+**Current state**
+- AI works only through external MCP agents (`backend/src/mcp/`).
+- `CheckpointService` in `backend/src/mcp/checkpoints.ts` can create, list and
+  restore checkpoints. It is not exposed in the UI.
+
+**Build**
+- [x] Put a provider interface in the backend, starting with one provider and a
+      fake one for tests. Ask the owner which provider to use before starting.
+- [x] Keep API keys in the backend only. Never put them in the project, `.pos`
+      files, logs, browser storage or API responses.
+- [x] Tell the user what content is sent to the provider, and require opt-in.
+- [x] Send the selected slide, deck template and current diagnostics as context.
+- [x] Return a proposal and show it as a diff. Write nothing before Accept.
+- [x] Reject a stale proposal if the source changed after it was generated.
+- [x] Create a checkpoint before applying, and offer Undo through restore.
+- [x] Support streaming, cancel and clear error messages.
+- [x] Add "Fix this error" to build problems.
+
+**Done when**
+- Edit, reject, accept and undo work on Beamer and Typst slides.
+- Unsaved editor changes are never lost.
+- Generated source is not run in real mode without user action.
+- Automated tests use the fake provider and need no network or key.
+
+**First version:** edits to the selected slide only. Whole-deck generation is later.
+
+## [x] 3. Slide layouts and snippets
+
+**Goal:** start a slide without writing boilerplate.
+
+**Build**
+- [x] Offer layouts in the new-slide flow: title and content, two-column,
+      figure with caption, equation, theorem, code and section.
+- [x] Provide a Beamer and a Typst version of each.
+- [x] Add an "Insert snippet" command to the command palette.
+- [x] Use only packages already in the managed toolchain.
+
+**Done when**
+- Every layout compiles in both engines without overfull warnings in Beamer.
+- Blank slides are still available, and existing API clients still work.
+
+## [x] 4. Editor help
+
+**Goal:** faster, less error-prone source editing.
+
+**Current state:** `SourceEditor.tsx` uses CodeMirror 6. No autocomplete or
+search setup was found.
+
+**Build**
+- [x] Find and replace in the current file.
+- [x] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
+- [x] Project-wide text search that opens the matching file and line.
+- [x] Skip binaries, build output and `.slideforge/`; cap the result count.
+
+**Done when**
+- All three work from the keyboard and are listed in the shortcuts help.
+- New shortcuts do not clash with existing ones.
+
+## [x] 5. PDF click-to-source
+
+**Goal:** click the preview and jump to the matching source line.
+
+**Build**
+- [x] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
+- [x] Typst: investigate whether the pinned CLI exposes source positions. If it
+      does not, ship Beamer alone and record the limitation here.
+- [x] Reject any mapped path outside the project.
+- [x] Hide or explain the action for mock builds and stale previews.
+
+**Done when**
+- Clicking text in a real Beamer preview opens the right file near the right line.
+- Clicking an unmapped area does nothing harmful.
+
+**Limitations**
+- Typst decks are not supported. Pinned Typst 0.15.1 has no source map for PDF
+  output: `typst compile` has no such option, and introspection (`typst eval`)
+  reports page positions of elements but no source file or line.
+- SyncTeX attributes a whole Beamer frame to its `\end{frame}` line. The word
+  under the click recovers the line; images, most math and generated text land
+  on `\begin{frame}`. See `docs/SLIDE_ENGINES.md`.
+
+## After these tasks
+
+Freeze features, run CI on every change, and do a dedicated bug-hunting pass.

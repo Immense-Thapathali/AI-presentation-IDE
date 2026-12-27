@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: SlideForge API
-  version: 1.2.0
+  version: 1.7.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -13,6 +13,7 @@ tags:
   - name: System
   - name: Project
   - name: Files
+  - name: AI
   - name: Slides
   - name: Builds
   - name: Videos
@@ -207,11 +208,45 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/files/search:
+    get:
+      tags: [Files]
+      operationId: searchFiles
+      summary: Find literal text in project files
+      description: |
+        Skips binary files, build, .slideforge, .git and node_modules entries,
+        and files over 256 KiB. Searches at most 2,000 files and 2 MiB.
+      parameters:
+        - name: query
+          in: query
+          required: true
+          schema: { type: string, minLength: 1, maxLength: 500 }
+        - name: directory
+          in: query
+          description: Optional project-relative directory; protected areas and traversal are rejected.
+          schema: { type: string, minLength: 1 }
+        - name: caseSensitive
+          in: query
+          schema: { type: boolean, default: false }
+        - name: limit
+          in: query
+          schema: { type: integer, minimum: 1, maximum: 100, default: 50 }
+      responses:
+        '200':
+          description: Bounded matches with one-based line and column numbers
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/FileSearchResult'
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/files:
     get:
       tags: [Files]
       operationId: readFile
       summary: Read UTF-8 project file content
+      description: PNG, JPEG and PDF asset paths return BINARY_FILE.
       parameters:
         - name: path
           in: query
@@ -233,6 +268,7 @@ paths:
       tags: [Files]
       operationId: writeFile
       summary: Atomically write UTF-8 project file content
+      description: PNG, JPEG and PDF asset paths return BINARY_FILE.
       requestBody:
         required: true
         content:
@@ -249,6 +285,47 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/FileWriteResult'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/assets:
+    post:
+      tags: [Files]
+      operationId: uploadAsset
+      summary: Import a slide image into the opened project
+      description: |
+        PNG, JPEG and PDF only. The filename extension must match the byte
+        signature. The server sanitizes a single basename and writes it below
+        assets/. An existing destination is never overwritten.
+      parameters:
+        - name: filename
+          in: query
+          required: true
+          schema:
+            type: string
+            minLength: 1
+            maxLength: 255
+      requestBody:
+        required: true
+        content:
+          application/octet-stream:
+            schema:
+              type: string
+              format: binary
+            description: Raw file bytes, at most 8 MiB (8388608 bytes).
+      responses:
+        '201':
+          description: Imported asset
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AssetUploadResult'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
+        '413':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -273,10 +350,13 @@ paths:
                   minLength: 1
                 afterId:
                   type: [string, 'null']
+                layout:
+                  $ref: '#/components/schemas/SlideLayout'
             example:
               type: text
               title: New concept
               afterId: 001-title
+              layout: title-content
       responses:
         '201':
           description: Created slide summary
@@ -348,6 +428,46 @@ paths:
       responses:
         '204':
           description: Slide deleted
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/source-location:
+    get:
+      tags: [Slides]
+      operationId: getSourceLocation
+      summary: Map a point on a built slide page to a project source line
+      description: |
+        Uses the SyncTeX data of the current real Beamer build of a text slide.
+        `x` and `y` are PDF points (1/72 in) from the top-left corner of the
+        page. A point with no project source answers `found: false`. Fails with
+        409 `SOURCE_MAP_UNAVAILABLE` (mock builder, Typst, video slide, or a
+        build without a source map), `OUTPUT_STALE`, `OUTPUT_MISSING`,
+        `OUTPUT_FAILED` or `BUILD_IN_PROGRESS`.
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+        - name: page
+          in: query
+          required: true
+          schema: { type: integer, minimum: 1 }
+        - name: x
+          in: query
+          required: true
+          schema: { type: number }
+        - name: y
+          in: query
+          required: true
+          schema: { type: number }
+      responses:
+        '200':
+          description: The matching source position, if any
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SourceLocation'
+        '400':
+          $ref: '#/components/responses/Error'
+        '409':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -640,6 +760,139 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/ai/status:
+    get:
+      tags: [AI]
+      operationId: getAiStatus
+      summary: Report whether an AI provider is configured
+      description: Never returns keys or any part of them.
+      responses:
+        '200':
+          description: AI configuration status
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiStatus'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/context:
+    post:
+      tags: [AI]
+      operationId: getAiContext
+      summary: Show exactly what a request for this text slide would send
+      description: Read-only. Nothing is sent to the provider.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [slideId]
+              properties:
+                slideId: { $ref: '#/components/schemas/SlideId' }
+      responses:
+        '200':
+          description: Content that would be sent
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiContext'
+        '413': { $ref: '#/components/responses/Error' }
+        '422': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals:
+    post:
+      tags: [AI]
+      operationId: createAiProposal
+      summary: Stream a proposed edit of one text slide
+      description: |
+        Sends `AiContext.instructions` as the system message and
+        `AiContext.content` + "\n\nRequest:\n" + `prompt` as the user message.
+        `contextHash` must match the current context (`409 AI_CONTEXT_CHANGED`).
+        Errors found before generation return a JSON Error. Otherwise the
+        response is Server-Sent Events: `delta` (AiDeltaEventData), then one
+        `proposal` (AiProposal) or `error` (AiErrorEventData). Closing the
+        connection cancels generation. Nothing is written to the project.
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              $ref: '#/components/schemas/AiProposalRequest'
+      responses:
+        '200':
+          description: Server-Sent Events stream
+          content:
+            text/event-stream:
+              schema:
+                type: string
+        '409': { $ref: '#/components/responses/Error' }
+        '503': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals/{proposalId}:
+    delete:
+      tags: [AI]
+      operationId: rejectAiProposal
+      summary: Discard a proposal
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '204':
+          description: Discarded
+        '404': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/proposals/{proposalId}/accept:
+    post:
+      tags: [AI]
+      operationId: acceptAiProposal
+      summary: Checkpoint the slide source, then apply a proposal
+      description: |
+        A proposal can be accepted once. `409 CONFLICT` if the source changed
+        since generation. Does not build.
+      parameters:
+        - { name: proposalId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Applied
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiApplyResult'
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/ai/checkpoints/{checkpointId}/restore:
+    post:
+      tags: [AI]
+      operationId: undoAiEdit
+      summary: Undo an accepted AI edit by restoring its checkpoint
+      description: |
+        Only checkpoints created by accept in this backend session and open
+        project. `409 CONFLICT` if the source changed after the edit.
+      parameters:
+        - { name: checkpointId, in: path, required: true, schema: { type: string } }
+      responses:
+        '200':
+          description: Restored
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/AiUndoResult'
+        '404': { $ref: '#/components/responses/Error' }
+        '409': { $ref: '#/components/responses/Error' }
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/events:
     get:
       tags: [Events]
@@ -746,6 +999,89 @@ components:
               message: No project is currently open.
               details: {}
   schemas:
+    AiStatus:
+      type: object
+      additionalProperties: false
+      required: [configured]
+      properties:
+        configured: { type: boolean }
+    AiContext:
+      type: object
+      additionalProperties: false
+      required: [slideId, path, sourceHash, provider, model, instructions, content, contextHash]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        path: { type: string }
+        sourceHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        provider: { type: string, enum: [openai, fake] }
+        model: { type: string }
+        instructions: { type: string }
+        content:
+          type: string
+          description: Slide source, deck template and slide diagnostics, verbatim.
+        contextHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+    AiProposalRequest:
+      type: object
+      additionalProperties: false
+      required: [slideId, prompt, contextHash, consent]
+      properties:
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        prompt: { type: string, minLength: 1, maxLength: 4000 }
+        contextHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        consent:
+          type: boolean
+          const: true
+          description: The user agreed to send this content to the provider.
+    AiDeltaEventData:
+      type: object
+      additionalProperties: false
+      required: [text]
+      properties:
+        text: { type: string }
+    AiErrorEventData:
+      type: object
+      additionalProperties: false
+      required: [code, message]
+      properties:
+        code:
+          type: string
+          enum: [AI_AUTH, AI_RATE_LIMITED, AI_MODEL_UNAVAILABLE, AI_REQUEST_REJECTED, AI_PROVIDER_ERROR, AI_NETWORK, AI_INVALID_OUTPUT]
+        message: { type: string }
+    AiProposal:
+      type: object
+      additionalProperties: false
+      required: [proposalId, slideId, path, sourceHash, original, proposed]
+      properties:
+        proposalId: { type: string }
+        slideId: { $ref: '#/components/schemas/SlideId' }
+        path: { type: string }
+        sourceHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        original: { type: string }
+        proposed: { type: string }
+    AiApplyResult:
+      type: object
+      additionalProperties: false
+      required: [path, expectedHash, checkpointId]
+      properties:
+        path: { type: string }
+        expectedHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        checkpointId: { type: string }
+    AiUndoResult:
+      type: object
+      additionalProperties: false
+      required: [path, expectedHash, safetyCheckpointId]
+      properties:
+        path: { type: string }
+        expectedHash: { type: string, pattern: '^[a-f0-9]{64}$' }
+        safetyCheckpointId: { type: string }
+    AssetUploadResult:
+      type: object
+      required: [path]
+      properties:
+        path:
+          type: string
+          description: Sanitized project-relative path under assets/.
+
     Error:
       type: object
       additionalProperties: false
@@ -821,6 +1157,10 @@ components:
     SlideType:
       type: string
       enum: [text, video]
+    SlideLayout:
+      type: string
+      description: Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
+      enum: [title-content, two-column, figure, equation, theorem, code, section]
     SlideDepth:
       type: string
       enum: [core, deep-dive, appendix]
@@ -884,6 +1224,28 @@ components:
           type: array
           items:
             $ref: '#/components/schemas/FileNode'
+    FileSearchMatch:
+      type: object
+      additionalProperties: false
+      required: [path, line, column, text]
+      properties:
+        path: { type: string }
+        line: { type: integer, minimum: 1 }
+        column: { type: integer, minimum: 1, description: One-based UTF-16 column }
+        text: { type: string, description: Excerpt from the matching line }
+    FileSearchResult:
+      type: object
+      additionalProperties: false
+      required: [matches, truncated]
+      properties:
+        matches:
+          type: array
+          maxItems: 100
+          items:
+            $ref: '#/components/schemas/FileSearchMatch'
+        truncated:
+          type: boolean
+          description: Search reached a result or project scan limit.
     FileContent:
       type: object
       additionalProperties: false
@@ -932,6 +1294,27 @@ components:
         lowRenderSourceHash:
           type: string
           pattern: '^[a-f0-9]{64}$'
+        synctexHash:
+          type: string
+          pattern: '^[a-f0-9]{64}$'
+          description: SHA-256 of build/slide.synctex.gz written by the same real Beamer build.
+    SourceLocation:
+      type: object
+      additionalProperties: false
+      required: [found]
+      properties:
+        found:
+          type: boolean
+        path:
+          type: string
+          description: Project-relative source file; present when found.
+        line:
+          type: integer
+          minimum: 1
+        precision:
+          type: string
+          enum: [line, frame]
+          description: '`frame` means only the enclosing Beamer frame was identified.'
     Job:
       type: object
       additionalProperties: false

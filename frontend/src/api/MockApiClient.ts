@@ -4,14 +4,42 @@ import mockPdf from '../assets/mock/mock-slide.pdf'
 import mockVideo from '../assets/mock/mock-slide.mp4'
 import mockPoster from '../assets/mock/poster.png'
 import { mockHandout } from './mockHandout'
+import { mockAssetPath } from './mockAsset'
+import { mockAiEdit, mockHash } from './mockAi'
 import { ENGINES } from '../features/engines'
+import { normalizeProjectPath } from '../../../backend/src/core/path-safety'
+import {
+  isSearchBinaryPath,
+  isSearchExcludedPath,
+  isSearchText,
+  searchText,
+  SEARCH_DEFAULT_RESULTS,
+  SEARCH_MAX_BYTES,
+  SEARCH_MAX_FILE_BYTES,
+  SEARCH_MAX_FILES,
+  SEARCH_MAX_QUERY,
+  SEARCH_MAX_RESULTS,
+} from '../../../backend/src/core/project-search-text'
+import {
+  isSlideLayout,
+  layoutSource,
+} from '../../../backend/src/engines/layouts'
 import type {
+  AiApplyResult,
+  AiContext,
+  AiProposal,
+  AiProposalRequest,
+  AiStatus,
+  AiStreamOptions,
+  AiUndoResult,
   ApiEvent,
   BuildMetadata,
   CreateSlideRequest,
   DeckEngine,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   FileWriteResult,
   Diagnostic,
   ExportOptions,
@@ -150,6 +178,7 @@ let projectEngine: DeckEngine = 'beamer'
 let projectCompiler: LatexCompiler = 'pdflatex'
 let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
+let assets = new Map<string, File>()
 const projects = new Map<
   string,
   {
@@ -158,6 +187,7 @@ const projects = new Map<
     latexCompiler: LatexCompiler
     slides: SlideSummary[]
     files: Record<string, string>
+    assets: Map<string, File>
     jobs: Job[]
     diagnostics: Record<SlideId, Diagnostic[]>
     qualities: Map<SlideId, VideoQuality>
@@ -165,6 +195,22 @@ const projects = new Map<
   }
 >()
 const listeners = new Set<(event: ApiEvent) => void>()
+
+let aiConfigured = true
+let aiCounter = 0
+const aiProposals = new Map<
+  string,
+  { project: string; path: string; original: string; proposed: string }
+>()
+const aiCheckpoints = new Map<
+  string,
+  { project: string; path: string; before: string; after: string }
+>()
+const aiConflict = () =>
+  apiError(
+    'CONFLICT',
+    'The slide source changed since this edit was generated.',
+  )
 
 const emit = (event: ApiEvent) =>
   listeners.forEach((listener) => listener(event))
@@ -218,6 +264,7 @@ function saveProject() {
     latexCompiler: projectCompiler,
     slides,
     files,
+    assets,
     jobs,
     diagnostics,
     qualities,
@@ -411,6 +458,7 @@ export class MockApiClient implements ApiClient {
     projectCompiler = saved?.latexCompiler ?? 'pdflatex'
     slides = saved?.slides ?? initialSlides()
     files = saved?.files ?? demoFiles()
+    assets = saved?.assets ?? new Map()
     jobs = saved?.jobs ?? []
     diagnostics = saved?.diagnostics ?? {}
     qualities = saved?.qualities ?? new Map()
@@ -455,6 +503,7 @@ export class MockApiClient implements ApiClient {
           : `\\begin{frame}\n${title}\n\\end{frame}\n`,
     }
     jobs = []
+    assets = new Map()
     diagnostics = {}
     qualities = new Map()
     exportUrl = null
@@ -468,7 +517,7 @@ export class MockApiClient implements ApiClient {
       type: 'directory',
       children: [],
     }
-    for (const path of Object.keys(files).sort()) {
+    for (const path of [...Object.keys(files), ...assets.keys()].sort()) {
       const parts = path.split('/')
       let parent = root
       parts.forEach((name, index) => {
@@ -487,6 +536,88 @@ export class MockApiClient implements ApiClient {
     }
     return root
   }
+  async searchFiles(
+    {
+      query,
+      directory,
+      caseSensitive,
+      limit = SEARCH_DEFAULT_RESULTS,
+    }: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult> {
+    signal?.throwIfAborted()
+    if (
+      typeof query !== 'string' ||
+      !query.length ||
+      query.length > SEARCH_MAX_QUERY ||
+      (directory !== undefined &&
+        (typeof directory !== 'string' || !directory.length)) ||
+      (caseSensitive !== undefined && typeof caseSensitive !== 'boolean') ||
+      !Number.isInteger(limit) ||
+      limit < 1 ||
+      limit > SEARCH_MAX_RESULTS
+    ) {
+      throw apiError('INVALID_REQUEST', 'Invalid project search parameters.')
+    }
+    let scope = ''
+    if (directory !== undefined) {
+      try {
+        scope = normalizeProjectPath(directory)
+      } catch {
+        throw apiError(
+          'INVALID_PATH',
+          'Choose a project-relative search directory.',
+        )
+      }
+      if (isSearchExcludedPath(scope)) {
+        throw apiError(
+          'INVALID_PATH',
+          'This project area is not accessible through file tools.',
+        )
+      }
+    }
+    const paths = [...new Set([...Object.keys(files), ...assets.keys()])]
+      .sort()
+      .filter(
+        (path) =>
+          (!scope || path.startsWith(`${scope}/`)) &&
+          !isSearchExcludedPath(path),
+      )
+    if (scope && !paths.length) {
+      if (Object.hasOwn(files, scope) || assets.has(scope)) {
+        throw apiError(
+          'INVALID_PATH',
+          'Only project directories can be listed.',
+        )
+      }
+      throw apiError(
+        'FILE_NOT_FOUND',
+        'The requested project directory was not found.',
+      )
+    }
+    const matches: FileSearchResult['matches'] = []
+    const findMatches = searchText(query, caseSensitive)
+    const encoder = new TextEncoder()
+    let scannedBytes = 0
+    let truncated = paths.length > SEARCH_MAX_FILES
+    for (const path of paths.slice(0, SEARCH_MAX_FILES)) {
+      if (isSearchBinaryPath(path)) continue
+      const content = files[path]
+      const size = encoder.encode(content).byteLength
+      if (size > SEARCH_MAX_FILE_BYTES) continue
+      if (scannedBytes + size > SEARCH_MAX_BYTES) {
+        truncated = true
+        continue
+      }
+      scannedBytes += size
+      if (!isSearchText(content)) continue
+      for (const match of findMatches(path, content)) {
+        if (matches.length === limit) return { matches, truncated: true }
+        matches.push(match)
+      }
+    }
+    return { matches, truncated }
+  }
   async project(): Promise<Project> {
     return snapshot()
   }
@@ -495,9 +626,16 @@ export class MockApiClient implements ApiClient {
     type,
     title,
     afterId,
+    layout,
   }: CreateSlideRequest): Promise<SlideSummary> {
     const clean = title.trim()
     if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
+    if (layout !== undefined && (type !== 'text' || !isSlideLayout(layout))) {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Choose a supported layout for a text slide.',
+      )
+    }
     const slide: SlideSummary = {
       id: nextId(clean),
       type,
@@ -509,7 +647,11 @@ export class MockApiClient implements ApiClient {
     }
     const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
     slides.splice(at, 0, slide)
-    files[sourcePath(slide)] = type === 'video' ? videoStub : textStarter(clean)
+    files[sourcePath(slide)] = isSlideLayout(layout)
+      ? layoutSource(projectEngine, layout, clean)
+      : type === 'video'
+        ? videoStub
+        : textStarter(clean)
     files[`${directory(slide.id)}slide.json`] = metadata(slide)
     reloaded()
     return { ...slide }
@@ -571,10 +713,31 @@ export class MockApiClient implements ApiClient {
   }
 
   async readFile(path: string): Promise<{ path: string; content: string }> {
+    if (assets.has(path)) {
+      throw apiError('BINARY_FILE', 'Assets cannot be read as source text.')
+    }
     if (!Object.hasOwn(files, path)) {
       throw apiError('FILE_NOT_FOUND', `No file at ${path}.`)
     }
     return { path, content: files[path] }
+  }
+
+  async uploadAsset(file: File) {
+    const destination = assets
+    const path = await mockAssetPath(file)
+    if (destination.has(path)) {
+      throw apiError('ASSET_EXISTS', 'An asset already uses this filename.')
+    }
+    destination.set(path, file)
+    if (destination === assets) {
+      for (const slide of slides) {
+        if (slide.type === 'text' && slide.status === 'ready') {
+          setStatus(slide, 'stale')
+        }
+      }
+      emit({ name: 'file.changed', data: { path, origin: 'app' } })
+    }
+    return { path }
   }
 
   async writeFile({ path, content }: FileContent): Promise<FileWriteResult> {
@@ -714,6 +877,13 @@ export class MockApiClient implements ApiClient {
     }
   }
 
+  async sourceLocation(): Promise<never> {
+    throw apiError(
+      'SOURCE_MAP_UNAVAILABLE',
+      'Click-to-source is unavailable for mock builds. Use real builds to enable it.',
+    )
+  }
+
   async jobs(): Promise<Job[]> {
     return jobs.map((job) => ({ ...job }))
   }
@@ -741,6 +911,131 @@ export class MockApiClient implements ApiClient {
     return items.map((item) => ({ ...item }))
   }
 
+  async aiStatus(): Promise<AiStatus> {
+    return { configured: aiConfigured }
+  }
+
+  async aiContext(slideId: SlideId): Promise<AiContext> {
+    const slide = find(slideId)
+    if (slide.type !== 'text') {
+      throw apiError(
+        'AI_UNSUPPORTED_SLIDE',
+        'AI editing is available for text slides only.',
+      )
+    }
+    const engine = ENGINES[projectEngine]
+    const path = sourcePath(slide)
+    const source = files[path]
+    const found = (diagnostics[slideId] ?? []).map(
+      (item) =>
+        `- ${item.severity} [${item.source}] ${item.file ?? ''}:${item.line ?? ''}: ${item.message}`,
+    )
+    const content = [
+      `Deck engine: ${engine.label}`,
+      `File to edit: ${path}`,
+      `<current-file>\n${source}\n</current-file>`,
+      `Deck template (${engine.templatePath}, read-only):`,
+      `<template>\n${files[engine.templatePath] ?? '(missing)'}\n</template>`,
+      'Current diagnostics for this slide:',
+      found.join('\n') || '(none)',
+    ].join('\n')
+    return {
+      slideId,
+      path,
+      sourceHash: mockHash(source),
+      provider: 'fake',
+      model: 'mock',
+      instructions: `Mock instructions: edit one ${engine.label} slide.`,
+      content,
+      contextHash: mockHash(content),
+    }
+  }
+
+  async aiPropose(
+    { slideId, contextHash, consent }: AiProposalRequest,
+    { signal, onDelta }: AiStreamOptions,
+  ): Promise<AiProposal> {
+    if (consent !== true)
+      throw apiError('VALIDATION_ERROR', 'Consent is required.')
+    if (!aiConfigured)
+      throw apiError('AI_NOT_CONFIGURED', 'No AI provider is configured.')
+    const context = await this.aiContext(slideId)
+    if (context.contextHash !== contextHash) {
+      throw apiError(
+        'AI_CONTEXT_CHANGED',
+        'The content to be sent changed. Review it and send again.',
+      )
+    }
+    const project = projectPath
+    const original = files[context.path]
+    const proposed = mockAiEdit(original)
+    const step = Math.ceil(proposed.length / 3)
+    for (let start = 0; start < proposed.length; start += step) {
+      await new Promise((resolve) => setTimeout(resolve, stepMs))
+      if (signal.aborted)
+        throw apiError('AI_CANCELLED', 'Generation cancelled.')
+      onDelta(proposed.slice(start, start + step))
+    }
+    const proposalId = `mock-proposal-${++aiCounter}`
+    aiProposals.set(proposalId, {
+      project,
+      path: context.path,
+      original,
+      proposed,
+    })
+    return {
+      proposalId,
+      slideId,
+      path: context.path,
+      sourceHash: context.sourceHash,
+      original,
+      proposed,
+    }
+  }
+
+  async aiReject(proposalId: string): Promise<void> {
+    if (!aiProposals.delete(proposalId)) {
+      throw apiError('AI_PROPOSAL_NOT_FOUND', 'This proposal is gone.')
+    }
+  }
+
+  async aiAccept(proposalId: string): Promise<AiApplyResult> {
+    const proposal = aiProposals.get(proposalId)
+    if (!proposal || proposal.project !== projectPath) {
+      throw apiError('AI_PROPOSAL_NOT_FOUND', 'This proposal is gone.')
+    }
+    aiProposals.delete(proposalId)
+    const { project, path, original, proposed } = proposal
+    if (files[path] !== original) throw aiConflict()
+    const checkpointId = `mock-checkpoint-${++aiCounter}`
+    aiCheckpoints.set(checkpointId, {
+      project,
+      path,
+      before: original,
+      after: proposed,
+    })
+    await this.writeFile({ path, content: proposed })
+    return { path, expectedHash: mockHash(proposed), checkpointId }
+  }
+
+  async aiUndo(checkpointId: string): Promise<AiUndoResult> {
+    const change = aiCheckpoints.get(checkpointId)
+    if (!change || change.project !== projectPath) {
+      throw apiError(
+        'CHECKPOINT_NOT_FOUND',
+        'This AI edit can no longer be undone here.',
+      )
+    }
+    if (files[change.path] !== change.after) throw aiConflict()
+    aiCheckpoints.delete(checkpointId)
+    await this.writeFile({ path: change.path, content: change.before })
+    return {
+      path: change.path,
+      expectedHash: mockHash(change.before),
+      safetyCheckpointId: `mock-checkpoint-${++aiCounter}`,
+    }
+  }
+
   subscribe(
     listener: (event: ApiEvent) => void,
     onConnectionChange?: (connected: boolean) => void,
@@ -757,9 +1052,16 @@ export const mockControls = {
   setStepMs(ms: number) {
     stepMs = ms
   },
+  setAiConfigured(value: boolean) {
+    aiConfigured = value
+  },
   reset() {
+    aiConfigured = true
+    aiProposals.clear()
+    aiCheckpoints.clear()
     slides = initialSlides()
     files = demoFiles()
+    assets = new Map()
     jobs = []
     diagnostics = {}
     jobCounter = 0

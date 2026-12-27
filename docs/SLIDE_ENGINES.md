@@ -86,6 +86,27 @@ pinned Typst compiler and vendored packages in `<toolchain>/typst`:
 Touying features that lazily import other packages (for example `mitex`
 blocks or `meander` article layouts) are not vendored and fail offline.
 
+## Click-to-source (Beamer only)
+
+Clicking a real Beamer preview opens the source near the clicked text
+(`GET /api/slides/{id}/source-location`).
+
+- Every compiler runs with `-synctex=1`. The result is saved as
+  `build/slide.synctex.gz` with temporary workspace paths made
+  project-relative; its hash is stored with the build, so a map is never used
+  for another PDF. Paths outside the project are ignored.
+- Beamer reads a whole frame before typesetting it, so SyncTeX reports the
+  `\end{frame}` line (fragile frames: a temporary `.vrb` file). The word under
+  the click is then searched for in that frame. Text in files `\input` from a
+  frame keeps its own lines.
+- When no word matches (images, most math, macro-generated text) the editor
+  opens at `\begin{frame}`. Comments are skipped; repeated words are matched by
+  order of appearance on the page, which can be off by a line or more.
+- Mock builds, stale or failed previews and video slides show an explanation
+  instead. The mock API always reports the lookup as unavailable.
+- Typst decks are unsupported: Typst 0.15.1 exposes no source file or line for
+  PDF output.
+
 ## Build safety
 
 Typst builds follow the same rules as LaTeX builds: they run only in explicit

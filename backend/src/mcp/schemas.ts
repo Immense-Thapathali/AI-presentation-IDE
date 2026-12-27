@@ -1,4 +1,5 @@
 import { z } from 'zod';
+import { SLIDE_LAYOUTS } from '../engines/layouts.js';
 
 export const emptySchema = z.object({});
 export const slideIdSchema = z.object({ slideId: z.string().min(1) });
@@ -6,6 +7,7 @@ export const slideCreateSchema = z.object({
   type: z.enum(['text', 'video']),
   title: z.string().min(1),
   afterId: z.string().optional(),
+  layout: z.enum(SLIDE_LAYOUTS).describe('Optional starter source for text slides only. Omit for a blank slide.').optional(),
 });
 export const slideUpdateSchema = z.object({
   slideId: z.string().min(1),
@@ -44,12 +46,6 @@ export const addAssetSchema = z.object({
   path: z.string().min(1),
   mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']),
   contentBase64: z.string().min(1).max(11_184_812),
-});
-export const searchFilesSchema = z.object({
-  query: z.string().min(1).max(500),
-  directory: z.string().min(1).optional(),
-  caseSensitive: z.boolean().optional(),
-  limit: z.number().int().min(1).max(100).optional(),
 });
 export const listCheckpointsSchema = z.object({
   limit: z.number().int().min(1).max(100).optional(),

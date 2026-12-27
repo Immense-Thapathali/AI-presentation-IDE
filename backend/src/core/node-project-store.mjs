@@ -1,5 +1,6 @@
 import { randomUUID } from 'node:crypto';
 import {
+  link,
   lstat,
   mkdir,
   readFile,
@@ -12,6 +13,7 @@ import {
   writeFile,
 } from 'node:fs/promises';
 import {
+  basename,
   dirname,
   isAbsolute,
   join,
@@ -95,17 +97,26 @@ export class NodeProjectStore {
     await this.#writeAtomic(path, contents, 'utf8');
   }
 
-  async writeBinaryAtomic(path, contents) {
-    await this.#writeAtomic(path, contents);
+  async writeBinaryAtomic(path, contents, { createOnly = false } = {}) {
+    await this.#writeAtomic(path, contents, undefined, createOnly);
   }
 
-  async #writeAtomic(path, contents, encoding) {
+  async #writeAtomic(path, contents, encoding, createOnly = false) {
     const normalized = normalizeProjectPath(path);
     const target = this.#resolve(normalized);
     await this.#assertNoSymlinkComponents(target);
     await this.#assertNearestExistingParentIsInside(dirname(target));
     await mkdir(dirname(target), { recursive: true });
     await this.#assertInside(await realpath(dirname(target)));
+
+    const conflict = () => new ProjectError('ASSET_EXISTS', 'An asset already uses this filename.', {
+      details: { path: normalized },
+    });
+    if (createOnly && (await readdir(dirname(target))).some((name) =>
+      name.toLowerCase() === basename(target).toLowerCase(),
+    )) {
+      throw conflict();
+    }
 
     try {
       const current = await lstat(target);
@@ -125,7 +136,13 @@ export class NodeProjectStore {
         flag: 'wx',
       });
       await this.#beforeAtomicRename?.(temp, target);
-      await rename(temp, target);
+      if (createOnly) {
+        // Hard-linking publishes a complete file without replacing a concurrent writer.
+        await link(temp, target);
+        await unlink(temp);
+      } else {
+        await rename(temp, target);
+      }
     } catch (writeError) {
       try {
         await rm(temp, { force: true });
@@ -135,7 +152,7 @@ export class NodeProjectStore {
           'Atomic write failed and its temporary file could not be removed.',
         );
       }
-      throw writeError;
+      throw createOnly && writeError?.code === 'EEXIST' ? conflict() : writeError;
     }
   }
 
@@ -149,7 +166,7 @@ export class NodeProjectStore {
     }
   }
 
-  async listFiles(directory = '', limit = Number.POSITIVE_INFINITY) {
+  async listFiles(directory = '', limit = Number.POSITIVE_INFINITY, excludeName) {
     if (!(limit > 0)) {
       throw new ProjectError('INVALID_REQUEST', 'File listing limit must be positive.');
     }
@@ -170,10 +187,12 @@ export class NodeProjectStore {
       }
       for (const entry of await readdir(current, { withFileTypes: true })) {
         if (stopped) break;
+        if (entry.isFile() && /^\.slideforge-[0-9a-f-]{36}\.tmp$/.test(entry.name)) continue;
         visitedEntries += 1;
         if (Number.isFinite(limit) && visitedEntries > Math.max(10_000, limit * 16)) {
           throw new ProjectError('SEARCH_LIMIT', 'Project tree traversal exceeded the bounded listing limit.');
         }
+        if (excludeName?.(entry.name)) continue;
         const absolute = join(current, entry.name);
         if (entry.isSymbolicLink()) {
           throw new ProjectError('INVALID_PATH', 'Symbolic links are not allowed in project source trees.');

@@ -17,6 +17,7 @@ import {
 } from 'lucide-react'
 import {
   EditorState,
+  Prec,
   RangeSet,
   StateEffect,
   StateField,
@@ -37,12 +38,17 @@ import {
   syntaxHighlighting,
 } from '@codemirror/language'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import type { Diagnostic } from '../../api'
+import { autocompletion } from '@codemirror/autocomplete'
+import { search } from '@codemirror/search'
+import { api, type DeckEngine, type Diagnostic } from '../../api'
 import { settingsStore } from '../commands/settingsStore'
 import { Button, EmptyState, Skeleton } from '../../ui'
 import { sourceHighlight, sourceTheme } from './editorTheme'
 import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
+import { imageSource } from './assetSource'
+import { assetCompletion, commandCompletion } from './editorCompletions'
+import { editorCompletionKeymap, editorSearchKeymap } from './editorHelpKeys'
 import {
   isDirty,
   primaryFile,
@@ -57,13 +63,17 @@ export interface SourceEditorHandle {
   jumpTo: (target: SourceFileTarget) => void
   focus: () => void
   save: () => Promise<boolean>
+  pickImage: () => void
+  insertAtCursor: (insert: string) => void
 }
 
 export interface SourceEditorProps {
+  engine: DeckEngine
   /** Jump request; a new object (or changed values) moves the cursor. */
   jumpTarget?: SourceFileTarget | null
   autosaveDelayMs?: number
   className?: string
+  onAssetNotice?: (message: string) => void
 }
 
 class SeverityMarker extends GutterMarker {
@@ -116,7 +126,13 @@ const baseName = (path: string) => path.split('/').at(-1) ?? path
 
 export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
   function SourceEditor(
-    { jumpTarget, autosaveDelayMs = 800, className = '' },
+    {
+      engine,
+      jumpTarget,
+      autosaveDelayMs = 800,
+      className = '',
+      onAssetNotice,
+    },
     ref,
   ) {
     const ws = useSourceWorkspace()
@@ -133,12 +149,62 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     const host = useRef<HTMLDivElement>(null)
     const tabSetId = useId()
     const view = useRef<EditorView | null>(null)
+    const picker = useRef<HTMLInputElement>(null)
+    const pendingAssets = useRef(new Set<{ editor: EditorView; at: number }>())
     const states = useRef(new Map<string, EditorState>())
     const shown = useRef<string | null>(null)
     const token = useRef(0)
     const active = activePath ? buffers[activePath] : undefined
     const conflict = activePath ? externalChanges[activePath] : undefined
     const ready = !!active && !active.loading && !active.error
+
+    const importImages = async (files: File[]) => {
+      const editor = view.current
+      const path = shown.current
+      const engine = imageSource(path)
+      if (!editor || !engine || path !== useSourceStore.getState().activePath)
+        return
+
+      const pending = { editor, at: editor.state.selection.main.head }
+      const isCurrent = () =>
+        view.current === editor && useSourceStore.getState().activePath === path
+      pendingAssets.current.add(pending)
+      let uploaded = false
+      try {
+        for (const file of files) {
+          if (!isCurrent()) break
+          try {
+            const asset = await api.uploadAsset(file)
+            uploaded = true
+            if (!isCurrent()) {
+              onAssetNotice?.(
+                `Imported ${asset.path}; the source was switched before insertion.`,
+              )
+              break
+            }
+            const insert =
+              engine === 'beamer'
+                ? `\\includegraphics{${asset.path}}`
+                : `#image("/${asset.path}")`
+            const at = pending.at
+            editor.dispatch({
+              changes: { from: at, insert },
+              selection: { anchor: at + insert.length },
+              scrollIntoView: true,
+              userEvent: 'input',
+            })
+          } catch (error) {
+            onAssetNotice?.(
+              `${file.name}: ${error instanceof Error ? error.message : 'Image import failed.'}`,
+            )
+          }
+        }
+      } finally {
+        pendingAssets.current.delete(pending)
+        if (uploaded) void useSourceStore.getState().loadTree()
+        if (isCurrent()) editor.focus()
+      }
+    }
 
     const allDiagnostics = Object.values(ws.diagnostics).flat()
     const forPath = useCallback(
@@ -152,6 +218,29 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
       jumpTo: (target) => void useSourceStore.getState().openFile(target),
       focus: () => view.current?.focus(),
       save: () => useSourceStore.getState().save(),
+      insertAtCursor: (insert) => {
+        const editor = view.current
+        if (!editor || shown.current !== useSourceStore.getState().activePath)
+          return
+        const from = editor.state.selection.main.head
+        editor.dispatch({
+          changes: { from, insert },
+          selection: { anchor: from + insert.length },
+          scrollIntoView: true,
+          userEvent: 'input',
+        })
+        requestAnimationFrame(() => {
+          if (view.current === editor) editor.focus()
+        })
+      },
+      pickImage: () => {
+        if (
+          shown.current === useSourceStore.getState().activePath &&
+          imageSource(shown.current)
+        ) {
+          picker.current?.click()
+        }
+      },
     }))
 
     useEffect(() => {
@@ -192,6 +281,13 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           states.current.set(shown.current, view.current.state)
         }
         const content = useSourceStore.getState().buffers[path]?.content ?? ''
+        const completionSources =
+          imageSource(path) === engine
+            ? [
+                commandCompletion(engine),
+                assetCompletion(engine, () => useSourceStore.getState().tree),
+              ]
+            : []
         const state =
           states.current.get(path) ??
           EditorState.create({
@@ -211,6 +307,12 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               indentOnInput(),
               bracketMatching(),
               syntaxHighlighting(sourceHighlight),
+              search({ top: true }),
+              autocompletion({
+                override: completionSources,
+                defaultKeymap: false,
+              }),
+              Prec.highest(keymap.of(editorCompletionKeymap)),
               EditorState.tabSize.of(2),
               EditorView.contentAttributes.of({
                 'aria-label': `Source editor: ${path}`,
@@ -224,11 +326,17 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                     return true
                   },
                 },
+                ...editorSearchKeymap,
                 ...defaultKeymap,
                 ...historyKeymap,
               ]),
               EditorView.updateListener.of((update) => {
                 if (!update.docChanged) return
+                for (const pending of pendingAssets.current) {
+                  if (pending.editor === update.view) {
+                    pending.at = update.changes.mapPos(pending.at, 1)
+                  }
+                }
                 const p = shown.current
                 if (p) {
                   useSourceStore
@@ -249,9 +357,15 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           applyJump(view.current, pending.line, pending.column)
       })()
       // eslint-disable-next-line react-hooks/exhaustive-deps
-    }, [activePath, ready])
+    }, [activePath, engine, ready])
 
-    useEffect(() => () => view.current?.destroy(), [])
+    useEffect(
+      () => () => {
+        view.current?.destroy()
+        view.current = null
+      },
+      [],
+    )
 
     // External buffer changes (reload from disk).
     useEffect(() => {
@@ -310,6 +424,19 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
         className={`source-editor ${className}`}
         aria-label="Code editor"
       >
+        <input
+          ref={picker}
+          type="file"
+          accept=".png,.jpg,.jpeg,.pdf"
+          multiple
+          hidden
+          aria-label="Choose slide images"
+          onChange={(event) => {
+            const files = Array.from(event.currentTarget.files ?? [])
+            event.currentTarget.value = ''
+            void importImages(files)
+          }}
+        />
         <div className="source-tabbar">
           <div className="source-tabs" role="tablist" aria-label="Open files">
             {openPaths.map((path, index) => {
@@ -524,6 +651,43 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           )}
           <div
             ref={host}
+            onDragOver={(event) => {
+              if (
+                !imageSource(shown.current) ||
+                !event.dataTransfer.types.includes('Files')
+              )
+                return
+              event.preventDefault()
+              event.dataTransfer.dropEffect = 'copy'
+            }}
+            onDropCapture={(event) => {
+              if (
+                !imageSource(shown.current) ||
+                !event.dataTransfer.files.length
+              )
+                return
+              event.preventDefault()
+              event.stopPropagation()
+              void importImages(Array.from(event.dataTransfer.files))
+            }}
+            onPasteCapture={(event) => {
+              if (
+                !imageSource(shown.current) ||
+                !event.clipboardData.files.length
+              )
+                return
+              event.preventDefault()
+              event.stopPropagation()
+              const files = Array.from(event.clipboardData.files, (file) => {
+                if (!/^image\.(?:png|jpe?g|pdf)$/i.test(file.name)) return file
+                return new File(
+                  [file],
+                  `image-${crypto.randomUUID()}.${file.name.split('.').at(-1)}`,
+                  { type: file.type },
+                )
+              })
+              void importImages(files)
+            }}
             className="source-cm"
             hidden={!ready}
             data-testid="source-codemirror"
