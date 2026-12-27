@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from 'react'
+import { FileText, Film, Play } from 'lucide-react'
 import { api, type SlideSummary } from '../../api'
 import { acquirePdf } from '../output/pdfCache'
 import { withVersion } from '../output/artifacts'
@@ -23,6 +24,8 @@ export function SlideThumbnail({
     ? withVersion(api.artifactUrl(slide.id, file), buildId)
     : null
 
+  const showOutput = hasOutput && !failed
+
   useEffect(() => {
     const node = el.current
     if (!node || !hasOutput) return
@@ -45,12 +48,10 @@ export function SlideThumbnail({
         if (!active) return
         const original = page.getViewport({ scale: 1 })
         const dpr = window.devicePixelRatio || 1
-        const fit = Math.min(32 / original.width, 20 / original.height)
+        const fit = Math.min(320 / original.width, 180 / original.height)
         const viewport = page.getViewport({ scale: fit * dpr })
         node.width = Math.round(viewport.width)
         node.height = Math.round(viewport.height)
-        node.style.width = `${viewport.width / dpr}px`
-        node.style.height = `${viewport.height / dpr}px`
         const task = page.render({ canvas: node, viewport })
         cancel = () => task.cancel()
         await task.promise
@@ -66,16 +67,34 @@ export function SlideThumbnail({
     }
   }, [slide.type, url, visible])
 
-  if (!hasOutput || failed) return null
+  const Placeholder = slide.type === 'video' ? Film : FileText
 
   return (
-    <span ref={el} className="source-thumbnail" aria-hidden="true">
-      {visible &&
+    <span
+      ref={el}
+      className="source-thumbnail"
+      data-empty={!showOutput}
+      aria-hidden="true"
+    >
+      {!showOutput ? (
+        <Placeholder size={20} strokeWidth={1.4} />
+      ) : (
+        visible &&
         (slide.type === 'text' ? (
           <canvas ref={canvas} />
         ) : (
-          <img src={url ?? undefined} alt="" onError={() => setFailed(true)} />
-        ))}
+          <>
+            <img
+              src={url ?? undefined}
+              alt=""
+              onError={() => setFailed(true)}
+            />
+            <span className="source-play">
+              <Play size={10} fill="currentColor" />
+            </span>
+          </>
+        ))
+      )}
     </span>
   )
 }
