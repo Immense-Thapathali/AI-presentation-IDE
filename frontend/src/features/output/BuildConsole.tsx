@@ -9,6 +9,7 @@ import {
 import type { Diagnostic, Health, Job } from '../../api/types'
 import { Badge, Button, EmptyState, Tabs } from '../../ui'
 import { logLevel, type ConsoleLogLine, type LogLevel } from './logLevel'
+import './banner.css'
 import './output.css'
 import './console.css'
 
@@ -279,12 +280,16 @@ export function BuildConsole({
 
         {current === 'toolchain' ? (
           toolchainError ? (
-            <div role="alert" className="console-note" data-tone="error">
+            <div
+              role="alert"
+              className="surface-banner console-note"
+              data-tone="error"
+            >
               <CircleX size={14} aria-hidden="true" />
               Toolchain status unavailable: {toolchainError}
             </div>
           ) : !toolchain ? (
-            <div role="status" className="console-note">
+            <div role="status" className="surface-banner console-note">
               <LoaderCircle
                 size={14}
                 className="console-spin"
@@ -295,7 +300,11 @@ export function BuildConsole({
           ) : (
             <>
               {toolchain.builderMode === 'mock' ? (
-                <div role="note" className="console-note" data-tone="warn">
+                <div
+                  role="note"
+                  className="surface-banner console-note"
+                  data-tone="warn"
+                >
                   <AlertTriangle size={14} aria-hidden="true" />
                   Mock builder: output is simulated, not compiled by the real
                   toolchain.

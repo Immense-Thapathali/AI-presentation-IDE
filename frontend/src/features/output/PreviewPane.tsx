@@ -18,6 +18,7 @@ import {
   type BuildCheck,
 } from './artifacts'
 import { LazyPdfViewer } from './LazyPdfViewer'
+import './banner.css'
 import './output.css'
 
 export interface PreviewPaneProps {
@@ -48,7 +49,8 @@ function Banner({
   return (
     <div
       role={tone === 'error' ? 'alert' : 'status'}
-      className={`output-banner output-banner-${tone}`}
+      className="surface-banner"
+      data-tone={tone}
     >
       <Icon size={15} aria-hidden="true" />
       {children}
@@ -156,7 +158,11 @@ export function PreviewPane({
             </div>
           </div>
         ) : output === 'unavailable' ? (
-          <Banner tone="error">Could not check saved build output.</Banner>
+          <Banner tone="error">
+            <span className="surface-banner-text">
+              Could not check saved build output.
+            </span>
+          </Banner>
         ) : (
           <Placeholder status={slide.status}>
             <EmptyState
@@ -206,7 +212,9 @@ export function PreviewPane({
   if (resolveError || mediaUrl === undefined) {
     body = (
       <Banner tone="error">
-        {resolveError?.message ?? 'Build output URL is unavailable.'}
+        <span className="surface-banner-text">
+          {resolveError?.message ?? 'Build output URL is unavailable.'}
+        </span>
       </Banner>
     )
   } else if (savedOutput.type === 'text') {
@@ -266,25 +274,26 @@ export function PreviewPane({
           >
             {slide.verified ? 'Unverify' : 'Mark verified'}
           </Button>
-          <Button
-            size="small"
-            tone="primary"
-            disabled={
-              busy ||
-              !onRenderVideo ||
-              quality === 'high' ||
-              !slide.verified ||
-              slide.status !== 'ready'
-            }
-            title={
-              slide.verified
-                ? undefined
-                : 'Mark verified before rendering final quality'
-            }
-            onClick={() => onRenderVideo?.(slide.id, 'high')}
-          >
-            Render final quality
-          </Button>
+          {quality !== 'high' && (
+            <Button
+              size="small"
+              tone="primary"
+              disabled={
+                busy ||
+                !onRenderVideo ||
+                !slide.verified ||
+                slide.status !== 'ready'
+              }
+              title={
+                slide.verified
+                  ? undefined
+                  : 'Mark verified before rendering final quality'
+              }
+              onClick={() => onRenderVideo?.(slide.id, 'high')}
+            >
+              Render final quality
+            </Button>
+          )}
         </div>
       </div>
     )
@@ -295,7 +304,7 @@ export function PreviewPane({
       {header}
       {slide.status === 'stale' ? (
         <Banner tone="warn">
-          <span>
+          <span className="surface-banner-text">
             Source changed since the last build. Showing the previous output.
           </span>
           {onBuild ? (
@@ -311,14 +320,14 @@ export function PreviewPane({
       ) : null}
       {slide.status === 'failed' ? (
         <Banner tone="error">
-          <span>
+          <span className="surface-banner-text">
             The last build failed. Showing the last successful output, if any.
           </span>
         </Banner>
       ) : null}
       {loadError ? (
         <Banner tone="error">
-          <span>{loadError.message}</span>
+          <span className="surface-banner-text">{loadError.message}</span>
         </Banner>
       ) : null}
       <div className="output-body">{body}</div>

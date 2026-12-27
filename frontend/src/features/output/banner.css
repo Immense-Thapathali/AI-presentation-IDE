@@ -1,0 +1,39 @@
+/* Inline notice shared by the editor, preview, console and presenter. */
+.surface-banner {
+  --banner-tone: var(--text-2);
+  --banner-bg: var(--bg-elevated);
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-3);
+  margin: var(--space-2) var(--space-2) 0;
+  border: 1px solid color-mix(in srgb, var(--banner-tone) 35%, transparent);
+  border-radius: var(--radius-large);
+  padding: var(--space-2) var(--space-3);
+  background: var(--banner-bg);
+  color: var(--banner-tone);
+  font-size: var(--font-size-sm);
+}
+.surface-banner[data-tone='warn'] {
+  --banner-tone: var(--warn);
+  --banner-bg: var(--warn-tint);
+}
+.surface-banner[data-tone='error'] {
+  --banner-tone: var(--error);
+  --banner-bg: var(--error-tint);
+}
+.surface-banner > svg {
+  flex: none;
+}
+.surface-banner-text {
+  display: flex;
+  min-width: 160px;
+  flex: 1;
+  flex-direction: column;
+  color: var(--text-1);
+}
+.surface-banner-actions {
+  display: flex;
+  gap: var(--space-2);
+}

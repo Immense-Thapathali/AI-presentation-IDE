@@ -4,7 +4,7 @@
   min-height: 0;
   flex-direction: column;
   background: var(--bg-panel);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .build-console > .tabs {
@@ -81,7 +81,7 @@
 .console-chips small {
   min-width: 14px;
   color: var(--text-3);
-  font: 10px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
   text-align: center;
 }
 .console-chips [data-level='warn'] input:checked + span small {
@@ -94,10 +94,10 @@
   max-width: 260px;
   border-color: var(--border-hairline);
   border-radius: var(--radius-medium);
-  padding: 3px var(--space-2);
-  background: var(--bg-editor);
+  padding: 3px 28px 3px var(--space-2);
+  background-color: var(--bg-editor);
   color: var(--text-1);
-  font-size: 12px;
+  font-size: var(--font-size-sm);
 }
 
 .console-empty {
@@ -123,7 +123,7 @@
 .console-log {
   padding: var(--space-1) 0;
   counter-reset: console-line;
-  font: 12px/1.6 var(--font-mono);
+  font: var(--font-size-sm) / 1.6 var(--font-mono);
 }
 .console-log li {
   display: flex;
@@ -138,7 +138,6 @@
   flex: none;
   color: var(--text-3);
   content: counter(console-line);
-  opacity: 0.7;
   text-align: right;
 }
 .console-log li:hover {
@@ -213,14 +212,14 @@
 }
 .console-source {
   border: 1px solid var(--border-hairline);
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   padding: 0 7px;
   color: var(--text-3);
-  font: 10px/16px var(--font-mono);
+  font: var(--font-size-xs) / 16px var(--font-mono);
 }
 .console-location {
   color: var(--accent);
-  font: 12px var(--font-mono);
+  font: var(--font-size-sm) var(--font-mono);
 }
 .console-problem:hover:not(:disabled) .console-location {
   text-decoration: underline;
@@ -230,7 +229,7 @@
   display: grid;
   grid-template-columns:
     minmax(140px, 1fr) auto minmax(80px, 180px) 36px minmax(84px, auto)
-    72px;
+    auto;
   align-items: center;
   gap: var(--space-3);
   min-height: 34px;
@@ -250,13 +249,13 @@
 .console-job-name > span {
   overflow: hidden;
   color: var(--text-3);
-  font: 11px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
   text-overflow: ellipsis;
 }
 .console-timing,
 .console-percent {
   color: var(--text-3);
-  font: 11px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
   text-align: right;
   white-space: nowrap;
 }
@@ -266,14 +265,14 @@
   overflow: hidden;
   appearance: none;
   border: 0;
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--bg-active);
 }
 .console-job progress::-webkit-progress-bar {
   background: var(--bg-active);
 }
 .console-job progress::-webkit-progress-value {
-  border-radius: 999px;
+  border-radius: var(--radius-pill);
   background: var(--accent);
   transition: width var(--motion-panel) var(--easing-standard);
 }
@@ -299,25 +298,8 @@
   color: var(--accent);
 }
 
-.console-note {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
+.build-console .console-note {
   margin: var(--space-2) var(--space-3) 0;
-  border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-medium);
-  padding: 6px var(--space-3);
-  color: var(--text-2);
-}
-.console-note[data-tone='warn'] {
-  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
-  background: var(--warn-tint);
-  color: var(--warn);
-}
-.console-note[data-tone='error'] {
-  border-color: color-mix(in srgb, var(--error) 35%, transparent);
-  background: var(--error-tint);
-  color: var(--error);
 }
 .console-tools {
   display: grid;
@@ -342,7 +324,7 @@
   grid-column: 1 / -1;
   overflow: hidden;
   color: var(--text-3);
-  font: 11px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
   text-overflow: ellipsis;
   white-space: nowrap;
 }
@@ -351,7 +333,7 @@
   .console-job {
     grid-template-columns:
       minmax(140px, 1fr) minmax(60px, 140px) 36px minmax(84px, auto)
-      72px;
+      auto;
   }
   .console-timing {
     display: none;
