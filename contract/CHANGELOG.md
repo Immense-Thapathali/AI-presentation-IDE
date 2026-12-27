@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.5.0 — PDF click-to-source
+
+- `GET /api/slides/{id}/source-location?page&x&y` maps a point on a current
+  real Beamer build (PDF points from top-left) to a project file and line, or
+  `{ found: false }`. Mock, Typst, stale and missing builds answer 409.
+- Real Beamer builds also write `slides/<id>/build/slide.synctex.gz`, with
+  project-relative input paths, and record `synctexHash` in build metadata.
+
 ## 1.4.0 — built-in AI panel
 
 - `GET /api/ai/status` reports only `configured`.

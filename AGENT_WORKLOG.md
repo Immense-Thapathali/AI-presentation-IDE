@@ -316,3 +316,18 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   (six managed-toolchain tests skipped). No live OpenAI request was made, so the
   default model `gpt-5-mini` and real model output are unverified. AI edits were
   not compiled with a real LaTeX or Typst toolchain.
+
+## PDF click-to-source
+
+- Contract 1.5.0 adds `GET /api/slides/{id}/source-location`. Beamer builds use
+  `-synctex=1`; `backend/src/core/synctex.ts` is a small built-in reader, so no
+  `synctex` binary is needed.
+- SyncTeX only records the `\end{frame}` line for frame content, so
+  `source-location.ts` searches the frame for the word under the click (read
+  with pdf.js). Unmatched words open `\begin{frame}`.
+- Typst is unsupported (no source map in 0.15.1). The mock client reports the
+  lookup as unavailable rather than inventing a line. No MCP tool was added.
+- `PLAYWRIGHT_PORT=4711 npm run check` passed (six managed-toolchain tests
+  skipped). Real pdfLaTeX, XeLaTeX and LuaLaTeX mapping tests passed with
+  Ubuntu TeX Live 2023; a one-off browser run against a real pdfLaTeX backend
+  jumped to the clicked lines. TinyTeX, Windows and macOS are unverified.

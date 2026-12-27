@@ -765,6 +765,13 @@ export class MockApiClient implements ApiClient {
     }
   }
 
+  async sourceLocation(): Promise<never> {
+    throw apiError(
+      'SOURCE_MAP_UNAVAILABLE',
+      'Click-to-source is unavailable for mock builds. Use real builds to enable it.',
+    )
+  }
+
   async jobs(): Promise<Job[]> {
     return jobs.map((job) => ({ ...job }))
   }

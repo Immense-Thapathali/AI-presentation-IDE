@@ -31,6 +31,8 @@ export interface SlideEngine {
   readonly sourceExtension: string;
   /** Files written when a deck is created, keyed by project-relative path. */
   readonly templateFiles: Readonly<Record<string, string>>;
+  /** Gzipped SyncTeX file `compile` leaves in the output directory; absent when unsupported. */
+  readonly sourceMapFilename?: string;
   starterSlide(title: string): string;
   /** Wraps one slide in the deck template so single-slide output equals its deck pages. */
   createWrapper(slide: TextSlide): { filename: string; contents: string };

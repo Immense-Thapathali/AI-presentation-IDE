@@ -95,6 +95,11 @@ function projectErrorStatus(error: ProjectError): number {
       return error.code === 'NOT_RENDERED' ? 409 : 400;
     case 'stale_render':
     case 'not_verified':
+    case 'SOURCE_MAP_UNAVAILABLE':
+    case 'OUTPUT_STALE':
+    case 'OUTPUT_MISSING':
+    case 'OUTPUT_FAILED':
+    case 'BUILD_IN_PROGRESS':
       return 409;
     case 'CONFLICT':
       return 409;
@@ -642,6 +647,23 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     emit(events, 'project.reloaded', { project });
     return reply.send({ slides: project.slides });
   });
+
+  app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(
+    '/api/slides/:id/source-location',
+    async (request, reply) => {
+      const number = (name: 'page' | 'x' | 'y') => {
+        const value = request.query[name];
+        const parsed = typeof value === 'string' && value !== '' ? Number(value) : NaN;
+        if (!Number.isFinite(parsed)) requestError(`${name} must be a number.`);
+        return parsed;
+      };
+      const query = { page: number('page'), x: number('x'), y: number('y') };
+      if (!Number.isInteger(query.page) || query.page < 1) requestError('page must be a positive integer.');
+      return reply.send(
+        await requireProject().builds.sourceLocation(validateSlideId(request.params.id), query),
+      );
+    },
+  );
 
   app.get('/api/diagnostics', async (request, reply) => {
     const opened = requireProject();

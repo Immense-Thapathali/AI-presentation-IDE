@@ -1,4 +1,6 @@
 import { spawn } from 'node:child_process';
+import { createHash } from 'node:crypto';
+import { relativizeSyncTex } from '../core/synctex.js';
 import { PDFDocument } from 'pdf-lib';
 import { basename, delimiter, extname, join, parse, relative, sep } from 'node:path';
 import type { Readable } from 'node:stream';
@@ -13,6 +15,7 @@ import {
   findTemporaryFiles,
   readTemporaryFile,
   removeTemporaryDirectory,
+  resolveRealPath,
   writeTemporaryFile,
 } from '../core/node-file-system.js';
 import type { SlideEngine } from '../engines/types.js';
@@ -92,6 +95,8 @@ export interface RealBuildMetadata {
   builtAt: string;
   pageCount: number | null;
   quality?: JobQuality;
+  /** Ties slide.synctex.gz to this build. */
+  synctexHash?: string;
 }
 
 export class RealBuilder {
@@ -158,6 +163,19 @@ export class RealBuilder {
         pageCount: pdf.getPageCount(),
       };
       await this.store.writeBinaryAtomic(`slides/${slide.id}/build/slide.pdf`, pdfBytes);
+      if (engine.sourceMapFilename) {
+        try {
+          const sourceMap = relativizeSyncTex(
+            await readTemporaryFile(join(outputDirectory, engine.sourceMapFilename)),
+            [workspace, await resolveRealPath(workspace)],
+          );
+          await this.store.writeBinaryAtomic(`slides/${slide.id}/build/slide.synctex.gz`, sourceMap);
+          metadata.synctexHash = createHash('sha256').update(sourceMap).digest('hex');
+        } catch (error) {
+          // The PDF is good; only click-to-source is lost.
+          context.log('stderr', `No source map for ${slide.id}: ${error instanceof Error ? error.message : 'unreadable'}`);
+        }
+      }
       context.setProgress(1);
       return metadata;
     } finally {

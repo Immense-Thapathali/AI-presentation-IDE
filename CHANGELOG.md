@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Click a real Beamer preview to open the matching source line (SyncTeX, all
+  three LaTeX compilers). Mock, stale and Typst previews explain why it is
+  unavailable. Slides built earlier need one forced rebuild. Contract 1.5.0.
+
 - Built-in **AI assistant** panel (OpenAI, optional): propose an edit to the
   selected Beamer or Typst slide, review the diff, then accept or undo. Shows
   what is sent and requires opt-in, rejects stale proposals, takes a checkpoint

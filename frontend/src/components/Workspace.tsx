@@ -29,6 +29,7 @@ import {
   type Diagnostic,
   type ExportOptions,
   type Health,
+  type PagePoint,
   type ProjectManifest,
   type SlideSummary,
   type SlideType,
@@ -347,10 +348,26 @@ export function Workspace() {
     return () => window.removeEventListener('keydown', handle, true)
   }, [build, dialog, modalOpen, selectedId])
 
-  function jump(problem: Diagnostic) {
-    if (!problem.file) return
+  function openSource(path: string, line?: number) {
     if (view === 'preview') setView('split')
-    void source.jumpTo({ path: problem.file, line: problem.line ?? undefined })
+    void source.jumpTo({ path, line })
+  }
+
+  function jump(problem: Diagnostic) {
+    if (problem.file) openSource(problem.file, problem.line ?? undefined)
+  }
+
+  async function locateSource(id: string, point: PagePoint) {
+    try {
+      const location = await api.sourceLocation(id, point)
+      if (location.found && location.path)
+        openSource(location.path, location.line)
+      else setNotice('No source found at that spot.')
+    } catch (caught) {
+      setNotice(
+        caught instanceof Error ? caught.message : 'Source lookup failed.',
+      )
+    }
   }
 
   const fixableSlide = (problem: Diagnostic) =>
@@ -444,6 +461,9 @@ export function Workspace() {
         onBuild={(id) => build(id)}
         onRenderVideo={renderVideo}
         onVerifyVideo={verifyVideo}
+        engine={deckEngine(project?.manifest)}
+        onLocateSource={(id, point) => void locateSource(id, point)}
+        onNotice={setNotice}
       />
       {output && output !== 'unavailable' && output.type === 'video' && (
         <VideoCaption key={selectedId} slide={selected} />
