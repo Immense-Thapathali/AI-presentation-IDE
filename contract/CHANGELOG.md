@@ -1,12 +1,26 @@
 # Contract changelog
 
-## 1.5.0 — PDF click-to-source
+## 1.7.0 — PDF click-to-source
 
 - `GET /api/slides/{id}/source-location?page&x&y` maps a point on a current
   real Beamer build (PDF points from top-left) to a project file and line, or
   `{ found: false }`. Mock, Typst, stale and missing builds answer 409.
 - Real Beamer builds also write `slides/<id>/build/slide.synctex.gz`, with
   project-relative input paths, and record `synctexHash` in build metadata.
+
+## 1.6.0 — project text search
+
+- `GET /api/files/search` exposes the same bounded literal project search as MCP
+  `search_files`. It returns excerpts and one-based source locations, defaults to
+  case-insensitive matching, and excludes binary, generated and internal files.
+
+## 1.5.0 — slide layouts
+
+- `POST /api/slides` and MCP `create_slide` accept an optional `layout` on text
+  slides: `title-content`, `two-column`, `figure`, `equation`, `theorem`, `code`,
+  or `section`. The chosen layout seeds editable source in the deck's engine
+  without changing metadata. Omission preserves the blank slide; supplying a
+  layout on a video slide fails with `INVALID_SLIDE`.
 
 ## 1.4.0 — built-in AI panel
 

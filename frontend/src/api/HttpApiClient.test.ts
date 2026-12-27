@@ -133,6 +133,29 @@ describe('HttpApiClient build metadata', () => {
     })
   })
 
+  it('encodes literal project search parameters and forwards cancellation', async () => {
+    const result = { matches: [], truncated: false }
+    const fetch = vi.fn().mockResolvedValue(Response.json(result))
+    vi.stubGlobal('fetch', fetch)
+    const client = new HttpApiClient('/slideforge/')
+    const signal = new AbortController().signal
+    await expect(
+      client.searchFiles(
+        {
+          query: 'x & y\\',
+          directory: 'slides/002-magnetic-flux',
+          caseSensitive: false,
+          limit: 2,
+        },
+        signal,
+      ),
+    ).resolves.toEqual(result)
+    expect(fetch).toHaveBeenCalledWith(
+      '/slideforge/api/files/search?query=x+%26+y%5C&directory=slides%2F002-magnetic-flux&caseSensitive=false&limit=2',
+      expect.objectContaining({ signal }),
+    )
+  })
+
   describe('HttpApiClient file writes', () => {
     it('sends the last-read hash and returns the hash for the saved version', async () => {
       const expectedHash = '1'.repeat(64)

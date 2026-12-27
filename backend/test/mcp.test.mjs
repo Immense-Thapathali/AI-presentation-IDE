@@ -103,6 +103,27 @@ test('registered MCP tools match the contract', async (t) => {
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
   assert.equal(names.length, 28);
+  const create = listed.tools.find((tool) => tool.name === 'create_slide').inputSchema;
+  assert.deepEqual(create.required, contract.inputSchemas.create_slide.required);
+  assert.deepEqual(create.properties, contract.inputSchemas.create_slide.properties);
+});
+
+test('MCP create_slide seeds a layout only for text slides', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const created = await client.callTool({
+    name: 'create_slide',
+    arguments: { type: 'text', title: 'Example equation', layout: 'equation' },
+  });
+  assert.notEqual(created.isError, true);
+  const id = created.structuredContent.slide.id;
+  assert.match(await readFile(path.join(fixture, 'slides', id, 'slide.tex'), 'utf8'), /E = mc\^2/);
+  const rejected = await client.callTool({
+    name: 'create_slide',
+    arguments: { type: 'video', title: 'Invalid', layout: 'equation' },
+  });
+  assert.equal(rejected.isError, true);
+  assert.equal(rejected.structuredContent.error.code, 'INVALID_SLIDE');
 });
 
 test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {

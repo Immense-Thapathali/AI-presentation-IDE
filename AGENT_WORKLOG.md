@@ -317,9 +317,45 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
   default model `gpt-5-mini` and real model output are unverified. AI edits were
   not compiled with a real LaTeX or Typst toolchain.
 
+## Slide layouts and snippets
+
+- Contract 1.5.0 adds optional text-slide `layout` input to REST and MCP.
+  Omitting it preserves the engine's existing starter. Layouts seed source
+  rather than persisting metadata; the mock, server, and snippet picker
+  use the same templates. Mock builds remain the default.
+- New text slides can start from seven layouts. **Insert snippet** inserts a
+  body fragment at the cursor in the deck's engine. Figures use a box until
+  replaced with a reference under `assets/`. The Beamer code layout uses
+  built-in `verbatim` in a fragile frame, so it needs neither an added
+  package nor shell escape. Typst layouts use built-in syntax and the
+  existing Touying deck theme.
+- The real layout test passed with all 14 slides producing one page each
+  and no Beamer overfull warnings. Full `npm run toolchain:setup` stopped
+  at missing native Cairo/Pango prerequisites. The separate text-only
+  verification used the expanded TinyTeX release from the pinned date
+  with upstream pgfplots and Typst 0.15.1 with its hash-locked packages.
+- `PLAYWRIGHT_PORT=4701 npm run check` passed with the text compilers
+  available: 108 backend tests, 48 frontend unit tests, and 27 browser
+  tests. Six tests requiring the full managed toolchain skipped.
+
+## Editor help
+
+- CodeMirror provides find and replace in the active buffer and completion for
+  the deck engine's commands and project asset paths. Typst inserts `/assets/`
+  references, while Beamer inserts `assets/` references. The shortcuts help
+  lists all three editor features, and a test checks the new bindings against
+  the workspace and CodeMirror keymaps.
+- Contract 1.6.0 adds `GET /api/files/search`. REST and MCP use the same
+  guarded, bounded text scan. The default is 50 results, with a hard limit of
+  100. The search dialog and mock client search saved contents and use the
+  existing source navigation to open the result at its line and column.
+- `PLAYWRIGHT_PORT=4731 npm run check` passed: 109 backend tests, 58 frontend
+  unit tests, and 29 Chromium tests. Seven managed-toolchain tests skipped;
+  keyboard interaction was not browser-tested on macOS.
+
 ## PDF click-to-source
 
-- Contract 1.5.0 adds `GET /api/slides/{id}/source-location`. Beamer builds use
+- Contract 1.7.0 adds `GET /api/slides/{id}/source-location`. Beamer builds use
   `-synctex=1`; `backend/src/core/synctex.ts` is a small built-in reader, so no
   `synctex` binary is needed.
 - SyncTeX only records the `\end{frame}` line for frame content, so

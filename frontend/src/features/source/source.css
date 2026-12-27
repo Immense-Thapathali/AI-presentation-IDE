@@ -345,13 +345,15 @@ li[data-active='true'] .source-thumbnail:not([data-empty='true']) {
   flex-direction: column;
   gap: var(--space-3);
 }
-.source-form label {
+.source-form label,
+.source-form-field {
   display: flex;
   flex-direction: column;
   gap: var(--space-1);
   color: var(--text-2);
 }
-.source-form input {
+.source-form input,
+.source-form select {
   min-height: 32px;
   padding: 0 var(--space-2);
   border: 1px solid var(--border-strong);

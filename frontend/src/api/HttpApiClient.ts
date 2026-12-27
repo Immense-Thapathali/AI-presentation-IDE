@@ -15,6 +15,8 @@ import type {
   ExportOptions,
   FileContent,
   FileNode,
+  FileSearchOptions,
+  FileSearchResult,
   FileWriteResult,
   Health,
   Job,
@@ -118,6 +120,17 @@ export class HttpApiClient implements ApiClient {
   }
   async fileTree(): Promise<FileNode> {
     return (await this.request<{ tree: FileNode }>('/api/files/tree')).tree
+  }
+  searchFiles(
+    { query, directory, caseSensitive, limit }: FileSearchOptions,
+    signal?: AbortSignal,
+  ): Promise<FileSearchResult> {
+    const params = new URLSearchParams({ query })
+    if (directory !== undefined) params.set('directory', directory)
+    if (caseSensitive !== undefined)
+      params.set('caseSensitive', String(caseSensitive))
+    if (limit !== undefined) params.set('limit', String(limit))
+    return this.request(`/api/files/search?${params}`, { signal })
   }
   readFile(path: string): Promise<FileContent> {
     return this.request(`/api/files?path=${encodeURIComponent(path)}`)

@@ -5,6 +5,7 @@ import type {
   ApiEvent,
   FileNode,
   SlideId,
+  SlideLayout,
   SlideSummary,
   SlideType,
 } from '../../api'
@@ -499,9 +500,14 @@ export function useSourceWorkspace() {
   )
 
   const createSlide = useCallback(
-    async (type: SlideType, title: string, afterId?: SlideId | null) => {
+    async (
+      type: SlideType,
+      title: string,
+      afterId?: SlideId | null,
+      layout?: SlideLayout,
+    ) => {
       const slide = await run(async () => {
-        const created = await api.createSlide({ type, title, afterId })
+        const created = await api.createSlide({ type, title, afterId, layout })
         await refresh()
         return created
       })

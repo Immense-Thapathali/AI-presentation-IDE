@@ -76,22 +76,22 @@ Depends on task 1 only for image-related prompts.
 
 **First version:** edits to the selected slide only. Whole-deck generation is later.
 
-## [ ] 3. Slide layouts and snippets
+## [x] 3. Slide layouts and snippets
 
 **Goal:** start a slide without writing boilerplate.
 
 **Build**
-- [ ] Offer layouts in the new-slide flow: title and content, two-column,
+- [x] Offer layouts in the new-slide flow: title and content, two-column,
       figure with caption, equation, theorem, code and section.
-- [ ] Provide a Beamer and a Typst version of each.
-- [ ] Add an "Insert snippet" command to the command palette.
-- [ ] Use only packages already in the managed toolchain.
+- [x] Provide a Beamer and a Typst version of each.
+- [x] Add an "Insert snippet" command to the command palette.
+- [x] Use only packages already in the managed toolchain.
 
 **Done when**
 - Every layout compiles in both engines without overfull warnings in Beamer.
 - Blank slides are still available, and existing API clients still work.
 
-## [ ] 4. Editor help
+## [x] 4. Editor help
 
 **Goal:** faster, less error-prone source editing.
 
@@ -99,10 +99,10 @@ Depends on task 1 only for image-related prompts.
 search setup was found.
 
 **Build**
-- [ ] Find and replace in the current file.
-- [ ] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
-- [ ] Project-wide text search that opens the matching file and line.
-- [ ] Skip binaries, build output and `.slideforge/`; cap the result count.
+- [x] Find and replace in the current file.
+- [x] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
+- [x] Project-wide text search that opens the matching file and line.
+- [x] Skip binaries, build output and `.slideforge/`; cap the result count.
 
 **Done when**
 - All three work from the keyboard and are listed in the shortcuts help.

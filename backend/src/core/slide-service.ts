@@ -1,4 +1,5 @@
 import { getEngine } from '../engines/index.js';
+import { isSlideLayout, layoutSource } from '../engines/layouts.js';
 import type { SlideEngine } from '../engines/types.js';
 import { deckEngine } from './model.js';
 import { ProjectError } from './errors.js';
@@ -89,7 +90,7 @@ export class SlideService {
     private readonly store: ProjectStore,
   ) {}
 
-  async create(type: SlideType, title: string, afterId?: string): Promise<SlideSummary> {
+  async create(type: SlideType, title: string, afterId?: string, layout?: unknown): Promise<SlideSummary> {
     if (type !== 'text' && type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Slide type must be text or video.');
     }
@@ -98,6 +99,9 @@ export class SlideService {
     }
     const cleanTitle = title.trim();
     if (!cleanTitle) throw new ProjectError('INVALID_SLIDE', 'Slide title must not be empty.');
+    if (layout !== undefined && (type !== 'text' || !isSlideLayout(layout))) {
+      throw new ProjectError('INVALID_SLIDE', 'Choose a supported layout for a text slide.');
+    }
     const manifest = await this.project.readManifest();
     const index = this.insertIndex(manifest.slides, afterId);
     const id = makeId(manifest, cleanTitle);
@@ -112,7 +116,9 @@ export class SlideService {
       await this.store.writeTextAtomic(`${directory}/slide.json`, serialize(metadata));
       await this.store.writeTextAtomic(
         `${directory}/${type === 'text' ? engine.sourceFilename : 'scene.py'}`,
-        type === 'text' ? engine.starterSlide(cleanTitle) : '',
+        isSlideLayout(layout)
+          ? layoutSource(engine.id, layout, cleanTitle)
+          : type === 'text' ? engine.starterSlide(cleanTitle) : '',
       );
       const slides = [...manifest.slides];
       slides.splice(index, 0, id);

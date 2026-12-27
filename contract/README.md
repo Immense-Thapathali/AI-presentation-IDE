@@ -33,6 +33,9 @@ PDFs except as an optional placeholder page.
   configurable API base URL for local wrapper use.
 - Successful build/render/export creation returns HTTP `202` with a job.
 - File writes are UTF-8 and atomic.
+- `GET /api/files/search` searches saved project text with the same path guards
+  and scan limits as MCP `search_files`. Results include a one-based line and
+  UTF-16 column for each match.
 - Binary image import uses `POST /api/assets` with `application/octet-stream`
   and a `filename` query parameter. The route has its own 8 MiB limit and
   verifies PNG, JPEG and PDF signatures against the extension. A sanitized
@@ -44,6 +47,9 @@ PDFs except as an optional placeholder page.
 - `/api/ai/*` edits one text slide through a backend-held provider. Proposals
   are never written before accept, accept is guarded by the source hash and
   checkpointed, and no response or log contains an API key.
+- `POST /api/slides` and MCP `create_slide` accept an optional text slide
+  layout that seeds editable source for the deck's engine. The layout is not
+  stored in project metadata; omitting it keeps the blank starter.
 - Job and file-change updates are published as named events over
   `GET /api/events`.
 - Mock builder output must be clearly disclosed by health/toolchain information

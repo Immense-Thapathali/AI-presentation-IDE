@@ -21,6 +21,7 @@ import { ProjectService } from '../.build/core/project-service.js';
 import { SlideService } from '../.build/core/slide-service.js';
 import { RealBuilder } from '../.build/builders/real-builder.js';
 import { getEngine } from '../.build/engines/index.js';
+import { SLIDE_LAYOUTS } from '../.build/engines/layouts.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
 
@@ -167,6 +168,46 @@ test('real Beamer and Typst compile an uploaded PNG in previews and full decks',
     const all = await waitForJob(app, deck.id, 120_000);
     assert.equal(all.status, 'succeeded', JSON.stringify(all));
     assert.equal((await PDFDocument.load(await readFile(path.join(projectPath, 'build/deck.pdf')))).getPageCount(), 1);
+  }
+});
+
+test('all slide layouts build in real Beamer and Typst without Beamer overfull warnings', { timeout: 300_000 }, async (t) => {
+  const tools = await detectToolchain();
+  if (tools.latex.state !== 'ready' || tools.typst.state !== 'ready') {
+    if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
+    t.skip('The managed Beamer and Typst compilers are not installed and ready.');
+    return;
+  }
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-layouts-real-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  for (const engine of ['beamer', 'typst']) {
+    const projectPath = path.join(directory, engine);
+    const store = await NodeProjectStore.open(projectPath, { createIfMissing: true });
+    const project = new ProjectService(store);
+    const slides = new SlideService(project, store);
+    await project.create('Layout test', '', engine);
+    // Text layouts contain no generated figures or video, so only the text compilers are needed.
+    const unused = path.join(directory, 'unused');
+    const builder = new RealBuilder(store, {
+      latex: tools.latex.path,
+      latexCompilers: { pdflatex: tools.latex.path },
+      typst: tools.typst.path,
+      python: unused,
+      manim: unused,
+      ffmpeg: unused,
+    });
+    for (const layout of SLIDE_LAYOUTS) {
+      const label = `${engine} ${layout}`;
+      const { id } = await slides.create('text', `${layout}: #1 & "data"`, undefined, layout);
+      const slide = await project.readSlide(id);
+      const logs = [];
+      const context = { signal: t.signal, log: (_stream, line) => logs.push(line), setProgress() {} };
+      const result = await builder.buildText(slide, 'test-hash', context, getEngine(engine)).catch((cause) => {
+        throw new Error(`${label}\n${logs.join('\n')}`, { cause });
+      });
+      if (engine === 'beamer') assert.doesNotMatch(logs.join('\n'), /Overfull \\[hv]box\b/i, label);
+      assert.equal(result.pageCount, 1, label);
+    }
   }
 });
 
