@@ -93,7 +93,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
             Slide {current.cursor.index + 1} / {view.count}
           </span>
           <ElapsedTimer startedAt={view.startedAt} />
-          <Button size="small" onClick={() => window.close()}>
+          <Button size="small" tone="ghost" onClick={() => window.close()}>
             Close window
           </Button>
         </div>

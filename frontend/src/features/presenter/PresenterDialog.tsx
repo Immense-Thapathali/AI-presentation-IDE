@@ -33,7 +33,7 @@ export function PresenterDialog({
     >
       <div className="presenter-dialog-heading">
         <h2 id={titleId}>{title}</h2>
-        <Button size="small" onClick={onClose}>
+        <Button size="small" tone="ghost" onClick={onClose}>
           Close
         </Button>
       </div>
