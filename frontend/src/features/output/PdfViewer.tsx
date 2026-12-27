@@ -1,6 +1,8 @@
-import { useEffect, useRef, useState, type CSSProperties } from 'react'
+import { useEffect, useRef, useState } from 'react'
+import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { acquirePdf } from './pdfCache'
+import './output.css'
 
 export interface PdfViewerProps {
   src: string
@@ -17,24 +19,6 @@ export interface PdfViewerProps {
 }
 
 const clamp = (n: number, max: number) => Math.min(Math.max(n, 1), max)
-
-const frame: CSSProperties = {
-  position: 'relative',
-  width: '100%',
-  height: '100%',
-  minHeight: 0,
-  display: 'flex',
-  flexDirection: 'column',
-}
-const navBar: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  justifyContent: 'center',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-2)',
-  color: 'var(--text-2)',
-  fontSize: 12,
-}
 
 export default function PdfViewer({
   src,
@@ -171,22 +155,15 @@ export default function PdfViewer({
   }
 
   return (
-    <div style={frame}>
+    <div className="pdf-frame">
       <div
         ref={boxRef}
-        style={{
-          flex: 1,
-          minHeight: 0,
-          display: 'flex',
-          alignItems: fit === 'width' ? 'flex-start' : 'center',
-          justifyContent: 'center',
-          overflow: fit === 'width' ? 'auto' : 'hidden',
-          background:
-            background === 'light' ? 'var(--bg-sunken)' : 'transparent',
-        }}
+        className="pdf-box"
+        data-fit={fit}
+        data-background={background}
       >
         {error ? (
-          <div role="alert" style={{ color: 'var(--error)', padding: 16 }}>
+          <div role="alert" className="pdf-error">
             {error.message}
           </div>
         ) : (
@@ -194,44 +171,38 @@ export default function PdfViewer({
             ref={canvasRef}
             role="img"
             aria-label={`${ariaLabel} ${current}${numPages ? ` of ${numPages}` : ''}`}
-            style={{
-              background: '#fff',
-              boxShadow: '0 0 0 1px var(--border-hairline)',
-              visibility: doc ? 'visible' : 'hidden',
-            }}
+            className="pdf-page"
+            style={{ visibility: doc ? 'visible' : 'hidden' }}
           />
         )}
         {!doc && !error ? (
-          <span
-            role="status"
-            style={{ position: 'absolute', color: 'var(--text-3)' }}
-          >
+          <span role="status" className="pdf-loading output-skeleton">
             Loading PDF…
           </span>
         ) : null}
       </div>
       {controls && numPages > 0 ? (
-        <div style={navBar}>
+        <div className="pdf-nav">
           <button
             type="button"
-            className="button button-secondary button-small"
             onClick={() => go(current - 1)}
             disabled={current <= 1}
             aria-label="Previous page"
+            title="Previous page"
           >
-            ‹ Prev
+            <ChevronLeft size={16} aria-hidden="true" />
           </button>
           <span aria-live="polite">
             Page {current} / {numPages}
           </span>
           <button
             type="button"
-            className="button button-secondary button-small"
             onClick={() => go(current + 1)}
             disabled={current >= numPages}
             aria-label="Next page"
+            title="Next page"
           >
-            Next ›
+            <ChevronRight size={16} aria-hidden="true" />
           </button>
         </div>
       ) : null}

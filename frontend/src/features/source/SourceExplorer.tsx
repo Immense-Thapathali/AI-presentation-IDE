@@ -1,19 +1,26 @@
 import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
 import {
   ChevronDown,
+  ChevronRight,
   ChevronUp,
+  CircleCheck,
+  CircleDashed,
+  CircleX,
   Copy,
   FileText,
   Film,
   Folder,
   FolderOpen,
   GripVertical,
+  History,
+  LoaderCircle,
   Plus,
   Trash2,
 } from 'lucide-react'
 import type { FileNode, SlideSummary, SlideType } from '../../api'
-import { Badge, Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
+import { Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
 import { useWorkspaceStore } from '../../store/workspace'
+import { fileKind } from './fileIcon'
 import { SlideThumbnail } from './SlideThumbnail'
 import { useSourceWorkspace } from './useSourceWorkspace'
 import './source.css'
@@ -80,12 +87,25 @@ function normalise(root: FileNode | null): TreeEntry[] {
   return top
 }
 
-const statusLabel: Record<SlideSummary['status'], string> = {
-  'never-built': 'Never built',
-  stale: 'Stale',
-  building: 'Building',
-  ready: 'Ready',
-  failed: 'Failed',
+const statusMeta: Record<
+  SlideSummary['status'],
+  { label: string; Icon: typeof CircleCheck }
+> = {
+  'never-built': { label: 'Never built', Icon: CircleDashed },
+  stale: { label: 'Stale', Icon: History },
+  building: { label: 'Building', Icon: LoaderCircle },
+  ready: { label: 'Ready', Icon: CircleCheck },
+  failed: { label: 'Failed', Icon: CircleX },
+}
+
+function SlideStatusChip({ status }: { status: SlideSummary['status'] }) {
+  const { label, Icon } = statusMeta[status]
+  return (
+    <span className={`source-status source-status-${status}`}>
+      <Icon size={11} aria-hidden="true" />
+      {label}
+    </span>
+  )
 }
 
 function hasVisibleEntry(
@@ -178,6 +198,9 @@ function TreeRows({
     >
       {entries.map((entry) => {
         const isOpen = expanded.has(entry.path)
+        const { Icon, kind } = fileKind(entry.name)
+        const FolderIcon = isOpen ? FolderOpen : Folder
+        const Chevron = isOpen ? ChevronDown : ChevronRight
         return (
           <li
             key={entry.path}
@@ -188,7 +211,7 @@ function TreeRows({
             <button
               type="button"
               className="source-tree-row"
-              style={{ paddingLeft: 8 + depth * 12 }}
+              data-kind={entry.directory ? 'folder' : kind}
               data-active={entry.path === activePath}
               tabIndex={entry.path === focusPath ? 0 : -1}
               onFocus={() => setFocusPath(entry.path)}
@@ -199,15 +222,21 @@ function TreeRows({
               }}
             >
               {entry.directory ? (
-                isOpen ? (
-                  <FolderOpen size={14} aria-hidden="true" />
-                ) : (
-                  <Folder size={14} aria-hidden="true" />
-                )
+                <>
+                  <Chevron
+                    size={12}
+                    className="source-chevron"
+                    aria-hidden="true"
+                  />
+                  <FolderIcon size={14} aria-hidden="true" />
+                </>
               ) : (
-                <FileText size={14} aria-hidden="true" />
+                <>
+                  <span className="source-chevron" />
+                  <Icon size={14} aria-hidden="true" />
+                </>
               )}
-              <span>{entry.name}</span>
+              <span className="source-tree-name">{entry.name}</span>
             </button>
             {entry.directory && isOpen && (
               <TreeRows
@@ -342,12 +371,21 @@ export function SourceExplorer({
               role="toolbar"
               aria-label="Slide actions"
             >
-              <Button size="small" onClick={() => setCreating('text')}>
+              <Button
+                size="small"
+                title="New text slide"
+                onClick={() => setCreating('text')}
+              >
                 <Plus size={12} aria-hidden="true" /> Text
               </Button>
-              <Button size="small" onClick={() => setCreating('video')}>
+              <Button
+                size="small"
+                title="New video slide"
+                onClick={() => setCreating('video')}
+              >
                 <Plus size={12} aria-hidden="true" /> Video
               </Button>
+              <span className="source-toolbar-spacer" />
               <IconButton
                 label="Duplicate slide"
                 disabled={!selected}
@@ -416,11 +454,6 @@ export function SourceExplorer({
                         setOverId(null)
                       }}
                     >
-                      <GripVertical
-                        size={12}
-                        className="source-grip"
-                        aria-hidden="true"
-                      />
                       <button
                         type="button"
                         className="source-slide"
@@ -436,29 +469,40 @@ export function SourceExplorer({
                         onKeyDown={(e) => onRowKey(e, slide, index)}
                       >
                         <span className="source-slide-index">{index + 1}</span>
-                        {slide.type === 'video' ? (
-                          <Film size={14} aria-label="Video slide" />
-                        ) : (
-                          <FileText size={14} aria-label="Text slide" />
-                        )}
-                        <SlideThumbnail
-                          key={buildId ?? slide.id}
-                          slide={slide}
-                          buildId={buildId}
-                        />
-                        <span className="source-slide-title">
-                          {slide.title}
+                        <span className="source-card">
+                          <SlideThumbnail
+                            key={buildId ?? slide.id}
+                            slide={slide}
+                            buildId={buildId}
+                          />
+                          <span className="source-slide-heading">
+                            {slide.type === 'video' ? (
+                              <Film size={13} aria-label="Video slide" />
+                            ) : (
+                              <FileText size={13} aria-label="Text slide" />
+                            )}
+                            <span
+                              className="source-slide-title"
+                              title={slide.title}
+                            >
+                              {slide.title}
+                            </span>
+                          </span>
+                          <span className="source-slide-meta">
+                            <SlideStatusChip status={slide.status} />
+                            {slide.depth !== 'core' && (
+                              <span className="source-depth">
+                                {slide.depth}
+                              </span>
+                            )}
+                          </span>
                         </span>
-                        <span
-                          className={`source-status source-status-${slide.status}`}
-                          role="img"
-                          aria-label={statusLabel[slide.status]}
-                          title={statusLabel[slide.status]}
-                        />
-                        {slide.depth !== 'core' && (
-                          <Badge tone="muted">{slide.depth}</Badge>
-                        )}
                       </button>
+                      <GripVertical
+                        size={12}
+                        className="source-grip"
+                        aria-hidden="true"
+                      />
                     </li>
                   )
                 })}

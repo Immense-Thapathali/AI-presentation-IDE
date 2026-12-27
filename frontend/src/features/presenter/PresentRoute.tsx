@@ -33,6 +33,29 @@ import './presenter.css'
 
 const first = { index: 0, page: 1 }
 const emptyStrokes: Stroke[] = []
+const IDLE_MS = 3000
+
+/** True once the pointer has rested, so on-screen controls can fade away. */
+function useIdle() {
+  const [idle, setIdle] = useState(false)
+  useEffect(() => {
+    let timer = window.setTimeout(() => setIdle(true), IDLE_MS)
+    const wake = (event: Event) => {
+      // Slide navigation keys keep the stage clean; Tab reveals the controls.
+      if (event instanceof KeyboardEvent && event.key !== 'Tab') return
+      window.clearTimeout(timer)
+      setIdle(false)
+      timer = window.setTimeout(() => setIdle(true), IDLE_MS)
+    }
+    const events = ['pointermove', 'pointerdown', 'keydown'] as const
+    events.forEach((name) => window.addEventListener(name, wake))
+    return () => {
+      window.clearTimeout(timer)
+      events.forEach((name) => window.removeEventListener(name, wake))
+    }
+  }, [])
+  return idle
+}
 
 function goToWorkspace() {
   navigate('/workspace')
@@ -46,7 +69,7 @@ export function PresentRoute({
   const deck = getPresentation()
   if (!deck?.slides.length) {
     return (
-      <main className="presenter-shell presenter-standby">
+      <main className="presenter-shell presenter-standby" data-theme="graphite">
         <p className="presenter-section-label">Presentation</p>
         <h1>No presentation is running</h1>
         <p className="presenter-muted">
@@ -74,6 +97,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   const [fullscreen, setFullscreen] = useState(() =>
     Boolean(document.fullscreenElement),
   )
+  const idle = useIdle()
   const media = useRef<HTMLDivElement>(null)
   const exited = useRef(false)
   const { slides } = deck
@@ -343,9 +367,10 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
 
   return (
     <main
-      className={`presenter-shell presenter-audience${blackout ? ' is-blackout' : ''}`}
+      className={`presenter-shell presenter-audience${blackout ? ' is-blackout' : ''}${idle && !notice ? ' is-idle' : ''}`}
+      data-theme="graphite"
     >
-      <header className="presenter-bar">
+      <header className="presenter-bar presenter-header">
         <div className="presenter-identity">
           <span className="presenter-section-label">Presentation</span>
           <h1>{deck.title}</h1>
@@ -434,7 +459,6 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           </Button>
         </div>
         <div className="presenter-controls">
-          {showTimer && <ElapsedTimer startedAt={deck.startedAt} />}
           <Button
             size="small"
             aria-pressed={showTimer}
@@ -467,6 +491,16 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           </span>
         </div>
       </footer>
+      {showTimer && (
+        <div className="presenter-timer-pill">
+          <ElapsedTimer startedAt={deck.startedAt} />
+        </div>
+      )}
+      <div className="presenter-progress" aria-hidden="true">
+        <span
+          style={{ width: `${((cursor.index + 1) / slides.length) * 100}%` }}
+        />
+      </div>
       {blackout && (
         <button
           className="presenter-blackout-screen"

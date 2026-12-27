@@ -6,7 +6,15 @@ import {
   useImperativeHandle,
   useRef,
 } from 'react'
-import { Circle, X } from 'lucide-react'
+import {
+  AlertTriangle,
+  Circle,
+  CircleX,
+  FileWarning,
+  FileX,
+  Save,
+  X,
+} from 'lucide-react'
 import {
   EditorState,
   RangeSet,
@@ -24,16 +32,16 @@ import {
   lineNumbers,
 } from '@codemirror/view'
 import {
-  defaultHighlightStyle,
   bracketMatching,
   indentOnInput,
   syntaxHighlighting,
 } from '@codemirror/language'
 import { defaultKeymap, history, historyKeymap } from '@codemirror/commands'
-import { oneDarkHighlightStyle } from '@codemirror/theme-one-dark'
 import type { Diagnostic } from '../../api'
 import { settingsStore } from '../commands/settingsStore'
 import { EmptyState, Skeleton } from '../../ui'
+import { sourceHighlight, sourceTheme } from './editorTheme'
+import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
 import {
   isDirty,
@@ -100,35 +108,6 @@ const markerField = StateField.define<RangeSet<GutterMarker>>({
       if (effect.is(setMarkers)) return buildMarkers(tr.state, effect.value)
     return tr.docChanged ? value.map(tr.changes) : value
   },
-})
-
-const theme = EditorView.theme({
-  '&': {
-    height: '100%',
-    backgroundColor: 'var(--bg-editor)',
-    color: 'var(--text-1)',
-    fontSize: 'var(--editor-font-size, 13px)',
-  },
-  '.cm-scroller': { fontFamily: 'var(--font-mono)', lineHeight: '1.6' },
-  '.cm-content': { caretColor: 'var(--accent)' },
-  '.cm-cursor': { borderLeftColor: 'var(--accent)' },
-  '&.cm-focused': { outline: '2px solid var(--accent)', outlineOffset: '-2px' },
-  '.cm-gutters': {
-    backgroundColor: 'var(--bg-editor)',
-    color: 'var(--text-3)',
-    borderRight: '1px solid var(--border-hairline)',
-  },
-  '.cm-activeLine': { backgroundColor: 'var(--bg-hover)' },
-  '.cm-activeLineGutter': {
-    backgroundColor: 'var(--bg-hover)',
-    color: 'var(--text-1)',
-  },
-  '&.cm-focused .cm-selectionBackground, .cm-selectionBackground, ::selection':
-    {
-      backgroundColor: 'var(--selection)',
-    },
-  '.cm-source-diagnostics': { width: '14px' },
-  '.cm-jump-line': { backgroundColor: 'var(--accent-tint)' },
 })
 
 const baseName = (path: string) => path.split('/').at(-1) ?? path
@@ -231,11 +210,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               drawSelection(),
               indentOnInput(),
               bracketMatching(),
-              syntaxHighlighting(
-                document.documentElement.dataset.theme === 'paper'
-                  ? defaultHighlightStyle
-                  : oneDarkHighlightStyle,
-              ),
+              syntaxHighlighting(sourceHighlight),
               EditorState.tabSize.of(2),
               EditorView.contentAttributes.of({
                 'aria-label': `Source editor: ${path}`,
@@ -261,7 +236,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                     .setContent(p, update.state.doc.toString())
                 }
               }),
-              theme,
+              sourceTheme,
               language,
             ],
           })
@@ -342,11 +317,14 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               const count = forPath(path).filter(
                 (d) => d.severity === 'error',
               ).length
+              const { Icon, kind } = fileKind(path)
               return (
                 <div
                   key={path}
                   className="source-tab"
                   data-active={path === activePath}
+                  data-dirty={dirty}
+                  data-kind={kind}
                 >
                   <button
                     type="button"
@@ -383,6 +361,11 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                     }}
                     onAuxClick={(e) => e.button === 1 && close(path)}
                   >
+                    <Icon
+                      size={13}
+                      className="source-tab-icon"
+                      aria-hidden="true"
+                    />
                     <span>{baseName(path)}</span>
                     {count > 0 && (
                       <span
@@ -413,6 +396,15 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               )
             })}
           </div>
+        </div>
+        <div className="source-editbar">
+          <nav className="source-breadcrumb" aria-label="File path">
+            {activePath?.split('/').map((part, index, parts) => (
+              <span key={index} data-leaf={index === parts.length - 1}>
+                {part}
+              </span>
+            ))}
+          </nav>
           <label className="source-autosave">
             <input
               type="checkbox"
@@ -426,18 +418,36 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           <button
             type="button"
             className="source-save"
+            title="Save (Ctrl/⌘+S)"
             disabled={!isDirty(active) || active?.saving || !!conflict}
             onClick={() => void ws.save()}
           >
+            <Save size={13} aria-hidden="true" />
             {active?.saving ? 'Saving…' : 'Save'}
           </button>
         </div>
         {conflict && activePath && (
-          <div className="source-banner source-conflict" role="alert">
-            <span>
-              {conflict.content === null
-                ? `${baseName(activePath)} was deleted outside Paper OS. Your version is preserved.`
-                : `${baseName(activePath)} changed outside Paper OS. Choose which version to keep.`}
+          <div
+            className="source-banner source-conflict"
+            data-deleted={conflict.content === null}
+            role="alert"
+          >
+            {conflict.content === null ? (
+              <FileX size={18} aria-hidden="true" />
+            ) : (
+              <FileWarning size={18} aria-hidden="true" />
+            )}
+            <span className="source-banner-text">
+              <strong>
+                {conflict.content === null
+                  ? 'File deleted on disk'
+                  : 'File changed on disk'}
+              </strong>
+              <span>
+                {conflict.content === null
+                  ? `${baseName(activePath)} was deleted outside Paper OS. Your version is preserved.`
+                  : `${baseName(activePath)} changed outside Paper OS. Choose which version to keep.`}
+              </span>
             </span>
             <div className="source-conflict-actions">
               {conflict.content === null ? (
@@ -447,6 +457,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                   </button>
                   <button
                     type="button"
+                    className="is-primary"
                     onClick={() => ws.keepLocal(activePath)}
                   >
                     Restore my version
@@ -462,6 +473,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
                   </button>
                   <button
                     type="button"
+                    className="is-primary"
                     onClick={() => ws.keepLocal(activePath)}
                   >
                     Keep my version
@@ -473,7 +485,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
         )}
         {ws.message && (
           <div className="source-banner" role="alert">
-            {ws.message}
+            <CircleX size={16} aria-hidden="true" />
+            <span className="source-banner-text">{ws.message}</span>
             <button type="button" onClick={() => ws.setMessage(null)}>
               Dismiss
             </button>
@@ -498,7 +511,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           {active?.loading && <Skeleton />}
           {active?.error && (
             <div className="source-banner" role="alert">
-              {active.error}
+              <AlertTriangle size={16} aria-hidden="true" />
+              <span className="source-banner-text">{active.error}</span>
               <button
                 type="button"
                 onClick={() => void ws.openFile({ path: active.path })}

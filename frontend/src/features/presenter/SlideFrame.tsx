@@ -45,6 +45,7 @@ export function SlideFrame({
         onError={() => setFailed(true)}
         fit="contain"
         controls={false}
+        background="transparent"
         ariaLabel={`${slide.title}, page`}
       />
     )

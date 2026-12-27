@@ -1,4 +1,14 @@
-import { useState, type CSSProperties, type ReactNode } from 'react'
+import { useState, type ReactNode } from 'react'
+import {
+  AlertTriangle,
+  CircleDashed,
+  CircleX,
+  FileText,
+  Film,
+  History,
+  LoaderCircle,
+  MousePointerClick,
+} from 'lucide-react'
 import type { SlideSummary, VideoQuality } from '../../api'
 import { Badge, Button, EmptyState } from '../../ui'
 import {
@@ -8,6 +18,7 @@ import {
   type BuildCheck,
 } from './artifacts'
 import { LazyPdfViewer } from './LazyPdfViewer'
+import './output.css'
 
 export interface PreviewPaneProps {
   slide: SlideSummary | null
@@ -26,24 +37,6 @@ export interface PreviewPaneProps {
   onError?: (error: Error) => void
 }
 
-const bar: CSSProperties = {
-  display: 'flex',
-  flexWrap: 'wrap',
-  alignItems: 'center',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-2) var(--space-3)',
-  borderBottom: '1px solid var(--border-hairline)',
-}
-const banner = (tone: 'warn' | 'error'): CSSProperties => ({
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-2) var(--space-3)',
-  background: `var(--${tone}-tint)`,
-  color: `var(--${tone})`,
-  borderBottom: '1px solid var(--border-hairline)',
-})
-
 function Banner({
   tone,
   children,
@@ -51,9 +44,39 @@ function Banner({
   tone: 'warn' | 'error'
   children: ReactNode
 }) {
+  const Icon = tone === 'error' ? AlertTriangle : History
   return (
-    <div role={tone === 'error' ? 'alert' : 'status'} style={banner(tone)}>
+    <div
+      role={tone === 'error' ? 'alert' : 'status'}
+      className={`output-banner output-banner-${tone}`}
+    >
+      <Icon size={15} aria-hidden="true" />
       {children}
+    </div>
+  )
+}
+
+function Placeholder({
+  status,
+  children,
+}: {
+  status?: SlideSummary['status']
+  children: ReactNode
+}) {
+  const Icon =
+    status === 'failed'
+      ? CircleX
+      : status === 'building'
+        ? LoaderCircle
+        : status
+          ? CircleDashed
+          : MousePointerClick
+  return (
+    <div className="output-stage">
+      <div className="output-placeholder" data-status={status}>
+        <Icon size={26} strokeWidth={1.4} aria-hidden="true" />
+        {children}
+      </div>
     </div>
   )
 }
@@ -83,10 +106,14 @@ export function PreviewPane({
 
   if (!slide) {
     return (
-      <EmptyState
-        title="No slide selected"
-        detail="Select a slide to see its built output."
-      />
+      <div className="output-preview">
+        <Placeholder>
+          <EmptyState
+            title="No slide selected"
+            detail="Select a slide to see its built output."
+          />
+        </Placeholder>
+      </div>
     )
   }
   const fail = (e: Error) => {
@@ -94,9 +121,11 @@ export function PreviewPane({
     onError?.(e)
   }
 
+  const TypeIcon = slide.type === 'video' ? Film : FileText
   const header = (
-    <div style={bar}>
-      <strong style={{ flex: 1, minWidth: 0 }}>{slide.title}</strong>
+    <div className="output-header">
+      <TypeIcon size={15} className="output-type" aria-hidden="true" />
+      <strong title={slide.title}>{slide.title}</strong>
       {savedOutput?.mock ? <Badge tone="warning">Mock output</Badge> : null}
       {slide.status === 'stale' ? <Badge tone="stale">Stale</Badge> : null}
       {slide.status === 'building' ? (
@@ -109,6 +138,7 @@ export function PreviewPane({
           onClick={() => onShowDiagnostics?.(slide.id)}
           disabled={!onShowDiagnostics}
         >
+          <AlertTriangle size={12} aria-hidden="true" />
           {diagnosticCount} problem{diagnosticCount === 1 ? '' : 's'}
         </Button>
       ) : null}
@@ -117,40 +147,44 @@ export function PreviewPane({
 
   if (!savedOutput) {
     return (
-      <div style={{ display: 'flex', flexDirection: 'column', height: '100%' }}>
+      <div className="output-preview">
         {header}
         {checkingOutput ? (
-          <div role="status" style={bar}>
-            Checking saved build output…
+          <div className="output-stage">
+            <div role="status" className="output-skeleton">
+              Checking saved build output…
+            </div>
           </div>
         ) : output === 'unavailable' ? (
           <Banner tone="error">Could not check saved build output.</Banner>
         ) : (
-          <EmptyState
-            title={
-              slide.status === 'never-built'
-                ? 'Not built yet'
-                : slide.status === 'building'
-                  ? 'Build in progress'
-                  : 'No saved build output'
-            }
-            detail={
-              slide.status === 'building'
-                ? 'Output appears after a successful build.'
-                : 'Build this slide to see its output.'
-            }
-            action={
-              onBuild && slide.status !== 'building' ? (
-                <Button
-                  tone="primary"
-                  disabled={busy}
-                  onClick={() => onBuild(slide.id)}
-                >
-                  Build slide
-                </Button>
-              ) : undefined
-            }
-          />
+          <Placeholder status={slide.status}>
+            <EmptyState
+              title={
+                slide.status === 'never-built'
+                  ? 'Not built yet'
+                  : slide.status === 'building'
+                    ? 'Build in progress'
+                    : 'No saved build output'
+              }
+              detail={
+                slide.status === 'building'
+                  ? 'Output appears after a successful build.'
+                  : 'Build this slide to see its output.'
+              }
+              action={
+                onBuild && slide.status !== 'building' ? (
+                  <Button
+                    tone="primary"
+                    disabled={busy}
+                    onClick={() => onBuild(slide.id)}
+                  >
+                    Build slide
+                  </Button>
+                ) : undefined
+              }
+            />
+          </Placeholder>
         )}
       </div>
     )
@@ -188,75 +222,43 @@ export function PreviewPane({
   } else {
     const { quality, version } = savedOutput
     body = (
-      <div
-        style={{
-          display: 'flex',
-          flexDirection: 'column',
-          gap: 'var(--space-3)',
-          padding: 'var(--space-3)',
-          overflow: 'auto',
-          height: '100%',
-          minHeight: 0,
-          minWidth: 0,
-          boxSizing: 'border-box',
-        }}
-      >
+      <div className="output-video">
         <div
+          className="output-video-viewport"
           data-testid="preview-video-viewport"
-          style={{
-            display: 'flex',
-            flex: '1 1 0%',
-            alignItems: 'center',
-            justifyContent: 'center',
-            minHeight: 120,
-            minWidth: 0,
-            overflow: 'hidden',
-          }}
+          style={{ flex: '1 1 0%', minHeight: 120, overflow: 'hidden' }}
         >
-          <video
-            key={`${slide.id}:${version}`}
-            controls
-            preload="metadata"
-            poster={poster}
-            src={mediaUrl}
-            style={{
-              width: '100%',
-              height: '100%',
-              maxWidth: '100%',
-              maxHeight: '100%',
-              minWidth: 0,
-              minHeight: 0,
-              objectFit: 'contain',
-              background: '#000',
-              borderRadius: 4,
-            }}
-            onError={() =>
-              fail(new Error(`Could not load the ${quality} quality video`))
-            }
-          />
+          <div className="output-video-frame">
+            <video
+              key={`${slide.id}:${version}`}
+              controls
+              preload="metadata"
+              poster={poster}
+              src={mediaUrl}
+              style={{
+                width: '100%',
+                height: '100%',
+                maxWidth: '100%',
+                maxHeight: '100%',
+                minWidth: 0,
+                minHeight: 0,
+                objectFit: 'contain',
+              }}
+              onError={() =>
+                fail(new Error(`Could not load the ${quality} quality video`))
+              }
+            />
+          </div>
         </div>
-        {caption ? (
-          <p style={{ flex: '0 0 auto', margin: 0, overflowWrap: 'anywhere' }}>
-            {caption}
-          </p>
-        ) : null}
-        <div
-          style={{
-            display: 'flex',
-            flex: '0 0 auto',
-            flexWrap: 'wrap',
-            gap: 'var(--space-2)',
-            alignItems: 'center',
-            minWidth: 0,
-          }}
-        >
+        {caption ? <p className="output-caption">{caption}</p> : null}
+        <div className="output-video-actions">
           <Badge tone={quality === 'high' ? 'complete' : 'muted'}>
             {quality === 'high' ? 'High quality' : 'Low quality'}
           </Badge>
           {slide.status === 'ready' && slide.verified ? (
             <Badge tone="verified">Verified</Badge>
           ) : null}
-          <span style={{ flex: 1 }} />
+          <span className="output-spacer" />
           <Button
             size="small"
             disabled={busy || !onVerifyVideo || slide.status !== 'ready'}
@@ -289,19 +291,13 @@ export function PreviewPane({
   }
 
   return (
-    <div
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-        background: 'var(--bg-panel)',
-      }}
-    >
+    <div className="output-preview">
       {header}
       {slide.status === 'stale' ? (
         <Banner tone="warn">
-          Source changed since the last build. Showing the previous output.
+          <span>
+            Source changed since the last build. Showing the previous output.
+          </span>
           {onBuild ? (
             <Button
               size="small"
@@ -315,11 +311,17 @@ export function PreviewPane({
       ) : null}
       {slide.status === 'failed' ? (
         <Banner tone="error">
-          The last build failed. Showing the last successful output, if any.
+          <span>
+            The last build failed. Showing the last successful output, if any.
+          </span>
         </Banner>
       ) : null}
-      {loadError ? <Banner tone="error">{loadError.message}</Banner> : null}
-      <div style={{ flex: 1, minHeight: 0 }}>{body}</div>
+      {loadError ? (
+        <Banner tone="error">
+          <span>{loadError.message}</span>
+        </Banner>
+      ) : null}
+      <div className="output-body">{body}</div>
     </div>
   )
 }

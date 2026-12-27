@@ -7,7 +7,7 @@ export function LazyPdfViewer(props: PdfViewerProps) {
   return (
     <Suspense
       fallback={
-        <div role="status" style={{ padding: 16, color: 'var(--text-3)' }}>
+        <div role="status" className="pdf-loading output-skeleton">
           Loading viewer…
         </div>
       }

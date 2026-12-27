@@ -1,7 +1,16 @@
-import { useId, useMemo, useState, type CSSProperties } from 'react'
+import { useId, useMemo, useState } from 'react'
+import {
+  AlertTriangle,
+  CircleX,
+  Info,
+  LoaderCircle,
+  Square,
+} from 'lucide-react'
 import type { Diagnostic, Health, Job } from '../../api/types'
 import { Badge, Button, EmptyState, Tabs } from '../../ui'
 import { logLevel, type ConsoleLogLine, type LogLevel } from './logLevel'
+import './output.css'
+import './console.css'
 
 export type { ConsoleLogLine, LogLevel }
 export type ConsoleTab = 'log' | 'problems' | 'jobs' | 'toolchain'
@@ -19,19 +28,6 @@ export interface BuildConsoleProps {
   onJumpToProblem?: (diagnostic: Diagnostic) => void
 }
 
-const mono: CSSProperties = { fontFamily: 'var(--font-mono)', fontSize: 12 }
-const row: CSSProperties = {
-  display: 'flex',
-  alignItems: 'center',
-  gap: 'var(--space-2)',
-  padding: 'var(--space-1) var(--space-3)',
-  borderBottom: '1px solid var(--border-hairline)',
-}
-const levelColor: Record<LogLevel, string> = {
-  info: 'var(--text-2)',
-  warn: 'var(--warn)',
-  error: 'var(--error)',
-}
 const tabLabels: Record<ConsoleTab, string> = {
   log: 'Build log',
   problems: 'Problems',
@@ -44,7 +40,18 @@ const logFilters = [
   { value: 'warn', label: 'Warn' },
   { value: 'error', label: 'Error' },
 ] as const
+const severityIcons = { error: CircleX, warning: AlertTriangle, info: Info }
 const active = (j: Job) => j.status === 'queued' || j.status === 'running'
+
+function jobTiming({ startedAt, finishedAt }: Job) {
+  if (!startedAt) return null
+  const start = new Date(startedAt)
+  if (Number.isNaN(start.getTime())) return null
+  const time = start.toLocaleTimeString([], { hour12: false })
+  if (!finishedAt) return time
+  const seconds = (new Date(finishedAt).getTime() - start.getTime()) / 1000
+  return `${time} · ${seconds.toFixed(1)}s`
+}
 
 export function BuildConsole({
   jobs,
@@ -67,15 +74,17 @@ export function BuildConsole({
     onTabChange?.(next)
   }
 
-  const visibleLogs = useMemo(
-    () =>
-      logs.filter(
-        (l) =>
-          (filter === 'all' || logLevel(l) === filter) &&
-          (!jobFilter || l.jobId === jobFilter),
-      ),
-    [logs, filter, jobFilter],
+  const jobLogs = useMemo(
+    () => logs.filter((l) => !jobFilter || l.jobId === jobFilter),
+    [logs, jobFilter],
   )
+  const counts = useMemo(() => {
+    const c = { all: jobLogs.length, info: 0, warn: 0, error: 0 }
+    for (const l of jobLogs) c[logLevel(l)] += 1
+    return c
+  }, [jobLogs])
+  const visibleLogs =
+    filter === 'all' ? jobLogs : jobLogs.filter((l) => logLevel(l) === filter)
   const problemCount = diagnostics.filter((d) => d.severity !== 'info').length
   const activeJobs = jobs.filter(active).length
 
@@ -90,16 +99,7 @@ export function BuildConsole({
   }))
 
   return (
-    <section
-      aria-label="Build console"
-      style={{
-        display: 'flex',
-        flexDirection: 'column',
-        height: '100%',
-        minHeight: 0,
-        background: 'var(--bg-panel)',
-      }}
-    >
+    <section aria-label="Build console" className="build-console">
       <Tabs
         items={items}
         value={current}
@@ -110,10 +110,14 @@ export function BuildConsole({
       >
         {current === 'log' ? (
           <>
-            <div style={row}>
-              <div className="tabs" role="radiogroup" aria-label="Log level">
+            <div className="console-toolbar">
+              <div
+                className="console-chips"
+                role="radiogroup"
+                aria-label="Log level"
+              >
                 {logFilters.map(({ value, label }) => (
-                  <label key={value} className="log-level-filter">
+                  <label key={value} data-level={value}>
                     <input
                       className="sr-only"
                       type="radio"
@@ -121,7 +125,9 @@ export function BuildConsole({
                       checked={filter === value}
                       onChange={() => setFilter(value)}
                     />
-                    <span>{label}</span>
+                    <span>
+                      {label} <small>{counts[value]}</small>
+                    </span>
                   </label>
                 ))}
               </div>
@@ -140,25 +146,24 @@ export function BuildConsole({
               </select>
             </div>
             {visibleLogs.length === 0 ? (
-              <EmptyState
-                title="No log output"
-                detail={
-                  logs.length
-                    ? 'No lines match the current filters.'
-                    : 'Build output will appear here.'
-                }
-              />
+              <div className="console-empty">
+                <EmptyState
+                  title="No log output"
+                  detail={
+                    logs.length
+                      ? 'No lines match the current filters.'
+                      : 'Build output will appear here.'
+                  }
+                />
+              </div>
             ) : (
-              <ol style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+              <ol className="console-log">
                 {visibleLogs.map((l) => {
                   const lv = logLevel(l)
                   return (
-                    <li
-                      key={l.id}
-                      style={{ ...mono, ...row, color: levelColor[lv] }}
-                    >
-                      <span style={{ width: 44 }}>{lv.toUpperCase()}</span>
-                      <span style={{ whiteSpace: 'pre-wrap' }}>{l.line}</span>
+                    <li key={l.id} data-level={lv}>
+                      <span className="console-level">{lv.toUpperCase()}</span>
+                      <span className="console-line">{l.line}</span>
                     </li>
                   )
                 })}
@@ -169,47 +174,35 @@ export function BuildConsole({
 
         {current === 'problems' ? (
           diagnostics.length === 0 ? (
-            <EmptyState title="No problems" detail="Diagnostics are clear." />
+            <div className="console-empty">
+              <EmptyState title="No problems" detail="Diagnostics are clear." />
+            </div>
           ) : (
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+            <ul className="console-list">
               {diagnostics.map((d) => {
                 const jumpable = Boolean(d.file) && Boolean(onJumpToProblem)
+                const Icon = severityIcons[d.severity]
                 return (
                   <li key={d.id}>
                     <button
                       type="button"
+                      className="console-problem"
+                      data-severity={d.severity}
                       disabled={!jumpable}
                       onClick={() => onJumpToProblem?.(d)}
-                      style={{
-                        ...row,
-                        width: '100%',
-                        textAlign: 'left',
-                        background: 'none',
-                        border: 0,
-                        color: 'var(--text-1)',
-                        cursor: jumpable ? 'pointer' : 'default',
-                      }}
                     >
-                      <span
-                        style={{
-                          color:
-                            d.severity === 'error'
-                              ? 'var(--error)'
-                              : d.severity === 'warning'
-                                ? 'var(--warn)'
-                                : 'var(--text-3)',
-                          width: 56,
-                        }}
-                      >
-                        {d.severity}
-                      </span>
-                      <span style={{ flex: 1 }}>{d.message}</span>
-                      <span style={{ ...mono, color: 'var(--text-3)' }}>
-                        {d.source}
-                        {d.file
-                          ? ` · ${d.file}${d.line ? `:${d.line}${d.column ? `:${d.column}` : ''}` : ''}`
-                          : ''}
-                      </span>
+                      <Icon size={14} aria-hidden="true" />
+                      <span className="sr-only">{d.severity}: </span>
+                      <span className="console-message">{d.message}</span>
+                      <span className="console-source">{d.source}</span>
+                      {d.file ? (
+                        <span className="console-location">
+                          {d.file}
+                          {d.line
+                            ? `:${d.line}${d.column ? `:${d.column}` : ''}`
+                            : ''}
+                        </span>
+                      ) : null}
                     </button>
                   </li>
                 )
@@ -220,24 +213,38 @@ export function BuildConsole({
 
         {current === 'jobs' ? (
           jobs.length === 0 ? (
-            <EmptyState
-              title="No jobs"
-              detail="Builds and renders show here."
-            />
+            <div className="console-empty">
+              <EmptyState
+                title="No jobs"
+                detail="Builds and renders show here."
+              />
+            </div>
           ) : (
-            <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+            <ul className="console-list">
               {jobs.map((j) => (
-                <li key={j.id} style={row}>
-                  <span style={{ flex: 1 }}>
-                    {j.kind}
-                    {j.slideId ? ` · ${j.slideId}` : ''}
-                    {j.quality ? ` · ${j.quality}` : ''}
+                <li key={j.id} className="console-job" data-status={j.status}>
+                  <span className="console-job-name">
+                    {j.status === 'running' ? (
+                      <LoaderCircle
+                        size={13}
+                        className="console-spin"
+                        aria-hidden="true"
+                      />
+                    ) : null}
+                    <strong>{j.kind}</strong>
+                    <span>
+                      {[j.slideId, j.quality].filter(Boolean).join(' · ')}
+                    </span>
                   </span>
+                  <span className="console-timing">{jobTiming(j)}</span>
                   <progress
                     value={j.progress}
                     max={1}
                     aria-label={`Progress for ${j.id}`}
                   />
+                  <span className="console-percent" aria-hidden="true">
+                    {Math.round(j.progress * 100)}%
+                  </span>
                   <Badge
                     tone={
                       j.status === 'succeeded'
@@ -251,16 +258,19 @@ export function BuildConsole({
                   >
                     {j.status}
                   </Badge>
-                  {active(j) ? (
-                    <Button
-                      size="small"
-                      tone="danger"
-                      disabled={!onCancelJob}
-                      onClick={() => onCancelJob?.(j.id)}
-                    >
-                      Cancel
-                    </Button>
-                  ) : null}
+                  <span className="console-job-action">
+                    {active(j) ? (
+                      <Button
+                        size="small"
+                        tone="danger"
+                        disabled={!onCancelJob}
+                        onClick={() => onCancelJob?.(j.id)}
+                      >
+                        <Square size={10} aria-hidden="true" />
+                        Cancel
+                      </Button>
+                    ) : null}
+                  </span>
                 </li>
               ))}
             </ul>
@@ -269,36 +279,39 @@ export function BuildConsole({
 
         {current === 'toolchain' ? (
           toolchainError ? (
-            <div role="alert" style={{ ...row, color: 'var(--error)' }}>
+            <div role="alert" className="console-note" data-tone="error">
+              <CircleX size={14} aria-hidden="true" />
               Toolchain status unavailable: {toolchainError}
             </div>
           ) : !toolchain ? (
-            <div role="status" style={{ ...row, color: 'var(--text-3)' }}>
+            <div role="status" className="console-note">
+              <LoaderCircle
+                size={14}
+                className="console-spin"
+                aria-hidden="true"
+              />
               Checking toolchain…
             </div>
           ) : (
             <>
               {toolchain.builderMode === 'mock' ? (
-                <div
-                  role="note"
-                  style={{
-                    ...row,
-                    background: 'var(--warn-tint)',
-                    color: 'var(--warn)',
-                  }}
-                >
+                <div role="note" className="console-note" data-tone="warn">
+                  <AlertTriangle size={14} aria-hidden="true" />
                   Mock builder: output is simulated, not compiled by the real
                   toolchain.
                 </div>
               ) : null}
-              <ul style={{ margin: 0, padding: 0, listStyle: 'none' }}>
+              <ul className="console-tools">
                 {Object.entries(toolchain.tools).map(([name, t]) => (
-                  <li key={name} style={row}>
-                    <strong style={{ width: 72 }}>{name}</strong>
+                  <li key={name} data-found={t.found || undefined}>
+                    <strong>{name}</strong>
                     <Badge tone={t.found ? 'complete' : 'failed'}>
                       {t.found ? 'Found' : 'Missing'}
                     </Badge>
-                    <span style={{ ...mono, color: 'var(--text-2)' }}>
+                    <span
+                      className="console-tool-detail"
+                      title={t.found ? (t.path ?? undefined) : undefined}
+                    >
                       {t.found
                         ? `${t.version ?? 'unknown version'} · ${t.path ?? ''}`
                         : 'Not installed'}
