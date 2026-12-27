@@ -184,7 +184,8 @@ function proxyApi(req, res) {
       port: backendPort,
       method: req.method,
       path: req.url,
-      headers: { ...req.headers, host: `127.0.0.1:${backendPort}` },
+      // Keep the browser's Host so the backend can reject DNS rebinding.
+      headers: req.headers,
     },
     (response) => {
       res.writeHead(response.statusCode ?? 502, response.headers);
