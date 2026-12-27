@@ -112,7 +112,7 @@ try {
     UV_PROJECT_ENVIRONMENT: venvRoot,
     UV_NO_MANAGED_PYTHON_DOWNLOADS: '0',
   };
-  await run(uvPath, ['python', 'install', versions.python.version], { env: uvEnvironment });
+  await run(uvPath, ['python', 'install', versions.python.version, ...(windows ? [] : ['--no-bin'])], { env: uvEnvironment });
   await run(uvPath, [
     'sync',
     '--project', pythonProjectRoot,
@@ -129,7 +129,7 @@ try {
     throw new Error(`Expected ffmpeg-static ${versions.ffmpegStatic.version}, found ${ffmpegPackage.version}.`);
   }
   const ffmpegSha256 = await hashFile(ffmpegPath);
-  const tools = getInstalledPaths({ toolchainRoot, uvPath, venvRoot, texRoot, ffmpegPath });
+  const tools = getInstalledPaths(ffmpegPath);
   await verifyInstalledToolchain({
     toolchainVersion: versions.toolchainVersion,
     platform: versions.platform,
@@ -199,6 +199,12 @@ try {
 
 async function checkPrerequisites() {
   const linux = process.platform === 'linux';
+  if (linux && !process.report.getReport().header.glibcVersionRuntime) {
+    throw new Error('The Linux x64 toolchain requires a glibc distribution such as Ubuntu 24.04.');
+  }
+  if (key === 'macos-arm64' && Number.parseInt(os.release(), 10) < 23) {
+    throw new Error('The managed PyAV wheel on Apple silicon requires macOS 14 or newer.');
+  }
   const instructions = linux
     ? 'On Debian/Ubuntu: sudo apt install build-essential pkg-config libcairo2-dev libpango1.0-dev tar xz-utils perl'
     : 'Install Xcode Command Line Tools (xcode-select --install), then brew install cairo pkg-config';
@@ -214,10 +220,10 @@ async function checkPrerequisites() {
   }
 }
 
-function getInstalledPaths({ toolchainRoot: root, uvPath: uv, venvRoot: venv, ffmpegPath }) {
-  const bin = path.join(venv, windows ? 'Scripts' : 'bin');
+function getInstalledPaths(ffmpegPath) {
+  const bin = path.join(venvRoot, windows ? 'Scripts' : 'bin');
   return {
-    uv,
+    uv: uvPath,
     python: path.join(bin, `python${exe}`),
     manim: path.join(bin, `manim${exe}`),
     pdflatex: path.join(texBin, `pdflatex${exe}`),
@@ -225,7 +231,7 @@ function getInstalledPaths({ toolchainRoot: root, uvPath: uv, venvRoot: venv, ff
     dvisvgm: path.join(texBin, `dvisvgm${exe}`),
     texBin,
     ffmpeg: ffmpegPath,
-    root,
+    root: toolchainRoot,
   };
 }
 
@@ -233,13 +239,7 @@ async function verifyInstalledToolchain(manifest) {
   if (manifest.root !== toolchainRoot || manifest.platform && manifest.platform !== versions.platform) {
     throw new Error('The installed toolchain manifest points to a different root or platform.');
   }
-  const expectedPaths = getInstalledPaths({
-    toolchainRoot,
-    uvPath,
-    venvRoot,
-    texRoot,
-    ffmpegPath: require('ffmpeg-static'),
-  });
+  const expectedPaths = getInstalledPaths(require('ffmpeg-static'));
   if (manifest.paths && JSON.stringify(manifest.paths) !== JSON.stringify(expectedPaths)) {
     throw new Error('Installed toolchain paths do not match the managed toolchain layout.');
   }

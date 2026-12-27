@@ -1,6 +1,28 @@
 # Managed build toolchain
 
-## First milestone: Windows x64
+## Native prerequisites
+
+Use Node.js 22 and run `npm ci` in the repository. Use a native Node build
+matching your machine architecture. Setup checks native build dependencies
+before downloading on Unix and never runs a system package manager.
+
+- **Windows x64:** no extra build dependencies.
+- **Linux x64 (glibc):** on Ubuntu 24.04 / Debian, run
+  `sudo apt install build-essential pkg-config libcairo2-dev libpango1.0-dev tar xz-utils perl`.
+  Minimal images also need CA certificates and a usable font (e.g. `fonts-dejavu-core`).
+- **macOS arm64 or Intel:** install Xcode Command Line Tools
+  (`xcode-select --install`), then `brew install cairo pkg-config`.
+  Use macOS 14 or later on Apple silicon for the pinned PyAV wheel.
+
+The existing universal `toolchain/python/uv.lock` covers these targets. For
+CPython 3.13, [Pycairo 1.29.2](https://pypi.org/project/pycairo/1.29.2/#files)
+builds from source on both Unix systems; [ManimPango 0.7.1](https://pypi.org/project/ManimPango/0.7.1/#files)
+needs Pango headers on Linux but ships both Mac wheels. Intel Mac also builds
+ModernGL from source. [PyAV 19.1.0](https://pypi.org/project/av/19.1.0/#files)
+ships `cp312-abi3` wheels compatible with 3.13 on all three Unix targets.
+No system Python, TeX Live or FFmpeg installation is needed.
+
+## Installation
 
 The managed toolchain installs into a versioned per-user directory and does not
 modify the machine's `PATH` or use the system Python:
@@ -11,22 +33,32 @@ npm run toolchain:setup -- --offline
 npm run toolchain:smoke
 ```
 
-By default, files are installed below
-`%LOCALAPPDATA%\SlideForge\toolchains\windows-x64\<toolchain-version>`.
-Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the install root. The setup command downloads pinned release archives whose SHA-256 hashes are
+Default installation directories:
+
+- Windows: `%LOCALAPPDATA%\SlideForge\toolchains\windows-x64\<version>`
+- Linux: `$XDG_DATA_HOME/SlideForge/toolchains/linux-x64/<version>`, with
+  `~/.local/share` as the default data directory
+- macOS: `~/Library/Application Support/SlideForge/toolchains/<platform>/<version>`,
+  with `macos-arm64` or `macos-x64`
+
+Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the **entire** installation
+directory for setup, smoke, and the backend. The setup command downloads pinned release archives whose SHA-256 hashes are
 recorded in `toolchain/versions.json`; the uv lockfile includes hashes for
 Python package artifacts. A successful setup writes `manifest.json` last. Running setup again
 validates the installed executables and exits without network access. The
 `--offline` flag makes that idempotency check explicit and refuses repairs that
 would require downloads.
 
-Pinned Windows milestone:
+Pinned components:
 
-- uv 0.14.0
+- [uv 0.14.0](https://github.com/astral-sh/uv/releases/tag/0.14.0):
+  Windows MSVC zip, Linux `x86_64-unknown-linux-gnu` or macOS
+  `aarch64-apple-darwin` / `x86_64-apple-darwin` tarballs
 - CPython 3.13.18, managed by uv
 - Manim Community 0.22.1, PyAV 19.1.0, ManimPango 0.7.1, Matplotlib 3.11.2,
   pypdf 6.6.2
-- TinyTeX-1 2026.12.04
+- [TinyTeX-1 2026.12.04](https://github.com/rstudio/tinytex-releases/releases/tag/v2026.12.04):
+  Windows executable, Linux x86_64 or universal Darwin `.tar.xz`
 - FFmpeg from the `ffmpeg-static` 5.3.0 npm dependency
 
 The verified TinyTeX archive does not include all packages required by Manim
@@ -51,7 +83,7 @@ packet-level measurement.
 non-ASCII character. It:
 
 1. Compiles a one-page equation PDF with shell escape disabled and uses pinned
-   `pypdf` to verify the extracted text and page count.
+   `pypdf` to verify the extracted text and page count. Also compiles LaTeX to DVI.
 2. Renders a low-quality Manim scene using both Pango `Text` and LaTeX
    `MathTex`; PyAV checks that the MP4 is 854x480 and has non-zero duration.
 3. Converts the MP4 to VP9 WebM with the bundled FFmpeg, then decodes the whole
@@ -80,17 +112,32 @@ scene source has been reviewed and verified.
 
 ## Scope and release cautions
 
-This milestone does not provide macOS/Linux toolchains, a desktop installer, or
-an offline distributable. macOS/Linux need native wheel builds and CI
-verification. Before redistributing any toolchain binaries publicly, review
+This is not a desktop installer or an offline distributable. Before
+redistributing any toolchain binaries publicly, review
 the licenses and source-offer obligations for TinyTeX/TeX Live, FFmpeg,
 PyAV's bundled codecs, and native dependencies. FFmpeg is GPL-licensed in this
 dependency set; public or commercial redistribution needs a deliberate legal
 review.
 
-The Windows toolchain CI workflow runs setup, the offline idempotency check, the
-real-output smoke tests, and workspace checks on a clean Windows runner when
-toolchain files change.
+The managed toolchain workflow (`toolchain-windows.yml`) runs setup, the
+offline check, smoke tests and backend checks on Ubuntu, macOS (Apple silicon
+and Intel), and Windows. The Windows job retains full workspace checks.
+The Unix jobs require the real demo integration test to run rather than skip.
+
+## Linux x64 validation
+
+On 2026-12-27, Ubuntu 24.04 x64 with Node 22.24.0 passed setup, offline
+verification, PDF text and DVI checks, the 854x480 Manim render, and VP9
+conversion and full decode. All 66 backend tests passed, including the
+real demo build. The local install used `apt-get install --no-install-recommends
+libcairo2-dev libpango1.0-dev pkg-config build-essential` (Perl, tar and xz
+were present). With the default TeX repository unreachable by DNS locally,
+the managed `tlmgr` used an unpacked, SHA-256-checked
+[TinyTeX-2 daily archive](https://github.com/rstudio/tinytex-releases/releases/tag/daily)
+as a local repository for supplementary packages. The base install remained
+the pinned TinyTeX-1. The [Ubuntu CI run](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52039770590)
+also passed setup, offline, smoke and real demo checks using the default
+online repository.
 
 ## Local Windows x64 validation
 
@@ -111,10 +158,10 @@ symlinks.
 ## Explicit real-builder validation
 
 The real-builder integration test uses only the checked-in demo project and
-requires the managed Windows toolchain. It compiles the TikZ illustration and
+requires a ready managed toolchain. It compiles the TikZ illustration and
 the Matplotlib figure, then renders the checked-in Manim scene and creates a
-poster. This test is skipped on non-Windows hosts and when the managed
-toolchain is not ready.
+poster. This test skips when tools are unavailable unless
+`SLIDEFORGE_REQUIRE_TOOLCHAIN=1` is set.
 
 The integration test passed on Windows x64: it built the demo's TikZ figure PDF,
 Matplotlib figure PNG, Manim MP4, and video poster. The same `npm run check`

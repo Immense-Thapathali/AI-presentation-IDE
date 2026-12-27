@@ -63,8 +63,9 @@ before planning distribution.
 
 ## Managed build toolchain
 
-Windows x64 users can install a pinned, per-user Python/Manim/LaTeX toolchain
-and run real output smoke tests:
+On Windows x64, Linux x64 (glibc), or macOS (Apple silicon or Intel), install
+the [native prerequisites](./docs/TOOLCHAIN.md#native-prerequisites) first,
+then set up the per-user Python/Manim/LaTeX toolchain and test real output:
 
 ```powershell
 npm run toolchain:setup

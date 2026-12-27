@@ -72,9 +72,22 @@ jobs:
           sudo apt-get update
           sudo apt-get install -y build-essential pkg-config libcairo2-dev libpango1.0-dev tar xz-utils perl
 
-      - name: Install macOS native build dependencies
-        if: runner.os == 'macOS'
+      - name: Install Apple silicon native build dependencies
+        if: runner.os == 'macOS' && runner.arch == 'ARM64'
         run: brew install cairo pkg-config
+
+      # Homebrew no longer ships Intel Cairo bottles. Use conda-forge for
+      # native libraries only; uv still provisions Python and every module.
+      - name: Install Intel Mac native build dependencies
+        if: runner.os == 'macOS' && runner.arch == 'X64'
+        working-directory: ${{ runner.temp }}
+        run: |
+          curl -fLsS -o micromamba https://github.com/mamba-org/micromamba-releases/releases/download/2.10.0-1/micromamba-osx-64
+          echo "0d6a447ffb45a422089b10da0ee284a975e3c511e8445d561ce527626c542324  micromamba" | shasum -a 256 -c -
+          chmod +x micromamba
+          ./micromamba create -y -p "$PWD/native" -c conda-forge cairo
+          echo "PKG_CONFIG_PATH=$PWD/native/lib/pkgconfig" >> "$GITHUB_ENV"
+          echo "LDFLAGS=-Wl,-rpath,$PWD/native/lib" >> "$GITHUB_ENV"
 
       - name: Install workspace dependencies
         run: npm ci --no-audit --no-fund

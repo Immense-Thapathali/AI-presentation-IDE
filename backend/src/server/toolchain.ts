@@ -95,7 +95,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
   if (
     manifest.schemaVersion !== 1 ||
     manifest.platform !== platform ||
-    !manifest.toolchainVersion ||
+    typeof manifest.toolchainVersion !== 'string' || !manifest.toolchainVersion ||
     (!process.env.SLIDEFORGE_TOOLCHAIN_HOME && manifest.toolchainVersion !== path.basename(root)) ||
     path.resolve(manifest.root) !== root
   ) {
