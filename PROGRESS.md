@@ -72,6 +72,33 @@ This is the shared status board. Detailed logs are kept separately so the two ag
   value. The Windows x64 managed toolchain smoke passed in GitHub Actions;
   macOS toolchain execution was not run.
 
+## UI refinement and cross-platform toolchain — 2026-12-27
+
+- **UI redesign:** two parallel UI agents redesigned the app. One covered the
+  shell and design system: tokens, primitives, top bar, welcome page, command
+  palette and dialogs. The other covered the slide navigator, editor, preview
+  stage, build console and presenter. An Opus review then found 15 problems:
+  undefined tokens, colliding tab styles, focus-ring and border contrast below
+  WCAG AA, a clipped export footer, a fixed-height console, repeated status
+  labels, select boxes missing their arrow, thumbnails not filling the panel,
+  and duplicated components. All 15 are fixed.
+- **Console and tabs:** the console now has a keyboard-resizable splitter and a
+  hide/reopen toggle, and its size is saved. Tabs come in `underline` and
+  `segmented` variants. All modals share one `.surface-dialog` style.
+- **Known UI gaps:** horizontal pane widths are not saved across reloads. Log
+  lines have no timestamps.
+- **Managed toolchain:** now covers Linux x64, macOS arm64 and macOS x64, in
+  addition to Windows x64. It uses pinned uv 0.14.0 and TinyTeX 2026.12.04,
+  with SHA-256 checksums taken from the official releases. See
+  `docs/TOOLCHAIN.md` for each platform's native prerequisites.
+- **Toolchain CI:** the `Managed toolchain` workflow (replacing the
+  Windows-only one) passed on `ubuntu-latest`, `macos-15-intel` and
+  `windows-latest` (run `52041381049`). The Apple silicon job was still
+  waiting for a GitHub runner, so macOS arm64 is not yet verified.
+- **Local checks:** `npm run check` passed after merging: 66 backend tests
+  (1 skipped locally because it needs the toolchain), 29 frontend unit tests,
+  the production build and 21 Chromium E2E tests.
+
 ## Baseline audit — 2026-12-21
 
 ### Present in the inspected main branch
