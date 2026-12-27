@@ -1,4 +1,10 @@
-# Paper OS
+# Paper OS — Alpha
+
+**Version: 0.3.0-alpha.1.** Experimental software for trusted local projects,
+not a production-ready or sandboxed document editor. Apple silicon validation
+is deferred. The full implementation history, agent contributions, cleanup
+decisions, and remaining limitations are recorded in
+[AGENT_WORKLOG.md](./AGENT_WORKLOG.md).
 
 Paper OS is a local-first, text/LaTeX-based slide output workspace for STEM
 lectures. It includes a React/Vite app, a local Node backend, a starter project,
@@ -48,7 +54,8 @@ npm ci
 npm run desktop:build
 ```
 
-The artifact is written to `dist/desktop/Paper OS-0.3.0-x86_64.AppImage`.
+The artifact is written to
+`dist/desktop/Paper OS-0.3.0-alpha.1-x86_64.AppImage`.
 The AppImage currently uses clearly labelled mock builds by design. It does
 not bundle the large Python/Manim/TeX toolchain because redistribution still
 requires licensing and source-offer review. Install that toolchain separately
@@ -104,3 +111,14 @@ for scope, versions, verification, and redistribution cautions.
 - `npm run dev:be` — run only the local backend.
 - `SLIDEFORGE_BUILDER=real` (or the PowerShell environment variable above) —
   explicitly opt into real builds; `auto` remains mock.
+
+## Repository layout
+
+`frontend/` is the active React workspace; `backend/` implements local project
+storage, builds, REST/SSE, and MCP. `desktop/` is the Electron shell.
+`contract/` defines the API and project formats; `fixtures/` contains maintained
+demo projects. `scripts/` and `toolchain/` provision and verify build tools.
+`my-lecture/` is a standalone example project, not application code.
+
+The retired Present Studio application and superseded handoff files have been
+removed. Their history remains in Git and the existing `archive/*` tags.
