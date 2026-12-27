@@ -1,0 +1,46 @@
+import { parseBuildDiagnostics } from '../core/build-diagnostics.js';
+import { assembleDeck } from '../core/deck-assembler.js';
+import type { ProjectStore } from '../core/project-store.js';
+import type { SlideBuilder, SlideEngine } from '../engines/types.js';
+import { MockBuilder } from './mock-builder.js';
+import { RealBuilder, type RealBuilderTools } from './real-builder.js';
+
+/**
+ * Builds the one builder object BuildService talks to. Text slides are compiled
+ * by the deck's engine; video slides (Manim) and figures (Python/TikZ) are
+ * engine-independent, and decks are assembled from per-slide PDFs.
+ */
+export function createSlideBuilder(options: {
+  engine: SlideEngine;
+  mode: 'real' | 'mock';
+  store: ProjectStore;
+  tools?: RealBuilderTools;
+}): SlideBuilder {
+  const { engine, mode, store } = options;
+  const outputsFor = (slideId: string, kind: 'text' | 'video', quality: string) =>
+    kind === 'text'
+      ? [`slides/${slideId}/build/slide.pdf`]
+      : [`slides/${slideId}/build/scene.${quality}.mp4`, `slides/${slideId}/build/poster.png`];
+  return {
+    engine,
+    mode,
+    async buildSlide(slide, quality, inputHash, context) {
+      let metadata;
+      if (mode === 'mock') {
+        const mock = new MockBuilder(store);
+        metadata = slide.type === 'text'
+          ? await mock.buildText(slide, inputHash, context, engine)
+          : await mock.buildVideo(slide, quality, inputHash, context);
+      } else {
+        if (!options.tools) throw new Error('Real builder tools were not provided.');
+        const real = new RealBuilder(store, options.tools);
+        metadata = slide.type === 'text'
+          ? await real.buildText(slide, inputHash, context, engine)
+          : await real.buildVideo(slide, quality, inputHash, context);
+      }
+      return { metadata, outputs: outputsFor(slide.id, slide.type, quality), diagnostics: [] };
+    },
+    buildDeck: (entries, title) => assembleDeck(entries, title),
+    diagnose: (log, slide) => parseBuildDiagnostics(log, slide, store, engine.diagnosticSource),
+  };
+}

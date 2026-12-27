@@ -100,6 +100,7 @@ const noTools = {
   python: { found: false, state: 'missing', version: null, path: null, error: null },
   manim: { found: false, state: 'missing', version: null, path: null, error: null },
   ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
+  typst: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
 async function temporaryDirectory(t) {
@@ -443,18 +444,39 @@ test('project open does not replace the active project when validation fails', a
   assert.equal(current.json().manifest.title, 'API test lecture');
 });
 
-test('deferred export endpoints return contract-shaped errors', async (t) => {
+test('export endpoints validate options and report a missing export', async (t) => {
   const app = await makeApp(t);
-  const requests = [
-    { method: 'POST', url: '/api/export/pdf' },
-    { method: 'GET', url: '/api/export/latest.pdf' },
-  ];
+  await createProject(app, await temporaryDirectory(t));
+  const missing = await app.inject({ method: 'GET', url: '/api/export/latest.pdf' });
+  assert.equal(missing.statusCode, 404);
+  assert.equal(missing.json().error.code, 'EXPORT_NOT_FOUND');
+  const invalid = await app.inject({
+    method: 'POST',
+    url: '/api/export/pdf',
+    payload: { depthFilter: 'everything', videoSlides: 'skip' },
+  });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.json().error.code, 'INVALID_REQUEST');
+});
 
-  for (const request of requests) {
-    const response = await app.inject(request);
-    assert.equal(response.statusCode, 501, request.url);
-    assert.equal(response.json().error.code, 'FEATURE_NOT_IMPLEMENTED');
-  }
+test('PDF export reuses a final-quality video render instead of downgrading it', async (t) => {
+  const app = await makeApp(t);
+  const directory = await temporaryDirectory(t);
+  await createProject(app, directory);
+  const slideId = (await app.inject({ method: 'POST', url: '/api/slides', payload: { type: 'video', title: 'Coil' } })).json().id;
+  const render = async (quality) => {
+    const job = await app.inject({ method: 'POST', url: `/api/videos/${slideId}/render`, payload: { quality } });
+    assert.equal(job.statusCode, 202, job.body);
+    assert.equal((await waitForJob(app, job.json().id)).status, 'succeeded');
+  };
+  await render('low');
+  const verified = await app.inject({ method: 'POST', url: `/api/videos/${slideId}/verify`, payload: { verified: true } });
+  assert.equal(verified.statusCode, 200, verified.body);
+  await render('high');
+  const exported = await app.inject({ method: 'POST', url: '/api/export/pdf', payload: { depthFilter: 'full', videoSlides: 'placeholder' } });
+  assert.equal((await waitForJob(app, exported.json().id)).status, 'succeeded');
+  const meta = JSON.parse(await readFile(path.join(directory, 'slides', slideId, 'build/meta.json'), 'utf8'));
+  assert.equal(meta.quality, 'high');
 });
 
 test('video verification gates high rendering and source writes reset verification', async (t) => {

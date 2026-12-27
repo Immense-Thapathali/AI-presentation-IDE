@@ -70,6 +70,24 @@ describe('Welcome', () => {
     )
   })
 
+  it('creates a Typst deck when that engine is chosen', async () => {
+    const createProject = vi
+      .spyOn(api, 'createProject')
+      .mockRejectedValueOnce(new ApiClientError('VALIDATION_ERROR', 'stop'))
+    render(<Welcome />)
+
+    fireEvent.change(screen.getByLabelText('Slide engine'), {
+      target: { value: 'typst' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+
+    await waitFor(() =>
+      expect(createProject).toHaveBeenCalledWith(
+        expect.objectContaining({ engine: 'typst' }),
+      ),
+    )
+  })
+
   it('keeps create inputs and offers to open the existing project on collision', async () => {
     vi.spyOn(api, 'createProject').mockRejectedValueOnce(
       new ApiClientError(
@@ -96,6 +114,7 @@ describe('Welcome', () => {
     expect(api.createProject).toHaveBeenCalledWith({
       path: './existing-lecture',
       title: 'My retained title',
+      engine: 'beamer',
     })
     expect(screen.getByLabelText('Title')).toHaveValue('My retained title')
     expect(screen.getByLabelText('New project path')).toHaveValue(

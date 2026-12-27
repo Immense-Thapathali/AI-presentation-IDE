@@ -52,6 +52,12 @@ export async function readRegularTextFile(path: string): Promise<string> {
   return readFile(path, 'utf8');
 }
 
+export async function readRegularFile(path: string): Promise<Buffer> {
+  const stats = await lstat(path);
+  if (!stats.isFile()) throw new Error(`Expected a regular file at ${path}.`);
+  return readFile(path);
+}
+
 export async function listDirectories(path: string): Promise<string[]> {
   return (await readdir(path, { withFileTypes: true }))
     .filter((entry) => entry.isDirectory())

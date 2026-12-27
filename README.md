@@ -6,9 +6,20 @@ is deferred. The full implementation history, agent contributions, cleanup
 decisions, and remaining limitations are recorded in
 [AGENT_WORKLOG.md](./AGENT_WORKLOG.md).
 
-Paper OS is a local-first, text/LaTeX-based slide output workspace for STEM
-lectures. It includes a React/Vite app, a local Node backend, a starter project,
+Paper OS is a local-first, source-based slide workspace for STEM lectures.
+Each deck uses one slide engine, Beamer (LaTeX) or Typst (Touying), chosen
+when the deck is created. It includes a React/Vite app, a local Node backend, a starter project,
 and an MCP server for presentation-aware coding agents.
+
+## Slide engines
+
+Pick **Beamer** or **Typst** when you create a deck; the choice is stored in
+`slideforge.json` and cannot change later. Existing decks are Beamer decks.
+Both engines share one build pipeline: single-slide previews are wrapped in the
+deck template, **Build all** writes `build/deck.pdf`, and **Export PDF** writes a
+depth-filtered handout with animation placeholder pages. Matplotlib figures and
+Manim animations work with both. See [docs/SLIDE_ENGINES.md](./docs/SLIDE_ENGINES.md)
+and the sample `fixtures/typst-lecture`.
 
 ## Native presentations (`.pos`)
 
@@ -105,7 +116,7 @@ before planning distribution.
 
 On Windows x64, Linux x64 (glibc), or macOS (Apple silicon or Intel), install
 the [native prerequisites](./docs/TOOLCHAIN.md#native-prerequisites) first,
-then set up the per-user Python/Manim/LaTeX toolchain and test real output:
+then set up the per-user Python/Manim/LaTeX/Typst toolchain and test real output:
 
 ```powershell
 npm run toolchain:setup
@@ -123,6 +134,8 @@ for scope, versions, verification, and redistribution cautions.
   network access or changes.
 - `npm run toolchain:smoke` — compile a PDF, render a Manim video, and convert
   and decode WebM with the bundled FFmpeg.
+- `npm run toolchain:typst` — install or verify only the pinned Typst compiler
+  and its hash-locked Touying/Fletcher/CeTZ packages.
 - `npm run dev:be` — run only the local backend.
 - `SLIDEFORGE_BUILDER=real` (or the PowerShell environment variable above) —
   explicitly opt into real builds; `auto` remains mock.

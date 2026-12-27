@@ -1,9 +1,11 @@
 import { execFile } from 'node:child_process';
+import { createHash } from 'node:crypto';
 import os from 'node:os';
 import path from 'node:path';
 import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
-import { accessPath, listDirectories, readRegularTextFile } from '../core/node-file-system.js';
+import { accessPath, listDirectories, readRegularFile, readRegularTextFile } from '../core/node-file-system.js';
+import { TYPST_REQUIRED_PACKAGES, TYPST_VERSION } from '../engines/typst-pins.js';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -33,6 +35,7 @@ export interface ToolchainStatus {
   python: ToolStatus;
   manim: ToolStatus;
   ffmpeg: ToolStatus;
+  typst: ToolStatus;
 }
 
 export interface BuilderModeSelection {
@@ -75,9 +78,11 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       manim: missingTool(message),
       latex: missingTool(message),
       ffmpeg,
+      typst: missingTool(`${TOOLCHAIN_HELP} Typst decks need the pinned Typst ${TYPST_VERSION} and vendored packages.`),
     };
   }
 
+  const typst = await detectTypst(root);
   const manifestResult = await readManifest(root);
   if (manifestResult.error || !manifestResult.manifest) {
     const message = manifestResult.error
@@ -88,6 +93,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       manim: manifestResult.error ? brokenTool(null, message) : missingTool(message),
       latex: manifestResult.error ? brokenTool(null, message) : missingTool(message),
       ffmpeg,
+      typst,
     };
   }
 
@@ -105,6 +111,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       manim: brokenTool(null, message),
       latex: brokenTool(null, message),
       ffmpeg,
+      typst,
     };
   }
 
@@ -174,7 +181,73 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
     manim = brokenTool(manifest.paths.manim, 'Manim cannot run because its managed Python is not ready.');
   }
 
-  return { latex, python, manim, ffmpeg };
+  return { latex, python, manim, ffmpeg, typst };
+}
+
+interface TypstManifest {
+  schemaVersion: number;
+  version: string;
+  executable: string;
+  packagePath: string;
+  lockSha256: string;
+}
+
+interface TypstLock {
+  compiler: string;
+  packages: Array<{ namespace: string; name: string; version: string; files: Array<{ path: string; sha256: string }> }>;
+}
+
+/** Typst health: pinned compiler version plus SHA-256 verification of every vendored package file. */
+async function detectTypst(root: string): Promise<ToolStatus> {
+  const typstRoot = path.join(root, 'typst');
+  const executable = path.join(typstRoot, 'bin', process.platform === 'win32' ? 'typst.exe' : 'typst');
+  const packagePath = path.join(typstRoot, 'packages');
+  const help = `Run npm run toolchain:setup (or npm run toolchain:typst) to install Typst ${TYPST_VERSION}.`;
+  let manifest: TypstManifest;
+  let lockText: string;
+  try {
+    manifest = JSON.parse(await readRegularTextFile(path.join(typstRoot, 'manifest.json'))) as TypstManifest;
+    lockText = await readRegularTextFile(path.join(typstRoot, 'packages.lock.json'));
+  } catch (error) {
+    if (isNodeError(error) && error.code === 'ENOENT') return missingTool(`Typst is not installed. ${help}`);
+    return brokenTool(null, `Typst install manifest is unreadable: ${errorMessage(error)}. ${help}`);
+  }
+  if (
+    manifest.schemaVersion !== 1 ||
+    manifest.version !== TYPST_VERSION ||
+    path.resolve(manifest.executable ?? '') !== executable ||
+    path.resolve(manifest.packagePath ?? '') !== packagePath ||
+    createHash('sha256').update(lockText).digest('hex') !== manifest.lockSha256
+  ) {
+    return brokenTool(executable, `Typst install does not match the pinned ${TYPST_VERSION} layout. ${help}`);
+  }
+  const result = enforceVersion(await probe(executable, ['--version'], process.env), TYPST_VERSION, 'Typst');
+  if (result.state !== 'ready') return result;
+  try {
+    const lock = JSON.parse(lockText) as TypstLock;
+    if (lock.compiler !== TYPST_VERSION) throw new Error(`lock targets Typst ${lock.compiler}`);
+    for (const required of TYPST_REQUIRED_PACKAGES) {
+      if (!lock.packages.some((item) => item.name === required.name && item.version === required.version)) {
+        throw new Error(`@preview/${required.name}:${required.version} is not vendored`);
+      }
+    }
+    for (const item of lock.packages) {
+      for (const file of item.files) {
+        const target = path.resolve(packagePath, item.namespace, item.name, item.version, file.path);
+        if (!isWithinRoot(packagePath, target)) throw new Error(`unsafe package path ${file.path}`);
+        const digest = createHash('sha256').update(await readRegularFile(target)).digest('hex');
+        if (digest !== file.sha256) throw new Error(`${item.name}/${file.path} failed its SHA-256 check`);
+      }
+    }
+    const packages = lock.packages.map((item) => `${item.name} ${item.version}`).join(', ');
+    return { ...result, version: `${result.version ?? `typst ${TYPST_VERSION}`}; packages: ${packages}` };
+  } catch (error) {
+    return brokenTool(executable, `Typst packages are not healthy: ${errorMessage(error)}. ${help}`, result.version);
+  }
+}
+
+export function typstPackagePath(executable: string): string {
+  return path.join(path.dirname(path.dirname(executable)), 'packages');
 }
 
 async function findManagedToolchainRoot(): Promise<string | null> {

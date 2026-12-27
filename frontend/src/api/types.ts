@@ -3,6 +3,7 @@ import type { components } from './generated/contract'
 export type Schemas = components['schemas']
 export type SlideId = Schemas['SlideId']
 export type SlideType = Schemas['SlideType']
+export type DeckEngine = Schemas['DeckEngine']
 export type SlideStatus = Schemas['SlideStatus']
 export type SlideSummary = Schemas['SlideSummary']
 export type BuildMetadata = Schemas['BuildMetadata']
@@ -24,7 +25,11 @@ export type Project = Omit<Schemas['Project'], 'manifest'> & {
 }
 export type ApiError = Schemas['Error']
 export type ProjectOpenRequest = { path: string }
-export type ProjectCreateRequest = { path: string; title: string }
+export type ProjectCreateRequest = {
+  path: string
+  title: string
+  engine?: DeckEngine
+}
 export type PackageState = Schemas['PackageState']
 export type CreateSlideRequest = {
   type: SlideType

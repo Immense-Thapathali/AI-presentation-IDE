@@ -1,0 +1,17 @@
+{
+  "version": 1,
+  "title": "Electromagnetism in Typst",
+  "author": "Paper Slides Demo",
+  "engine": "typst",
+  "slides": [
+    "001-maxwell-equations",
+    "002-induction-loop",
+    "003-induced-voltage",
+    "004-coil-demo"
+  ],
+  "settings": {
+    "aspectRatio": "16:9",
+    "previewVideoQuality": "low",
+    "finalVideoQuality": "high"
+  }
+}

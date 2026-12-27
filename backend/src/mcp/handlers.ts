@@ -11,6 +11,8 @@ import { BuildService } from '../core/build-service.js';
 import { requireRealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
+import { deckEngine } from '../core/model.js';
+import { getEngine } from '../engines/index.js';
 import type { Job } from '../core/model.js';
 import { EventHub } from '../server/event-hub.js';
 import { detectToolchain, selectBuilderMode, type ToolchainStatus } from '../server/toolchain.js';
@@ -205,7 +207,12 @@ export async function createMcpContext(
     (event, data) => events.emit(event as never, data),
     async () => requireRealBuilderTools(toolchain),
   );
-  await project.readManifest();
+  try {
+    await project.readManifest();
+  } catch (error) {
+    // An empty root is allowed so an agent can scaffold a deck with create_deck.
+    if (!(error instanceof ProjectError && error.code === 'PROJECT_NOT_FOUND')) throw error;
+  }
   const context: ToolContext = {
     rootPath: absolute,
     rootRealPath,
@@ -279,6 +286,7 @@ export async function createMcpContext(
     ]));
     return {
       projectName: snapshot.manifest.title,
+      engine: deckEngine(snapshot.manifest),
       slideCount: snapshot.slides.length,
       builderMode: context.builderMode,
       builderModeReason: context.builderModeReason,
@@ -600,6 +608,34 @@ export async function createMcpContext(
     const slide = await context.slides.markVideoVerified(id, verified);
     await context.builds.refreshStatuses();
     return { slide, checkpointId: checkpoint.id, summary: `Video slide ${slide.id} verified=${verified}.` };
+  });
+
+  register('create_deck', 'Create a new deck in the fixed, empty MCP project root with a deck-wide template and starter files for the chosen engine (beamer or typst). The engine is permanent: decks never mix engines and are never converted. Then use create_slide, write_file/edit_file, build_slide, render_preview, get_diagnostics and export_pdf. Errors: INVALID_PROJECT when the root already contains a project, ENGINE_UNSUPPORTED.', schemas.createDeckSchema, async ({ title, engine, author = '' }) => {
+    const snapshot = await context.project.create(title, author, engine);
+    const templateFiles = Object.keys(getEngine(engine).templateFiles);
+    return {
+      manifest: snapshot.manifest,
+      templateFiles,
+      slideSourceFile: getEngine(engine).sourceFilename,
+      summary: `Created ${getEngine(engine).label} deck "${snapshot.manifest.title}" with ${templateFiles.join(', ')}.`,
+    };
+  });
+
+  register('export_pdf', 'Export the deck as one PDF handout. Text slides are built (cache-aware) inside the deck template and concatenated, so pages match single-slide builds; video slides are skipped or replaced by a poster/caption placeholder page. Returns a job; waitSeconds 0-60 optionally waits, then reports the output path and page count. Errors: EXPORT_EMPTY, INVALID_REQUEST, TOOLCHAIN_NOT_READY.', schemas.exportPdfSchema, async ({ depthFilter = 'full', videoSlides = 'placeholder', waitSeconds = 0 }) => {
+    const job = await context.builds.exportPdf({ depthFilter, videoSlides });
+    const final = await waitForJob(context.queue, job, waitSeconds);
+    let output: { path: string; pageCount: number; bytes: number } | null = null;
+    if (final.status === 'succeeded') {
+      const meta = JSON.parse(await context.store.readText('build/export/meta.json')) as { pageCount: number };
+      output = { path: 'build/export/handout.pdf', pageCount: meta.pageCount, bytes: (await context.builds.latestExport()).byteLength };
+    }
+    return {
+      job: final,
+      output,
+      summary: output
+        ? `Exported ${output.pageCount}-page PDF to ${output.path}.`
+        : `Export job ${final.id} is ${final.status}.`,
+    };
   });
 
   register('build_slide', 'Build one slide using mock or real mode. Returns a job immediately; waitSeconds 0-60 optionally waits for completion. Use after source edits. Errors: SLIDE_NOT_FOUND or INVALID_SLIDE.', schemas.buildSlideSchema, async ({ slideId, force = false, waitSeconds = 0 }) => {

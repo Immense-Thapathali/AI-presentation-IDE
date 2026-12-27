@@ -25,6 +25,7 @@ const noTools = {
   python: { found: false, state: 'missing', version: null, path: null, error: null },
   manim: { found: false, state: 'missing', version: null, path: null, error: null },
   ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
+  typst: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
 async function waitForJob(app, id, timeoutMs = 20_000) {
@@ -343,4 +344,57 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
   t.after(() => realBuilderApp.close());
   const realBuilderProject = await realBuilderApp.inject({ method: 'GET', url: '/api/project' });
   assert.ok(realBuilderProject.json().slides.every((slide) => slide.status === 'stale'));
+});
+
+async function deckAndExportScenario(t, builderMode, tools) {
+  const temporaryDirectory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-export-'));
+  t.after(() => rm(temporaryDirectory, { recursive: true, force: true }));
+  const projectPath = path.join(temporaryDirectory, 'demo-lecture');
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({ projectPath, builderMode, detectTools: async () => tools, logger: false });
+  t.after(() => app.close());
+
+  const deckJob = await waitForJob(app, (await startBuild(app, { scope: 'all', slideId: null, force: true })).id, 600_000);
+  assert.equal(deckJob.status, 'succeeded', JSON.stringify(deckJob));
+  const deck = await PDFDocument.load(await readFile(path.join(projectPath, 'build/deck.pdf')));
+  const project = (await app.inject('/api/project')).json();
+  const textPages = project.slides
+    .filter((slide) => slide.type === 'text')
+    .reduce((sum, slide) => sum + slide.pageCount, 0);
+  const videoSlides = project.slides.filter((slide) => slide.type === 'video');
+  assert.equal(deck.getPageCount(), textPages + videoSlides.length);
+
+  const exportWith = async (payload) => {
+    const accepted = await app.inject({ method: 'POST', url: '/api/export/pdf', payload });
+    assert.equal(accepted.statusCode, 202, accepted.body);
+    assert.equal(accepted.json().kind, 'export-pdf');
+    const job = await waitForJob(app, accepted.json().id, 600_000);
+    assert.equal(job.status, 'succeeded', JSON.stringify(job));
+    const download = await app.inject('/api/export/latest.pdf');
+    assert.equal(download.statusCode, 200);
+    assert.match(download.headers['content-type'], /application\/pdf/);
+    return PDFDocument.load(download.rawPayload);
+  };
+  const full = await exportWith({ depthFilter: 'full', videoSlides: 'placeholder' });
+  assert.equal(full.getPageCount(), deck.getPageCount());
+  const core = await exportWith({ depthFilter: 'core', videoSlides: 'skip' });
+  const corePages = project.slides
+    .filter((slide) => slide.type === 'text' && slide.depth === 'core')
+    .reduce((sum, slide) => sum + slide.pageCount, 0);
+  assert.equal(core.getPageCount(), corePages);
+  assert.ok(core.getPageCount() < full.getPageCount());
+}
+
+test('mock full-deck build and PDF export honour depth and video options', async (t) => {
+  await deckAndExportScenario(t, 'mock', noTools);
+});
+
+test('real Beamer full-deck build and PDF export honour depth and video options', { timeout: 1_200_000 }, async (t) => {
+  const tools = await detectToolchain();
+  if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
+    if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
+    t.skip('The managed toolchain is not installed and ready.');
+    return;
+  }
+  await deckAndExportScenario(t, 'real', tools);
 });

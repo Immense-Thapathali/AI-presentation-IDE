@@ -117,7 +117,7 @@ export class JobQueue {
 
   async cancelSlideJobs(slideId: string, scopeId?: string): Promise<void> {
     const tasks = [...this.pending, ...this.active.values()].filter((task) =>
-      (task.job.slideId === slideId || task.job.kind === 'build-all') &&
+      (task.job.slideId === slideId || task.job.kind === 'build-all' || task.job.kind === 'export-pdf') &&
       (scopeId === undefined || task.scopeId === scopeId),
     );
     for (const task of tasks) this.cancel(task.job.id);

@@ -9,6 +9,7 @@ import type {
   SlideType,
 } from '../../api'
 import { useWorkspaceStore } from '../../store/workspace'
+import { deckEngine, ENGINES } from '../engines'
 
 export interface SourceBuffer {
   path: string
@@ -427,7 +428,8 @@ export function slidePathId(path: string): SlideId | null {
 }
 
 export function primaryFile(slide: SlideSummary) {
-  return `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : 'slide.tex'}`
+  const engine = deckEngine(useWorkspaceStore.getState().project?.manifest)
+  return `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : ENGINES[engine].textSource}`
 }
 
 function onEvent(event: ApiEvent) {

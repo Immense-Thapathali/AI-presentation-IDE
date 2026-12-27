@@ -45,6 +45,7 @@ import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
 import {
   isDirty,
+  primaryFile,
   useSourceStore,
   useSourceWorkspace,
   type SourceFileTarget,
@@ -165,9 +166,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
       if (
         !useSourceStore.getState().openPaths.some((p) => p.startsWith(prefix))
       ) {
-        void useSourceStore.getState().openFile({
-          path: `${prefix}${slide.type === 'video' ? 'scene.py' : 'slide.tex'}`,
-        })
+        void useSourceStore.getState().openFile({ path: primaryFile(slide) })
       }
     }, [selectedId, slides])
 

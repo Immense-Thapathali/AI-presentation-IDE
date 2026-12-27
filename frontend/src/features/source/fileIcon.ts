@@ -13,6 +13,7 @@ export function fileKind(name: string) {
   const extension = name.split('.').at(-1)?.toLowerCase() ?? ''
   switch (extension) {
     case 'tex':
+    case 'typ':
     case 'sty':
     case 'bib':
       return { Icon: Sigma, kind: 'tex' }

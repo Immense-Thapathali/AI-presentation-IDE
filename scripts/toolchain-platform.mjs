@@ -14,6 +14,7 @@ export const versions = {
   platform: `${process.platform}-${process.arch}`,
   uv: { ...pins.uv, ...target.uv },
   tinyTeX: { ...pins.tinyTeX, ...target.tinyTeX },
+  typst: { ...pins.typst, ...target.typst },
 };
 
 const data = windows ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')

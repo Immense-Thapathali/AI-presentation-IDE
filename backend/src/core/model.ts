@@ -8,10 +8,15 @@ export interface ProjectSettings {
   finalVideoQuality: 'high';
 }
 
+export type DeckEngine = 'beamer' | 'typst';
+export const DECK_ENGINES: readonly DeckEngine[] = ['beamer', 'typst'];
+
 export interface ProjectManifest {
   version: 1;
   title: string;
   author: string;
+  /** Absent in decks created before engine selection; those are Beamer decks. */
+  engine?: DeckEngine;
   slides: string[];
   settings: ProjectSettings;
 }
@@ -75,7 +80,7 @@ export interface Job {
 }
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
-export type DiagnosticSource = 'latex' | 'python' | 'manim' | 'toolchain' | 'project';
+export type DiagnosticSource = 'latex' | 'typst' | 'python' | 'manim' | 'toolchain' | 'project';
 
 export interface Diagnostic {
   id: string;
@@ -102,3 +107,7 @@ export interface VideoSlidePatch extends TextSlidePatch {
 }
 
 export type SlidePatch = TextSlidePatch | VideoSlidePatch;
+
+export function deckEngine(manifest: Pick<ProjectManifest, 'engine'>): DeckEngine {
+  return manifest.engine ?? 'beamer';
+}

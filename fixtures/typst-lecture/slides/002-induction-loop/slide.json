@@ -1,0 +1,11 @@
+{
+  "id": "002-induction-loop",
+  "type": "text",
+  "title": "The Induction Loop",
+  "notes": "Trace the causal loop: changing flux drives an EMF, the current opposes the change.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "source": "slide.typ",
+  "override": null
+}

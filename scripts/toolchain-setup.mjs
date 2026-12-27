@@ -10,6 +10,7 @@ import { Readable } from 'node:stream';
 import { pipeline } from 'node:stream/promises';
 import { spawn } from 'node:child_process';
 import { key, toolchainRoot, versions, windows } from './toolchain-platform.mjs';
+import { installTypst } from './typst-setup.mjs';
 
 const repositoryRoot = path.resolve(path.dirname(fileURLToPath(import.meta.url)), '..');
 const offline = process.argv.includes('--offline');
@@ -32,7 +33,8 @@ if (await isAccessible(manifestPath)) {
     const manifest = JSON.parse(await readFile(manifestPath, 'utf8'));
     if (manifest.toolchainVersion === versions.toolchainVersion) {
       await verifyInstalledToolchain(manifest);
-      console.log(`Toolchain ${versions.toolchainVersion} is already installed and verified. No downloads needed.`);
+      console.log(`Toolchain ${versions.toolchainVersion} is already installed and verified.`);
+      await installTypst({ offline });
       console.log(`Install root: ${toolchainRoot}`);
       process.exit(0);
     }
@@ -179,6 +181,7 @@ try {
   await writeFile(temporaryManifest, `${JSON.stringify(installManifest, null, 2)}\n`, 'utf8');
   await rm(manifestPath, { force: true });
   await rename(temporaryManifest, manifestPath);
+  await installTypst();
   const installedBytes = await directorySize(toolchainRoot);
   const ffmpegBytes = (await stat(ffmpegPath)).size;
   const uvCacheBytes = await directorySize(uvCacheRoot);

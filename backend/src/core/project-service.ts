@@ -4,16 +4,11 @@ import { parseManifest, parseSlideMetadata, defaultManifest } from './manifest.j
 import { normalizeProjectPath, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
 import { videoSceneSourceHash } from './video-verification.js';
+import { getEngine } from '../engines/index.js';
+import type { DeckEngine } from './model.js';
 
 const manifestPath = 'slideforge.json';
-const defaultPreamble = [
-  '\\usetheme{default}',
-  '\\usepackage{tikz}',
-  '\\usepackage{pgfplots}',
-  '\\usepackage{xcolor}',
-  '\\usepackage{amsmath}',
-  '',
-].join('\n');
+
 
 export class ProjectService {
   constructor(private readonly store: ProjectStore) {}
@@ -81,8 +76,9 @@ export class ProjectService {
     }
   }
 
-  async create(title: string, author = ''): Promise<ProjectSnapshot> {
-    const manifest = defaultManifest(title, author);
+  async create(title: string, author = '', engineId: DeckEngine = 'beamer'): Promise<ProjectSnapshot> {
+    const manifest = defaultManifest(title, author, engineId);
+    const templateFiles = Object.entries(getEngine(engineId).templateFiles);
     try {
       if (
         await this.store.exists(manifestPath) ||
@@ -92,16 +88,16 @@ export class ProjectService {
         throw new ProjectError('INVALID_PROJECT', 'The selected directory already contains project data.');
       }
       try {
-        await this.store.writeTextAtomic('template/preamble.tex', defaultPreamble);
+        for (const [path, contents] of templateFiles) await this.store.writeTextAtomic(path, contents);
         await this.store.writeTextAtomic(manifestPath, JSON.stringify(manifest, null, 2));
       } catch (writeError) {
         try {
-          if (await this.store.exists('template/preamble.tex')) {
-            const currentPreamble = await this.store.readText('template/preamble.tex');
-            if (currentPreamble !== defaultPreamble) {
-              throw new Error('Template preamble changed during project creation rollback.');
+          for (const [path, contents] of templateFiles) {
+            if (!(await this.store.exists(path))) continue;
+            if (await this.store.readText(path) !== contents) {
+              throw new Error('Template changed during project creation rollback.');
             }
-            await this.store.removeFile('template/preamble.tex');
+            await this.store.removeFile(path);
           }
           if (await this.store.exists('template')) {
             await this.store.removeEmptyDirectory('template');

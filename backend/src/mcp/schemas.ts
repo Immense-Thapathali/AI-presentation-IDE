@@ -74,3 +74,14 @@ export const renderPreviewSchema = z.object({
   frameCount: z.number().int().min(1).max(3).optional(),
 });
 export const jobIdSchema = z.object({ jobId: z.string().min(1) });
+
+export const createDeckSchema = z.object({
+  title: z.string().min(1).max(200),
+  engine: z.enum(['beamer', 'typst']),
+  author: z.string().max(200).optional(),
+});
+export const exportPdfSchema = z.object({
+  depthFilter: z.enum(['full', 'core', 'skip-appendix']).optional(),
+  videoSlides: z.enum(['skip', 'placeholder']).optional(),
+  waitSeconds: z.number().int().min(0).max(60).optional(),
+});

@@ -185,4 +185,20 @@ test('slide deletion cancels scoped build-all work without cancelling another pr
   assert.equal(queue.get(otherProjectJob.id).status, 'running');
   await queue.cancelSlideJobs('001-title', '/project-b');
   assert.equal(queue.get(otherProjectJob.id).status, 'cancelled');
+
+  let exportStarted = false;
+  const exportJob = queue.enqueue({
+    kind: 'export-pdf',
+    slideId: null,
+    quality: null,
+    lane: 'exclusive',
+    scopeId: '/project-a',
+    run: async (context) => {
+      exportStarted = true;
+      await waitForCancellation(context);
+    },
+  });
+  await waitFor(() => exportStarted, 'export did not start');
+  await queue.cancelSlideJobs('002-flux', '/project-a');
+  assert.equal(queue.get(exportJob.id).status, 'cancelled');
 });

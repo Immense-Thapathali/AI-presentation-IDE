@@ -2,6 +2,7 @@ import { create } from 'zustand'
 import { api, apiMode, ApiClientError } from '../api'
 import type {
   ApiEvent,
+  DeckEngine,
   Diagnostic,
   Health,
   Job,
@@ -25,7 +26,11 @@ interface WorkspaceState {
   projectEpoch: number
   load: (projectPath?: string) => Promise<void>
   clearError: () => void
-  createProject: (path: string, title: string) => Promise<void>
+  createProject: (
+    path: string,
+    title: string,
+    engine: DeckEngine,
+  ) => Promise<void>
   setSelectedId: (id: SlideId | null) => void
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
 }
@@ -207,12 +212,12 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set({ loading: false, error: setError(caught) })
     }
   },
-  async createProject(path, title) {
+  async createProject(path, title, engine) {
     if (get().loading) return
     set({ loading: true, error: null })
     try {
       const health = await api.health()
-      const project = await api.createProject({ path, title })
+      const project = await api.createProject({ path, title, engine })
       const [jobs] = await Promise.allSettled([loadJobs()])
       set({
         health,

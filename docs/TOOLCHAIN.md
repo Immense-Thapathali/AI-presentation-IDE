@@ -81,6 +81,24 @@ footprint, installed directory size, and elapsed setup time. The uv cache
 footprint is an estimate of package/runtime download size, not a network
 packet-level measurement.
 
+## Typst
+
+Setup also installs Typst for Typst decks into `<install root>/typst`, even when
+the rest of the toolchain is already present (`npm run toolchain:typst` runs this
+step alone; add `--offline` to verify only):
+
+- Typst 0.15.1 release archives, SHA-256 pinned per platform in
+  `toolchain/versions.json` (`platforms.<key>.typst`).
+- touying 0.8.1, fletcher 0.6.0, cetz 0.5.3, oxifmt 1.0.0 and uniwarn 0.1.1
+  from `typst/packages` at the commit pinned in `versions.json`; every file is
+  listed with its SHA-256 in `toolchain/typst-packages.lock.json` and verified on
+  download. Builds read them via `--package-path` and never download packages.
+- `typst/manifest.json` is written last. Backend health re-runs
+  `typst --version` and re-hashes all vendored files.
+
+Maintainers regenerate the lock with `npm run toolchain:typst-lock` after
+changing the pins (uses the GitHub API; set `GITHUB_TOKEN` to avoid rate limits).
+
 ## Smoke test scope
 
 `toolchain:smoke` uses temporary files under a path containing spaces and a

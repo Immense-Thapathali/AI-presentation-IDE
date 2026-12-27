@@ -1,5 +1,16 @@
 # Contract changelog
 
+## 1.1.0 — slide engines and PDF export
+
+- `slideforge.json` accepts an optional `engine` (`beamer` | `typst`). Absent
+  means `beamer`; it is written explicitly on creation and never changes.
+- `POST /api/project/create` accepts an optional `engine` (default `beamer`).
+- `Health.tools.typst` reports the pinned Typst compiler and vendored packages.
+- Diagnostics may report `source: typst`.
+- `POST /api/export/pdf` and `GET /api/export/latest.pdf` are implemented
+  (previously `501`). Errors: `EXPORT_EMPTY` (422), `EXPORT_NOT_FOUND` (404).
+- MCP adds `create_deck` and `export_pdf`.
+
 ## 1.0.8 — native Paper Slides documents
 
 - `POST /api/project/open` accepts `.pos` files as well as project directories.

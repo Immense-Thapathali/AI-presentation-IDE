@@ -9,6 +9,8 @@ import { promisify } from 'node:util';
 import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
 import { z } from 'zod';
+import { getEngine } from '../engines/index.js';
+import { deckEngine } from '../core/model.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import { normalizeProjectPath } from '../core/path-safety.js';
 
@@ -220,7 +222,7 @@ async function validateProject(workspace: string, parts: Part[]) {
   const warnings = new Set<string>();
   try {
     const project = parseManifest(await textFile(workspace, ROOT, files, MAX_MANIFEST));
-    const sources = new Set(['template/preamble.tex']);
+    const sources = new Set(Object.keys(getEngine(deckEngine(project)).templateFiles));
     for (const id of project.slides) {
       const path = `slides/${id}`;
       const slide = parseSlideMetadata(await textFile(workspace, `${path}/slide.json`, files, MAX_MANIFEST), id);
@@ -232,7 +234,7 @@ async function validateProject(workspace: string, parts: Part[]) {
       }
     }
     for (const { path } of parts) {
-      if (['.tex', '.py'].includes(extname(path).toLowerCase())) sources.add(path);
+      if (['.tex', '.typ', '.py'].includes(extname(path).toLowerCase())) sources.add(path);
     }
     for (const path of sources) {
       const source = await textFile(workspace, path, files);

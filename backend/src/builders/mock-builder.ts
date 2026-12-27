@@ -12,7 +12,7 @@ import {
   removeTemporaryDirectory,
   writeTemporaryFile,
 } from '../core/node-file-system.js';
-import { TemplateService } from '../core/template-service.js';
+import type { SlideEngine } from '../engines/types.js';
 
 export interface BuildMetadata {
   inputHash: string;
@@ -29,12 +29,13 @@ export class MockBuilder {
     slide: TextSlide,
     inputHash: string,
     context: JobExecutionContext,
+    engine: SlideEngine,
   ): Promise<BuildMetadata> {
     const sourcePath = `slides/${slide.id}/${slide.source}`;
     const source = await this.store.readText(sourcePath);
-    const pageCount = 1 + [...source.matchAll(/\\pause\b/g)].length;
-    const wrapper = new TemplateService().createTextWrapper(slide);
-    await this.store.writeTextAtomic(`slides/${slide.id}/build/_wrapper.tex`, wrapper);
+    const pageCount = engine.estimateMockPages(source);
+    const wrapper = engine.createWrapper(slide);
+    await this.store.writeTextAtomic(`slides/${slide.id}/build/${wrapper.filename}`, wrapper.contents);
 
     context.setProgress(0.25);
     const document = await PDFDocument.create();
@@ -57,7 +58,7 @@ export class MockBuilder {
         font,
         color: rgb(0.12, 0.17, 0.24),
       });
-      page.drawText(`Placeholder page ${pageIndex + 1} of ${pageCount}`, {
+      page.drawText(`${engine.label} placeholder page ${pageIndex + 1} of ${pageCount}`, {
         x: 72,
         y: 52,
         size: 15,

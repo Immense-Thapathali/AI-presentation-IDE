@@ -1,0 +1,573 @@
+{
+  "lockVersion": 1,
+  "compiler": "0.15.1",
+  "repository": "typst/packages",
+  "commit": "5aa7faa0e0c5c5a9cbffc8cf61b346a414928d26",
+  "packages": [
+    {
+      "namespace": "preview",
+      "name": "touying",
+      "version": "0.8.1",
+      "files": [
+        {
+          "path": ".gitignore",
+          "size": 43,
+          "sha256": "9cabcdbca10625507682dc3ef468f89fbe49d0a1b30e08fe0d8aefe73583ee7c"
+        },
+        {
+          "path": "changelog.md",
+          "size": 100670,
+          "sha256": "1d1a620891b3709f331ae579f45466c7196aef0df2a87172cfdb7a466a1314f1"
+        },
+        {
+          "path": "lib.typ",
+          "size": 2510,
+          "sha256": "ddbd21f1189f1991917d497bf4eb32926f2ac01dd78b317b0e0f2efc46987743"
+        },
+        {
+          "path": "LICENSE",
+          "size": 1097,
+          "sha256": "ac2184665ae59b3934578df8225006d6e0b9c45e426d73c7c070e073358aaeac"
+        },
+        {
+          "path": "README.md",
+          "size": 19531,
+          "sha256": "cd96cbf424c3a3f1bf06d2d8e1445793f6013e1a2d5958dd6eb12eea2e533d22"
+        },
+        {
+          "path": "src/bundle.typ",
+          "size": 1726,
+          "sha256": "00f33c233e0cf78ea15918cbf64913d67335b481de8e83a7d6afc9f86658ef60"
+        },
+        {
+          "path": "src/components.typ",
+          "size": 43432,
+          "sha256": "9e20e90ef867378a262309bacd326ffe56a8d785e581323a1ba65ff199e498d5"
+        },
+        {
+          "path": "src/configs.typ",
+          "size": 50577,
+          "sha256": "104a86bc3d3b9555686c09098d1f76298c1b743f53b0c93650250815a77439b9"
+        },
+        {
+          "path": "src/core/animation.typ",
+          "size": 53455,
+          "sha256": "088c0afd92fd3bb928da4f1d624bbff94e8c6dc97be7609041afffe7ae5a300c"
+        },
+        {
+          "path": "src/core/article.typ",
+          "size": 56905,
+          "sha256": "3418ad01fc6e19bc9bd7e5a9994dcc31ded0f38f7d61ac1562e7dec93b9868eb"
+        },
+        {
+          "path": "src/core/blocks.typ",
+          "size": 21034,
+          "sha256": "7eeaec54346f6bfdb426fdc582cf9c556bb8f59d161cfeb95216f4c5186d6587"
+        },
+        {
+          "path": "src/core/frozen.typ",
+          "size": 103327,
+          "sha256": "1241417622cac6a1ceab55a310feea9a1f1d070b20efb5b050a783020318404a"
+        },
+        {
+          "path": "src/core/parser.typ",
+          "size": 168847,
+          "sha256": "221cf73d5724a68de276e4b21a9893ede52eb8b006adf2c2fcd8e8c078a301c6"
+        },
+        {
+          "path": "src/core/slides.typ",
+          "size": 118701,
+          "sha256": "d5ac1ce87b208c74da02b7d38e2e555c7997152166737439ead30f264477b216"
+        },
+        {
+          "path": "src/core/subslides.typ",
+          "size": 9311,
+          "sha256": "d9b4eaed6994794a51551a793d3fe0e39b0d0c364b9667e780d7c5f5754a06b0"
+        },
+        {
+          "path": "src/core/tree.typ",
+          "size": 55571,
+          "sha256": "79a0d284f310698d727a53a6fca11bbbe2c3756dddc2237d7fdbbd7e03da3e66"
+        },
+        {
+          "path": "src/core/waypoints.typ",
+          "size": 29007,
+          "sha256": "ad308898f26c69f0561217e83ac2c0950b63db96c55e06bb161e92c7acb2da48"
+        },
+        {
+          "path": "src/entrypoint.typ",
+          "size": 8347,
+          "sha256": "d59ab62212a617535c30ac013c2b8b9674baef6ef6e9f0ca00fa3bd04966f0b7"
+        },
+        {
+          "path": "src/exports.typ",
+          "size": 1662,
+          "sha256": "ea45c14a0539cda4ebec60d67e2bce3977bd6ff48b62fc061b4658d269ad0cee"
+        },
+        {
+          "path": "src/extern.typ",
+          "size": 2263,
+          "sha256": "8a8c83be5022229a24d97a58cafaad35f28c8f741ef8ea782e04a13cb07f7c4b"
+        },
+        {
+          "path": "src/magic.typ",
+          "size": 9929,
+          "sha256": "4e655203af1a3081e2762e11f12130fc657b99887b3e63e9b3386db59a8278b4"
+        },
+        {
+          "path": "src/pdfpc.typ",
+          "size": 10736,
+          "sha256": "919e19d64463773c444aab365bb91d39eedd1c9b83fbfcb7c4b86efea7c92ce9"
+        },
+        {
+          "path": "src/utils.typ",
+          "size": 125433,
+          "sha256": "ef8507b2eeeff92f5b16582e2589d037e5db743860330a358501878e74f3d333"
+        },
+        {
+          "path": "themes/aqua.typ",
+          "size": 13874,
+          "sha256": "7c40d8cd5e0e52a0ee747756d80d6f8ab0b51f60fb112717bd5299ceefcae19e"
+        },
+        {
+          "path": "themes/article.typ",
+          "size": 4153,
+          "sha256": "7826975c7eeae9c2db9d599f142d7c9038b599fa021cb7b446ebb7eb9776c622"
+        },
+        {
+          "path": "themes/default.typ",
+          "size": 2813,
+          "sha256": "1bc92e70162cdb7686c44dcbfcc02509ca5b1008abf693c7a1a88a0982e0e46c"
+        },
+        {
+          "path": "themes/dewdrop.typ",
+          "size": 15687,
+          "sha256": "424662103be3e5a361b8d28aa3a32c37606c36a7d4b87965ddf6cd827d744aa2"
+        },
+        {
+          "path": "themes/metropolis.typ",
+          "size": 13672,
+          "sha256": "dd441aac5f0f4a21d172aeb002b03962d2df0030d5ecb50fca1a8e1abd527b94"
+        },
+        {
+          "path": "themes/simple.typ",
+          "size": 9484,
+          "sha256": "6ab463a55e4601f8970a2b21f965e3b4b3e7680178946924afdea5ba43d663dd"
+        },
+        {
+          "path": "themes/stargazer.typ",
+          "size": 18132,
+          "sha256": "6c13d1717e7bb9a63b20839422f113201afb5a8647b6e0558d335ea3179227a5"
+        },
+        {
+          "path": "themes/themes.typ",
+          "size": 180,
+          "sha256": "bf73520a4dbc0c92cd7af9c86e571c80558f213db029d45960d23c7a58d5384d"
+        },
+        {
+          "path": "themes/university.typ",
+          "size": 14738,
+          "sha256": "206a2cbefc1caf64837aa4474831d298fe0f315016f7fed79baa62c022c441e8"
+        },
+        {
+          "path": "typst.toml",
+          "size": 547,
+          "sha256": "b4087f358203ea03b9897e2702e1a508b8a63b8d93a0732da6f52af3fb078559"
+        }
+      ]
+    },
+    {
+      "namespace": "preview",
+      "name": "fletcher",
+      "version": "0.6.0",
+      "files": [
+        {
+          "path": "LICENSE",
+          "size": 1069,
+          "sha256": "c33a5648cee72a57bdfee4b309998e04569001904d65189cd1204b1772a0fe86"
+        },
+        {
+          "path": "README.md",
+          "size": 13178,
+          "sha256": "a4ba743995db27663377f5812d7467d136fe898e0173a6bc97f1a417b5844eb7"
+        },
+        {
+          "path": "src/debug.typ",
+          "size": 3751,
+          "sha256": "74732139b7152217eaae2bd5c158affcec2640250095ebef8115f3195007f4a5"
+        },
+        {
+          "path": "src/default-marks.typ",
+          "size": 13762,
+          "sha256": "ecd0421d03175fc3b66968d3eb36a86999aa2ee18cbebbfc10659b1c8ceaa879"
+        },
+        {
+          "path": "src/deps.typ",
+          "size": 30,
+          "sha256": "0d3bf44a7135d7d7026f6660ee763882265bb7c2539d88d1146a70d9675d9a02"
+        },
+        {
+          "path": "src/diagram.typ",
+          "size": 3151,
+          "sha256": "0c888e50610b927f995127e32134b3bbad14ecad2d08aae13b3587343e20b440"
+        },
+        {
+          "path": "src/edge-kinds.typ",
+          "size": 4881,
+          "sha256": "4ed8f734e6b7d95a912b52ed194e90c0133f08b89c41098af6328ada8e2cd666"
+        },
+        {
+          "path": "src/edges.typ",
+          "size": 43679,
+          "sha256": "1152eb68b538ac81a2a6c893bb9496ea62d9663df602cc4e4dc8588d09e91741"
+        },
+        {
+          "path": "src/exports.typ",
+          "size": 264,
+          "sha256": "2f337c2ad0cbd2213a6392a2166eefb256fcd9582c652c1bfa6e3211e9d903a5"
+        },
+        {
+          "path": "src/flexigrid.typ",
+          "size": 21302,
+          "sha256": "6b266ff9aacc2af423366ab716f1f1c0de3bc952518974122fe65cc316059cf7"
+        },
+        {
+          "path": "src/intersection.typ",
+          "size": 5447,
+          "sha256": "bb6344dba46865c9f4aa084a2dba238d90f1c9a02ecf745329f32f80692c2a12"
+        },
+        {
+          "path": "src/marks.typ",
+          "size": 15624,
+          "sha256": "2c399a38fc16ae77537aa8579f05700e793abc0aaa47ea17ab366ca0294ab381"
+        },
+        {
+          "path": "src/nodes.typ",
+          "size": 23759,
+          "sha256": "f38669607ad648a8c8800d57906135c7f612ca29546b8ae23550fe3da2932aff"
+        },
+        {
+          "path": "src/parsing.typ",
+          "size": 13714,
+          "sha256": "6ecce90b12ae12b9fdd11817fc34fdc1bcc62de847ffb25d847f4f715bd4b76f"
+        },
+        {
+          "path": "src/paths.typ",
+          "size": 34567,
+          "sha256": "29d1ce5fac0911aca6c3265762d54ea6a6eaa3b16404764406195231e2cb02bb"
+        },
+        {
+          "path": "src/shapes.typ",
+          "size": 16065,
+          "sha256": "1d97493542a255d498ed21026a1b35b9cd63ab6a770362074e8a6bc88feb15c4"
+        },
+        {
+          "path": "src/utils.typ",
+          "size": 8097,
+          "sha256": "71a5bc89b7c689fb9c4f7ba496c30d8cb15107e08e0d0569a5292d57d00f6a3d"
+        },
+        {
+          "path": "typst.toml",
+          "size": 551,
+          "sha256": "8a011a37a65fa8593d2e94943dce801571c77c4e37eb7446f9e95f1b4534c406"
+        }
+      ]
+    },
+    {
+      "namespace": "preview",
+      "name": "cetz",
+      "version": "0.5.3",
+      "files": [
+        {
+          "path": "cetz-core/cetz_core.wasm",
+          "size": 399185,
+          "sha256": "465359dcb5a294eabeefce1da54b57d7d6cf7f3f8b094d8159937c11dd8b87f4"
+        },
+        {
+          "path": "LICENSE",
+          "size": 7651,
+          "sha256": "da7eabb7bafdf7d3ae5e9f223aa5bdc1eece45ac569dc21b3b037520b4464768"
+        },
+        {
+          "path": "README.md",
+          "size": 5820,
+          "sha256": "f3d93e0d2b8dd12a0aa850c7c730d46919da5c2132c056f4c31c96f6d4c9e8a0"
+        },
+        {
+          "path": "src/aabb.typ",
+          "size": 2130,
+          "sha256": "c7cf8aedcfd79c519da30426529a9fbbb98c7b15bc83ad2dcf9c962ef58da00f"
+        },
+        {
+          "path": "src/anchor.typ",
+          "size": 8130,
+          "sha256": "72299dfa861443415a176b0cd1e25d0672ce9f91f12645010ffe3279b62c8071"
+        },
+        {
+          "path": "src/bezier.typ",
+          "size": 16951,
+          "sha256": "45569be9ae63cc425c0232385ba0cb542ed11fb0653fa8896a6f1902feae8d07"
+        },
+        {
+          "path": "src/canvas.typ",
+          "size": 7736,
+          "sha256": "9f0f9fc2602fb371efdbde2e15f78425673adab55331ff5cc08ae11de2d5d11c"
+        },
+        {
+          "path": "src/complex.typ",
+          "size": 2712,
+          "sha256": "ea463f2cc596b3b25775b6ffefa323d3240898683c9883331b73108eecfc52b6"
+        },
+        {
+          "path": "src/coordinate.typ",
+          "size": 11031,
+          "sha256": "bc3cb6d29bd3c0630b227588f0f3bee050d380e9971a4516621c76e5f3dcdbde"
+        },
+        {
+          "path": "src/deps.typ",
+          "size": 32,
+          "sha256": "486a5c68c091cf47c59ad3767176b46c6bf92bc760bf83cad31e2594198f4daf"
+        },
+        {
+          "path": "src/draw.typ",
+          "size": 744,
+          "sha256": "f327f8517ef46f344a109b385dcfb54f64bdf3438ba4efdddc4cbea42acde017"
+        },
+        {
+          "path": "src/draw/boolean.typ",
+          "size": 5314,
+          "sha256": "168b72c3f4d326de61eb3d9b267804ee32c992547a911d38770146e20acad848"
+        },
+        {
+          "path": "src/draw/clip.typ",
+          "size": 6549,
+          "sha256": "53f63d2207d9d5832f6a1ca7a0c5c09c76c3ea28123f806894f5ee3237a1e80f"
+        },
+        {
+          "path": "src/draw/grouping.typ",
+          "size": 19633,
+          "sha256": "3124cb87f7dbb74549ef43ceff6bb253d48345a83fa3576d04ac9dd6d1cff351"
+        },
+        {
+          "path": "src/draw/path-ops.typ",
+          "size": 7976,
+          "sha256": "53e9a97cf1c44c569fc8af65dcb2697e77d03219f613d6aa5d2d7567484d5828"
+        },
+        {
+          "path": "src/draw/projection.typ",
+          "size": 11843,
+          "sha256": "1e8c18c9002c8c69b8db321d329cb813cb96714ac149f1d10aab4e7bdc0f5fe2"
+        },
+        {
+          "path": "src/draw/shapes.typ",
+          "size": 76980,
+          "sha256": "7e36d7d6c4f76f135ebd702e50cba09eb133da57a2e9b3bd27edcb5dab36abb8"
+        },
+        {
+          "path": "src/draw/styling.typ",
+          "size": 3247,
+          "sha256": "b3383855b5c99aaf13f564657be60a282e8ccf619ab0cac06650640db0f5f684"
+        },
+        {
+          "path": "src/draw/transformations.typ",
+          "size": 9294,
+          "sha256": "2c91fc2edf62fd8e10829abcb9e8e27cbcd90eea51b5204b5b339d2acedcf8f9"
+        },
+        {
+          "path": "src/draw/util.typ",
+          "size": 2242,
+          "sha256": "663b88cd8cc6269985b479f1ab9d5ed8d1d1b7040bc0a6edb03431570cb8a7c2"
+        },
+        {
+          "path": "src/drawable.typ",
+          "size": 8328,
+          "sha256": "ae64243f9d3292576c4af49775eec4190ef6bdd6b940b1c4ccc7476f8f4d87fd"
+        },
+        {
+          "path": "src/hobby.typ",
+          "size": 9706,
+          "sha256": "a179f26b95dd21e439bd0b1dc0f7716ce6396cc5f23e95259c0ac249dc852e78"
+        },
+        {
+          "path": "src/intersection.typ",
+          "size": 4444,
+          "sha256": "c72d58667e51cd38e44dea3ed5c1471c94347527108244e3f5abc7a295473be7"
+        },
+        {
+          "path": "src/lib.typ",
+          "size": 532,
+          "sha256": "1d5bff343f9457a001b5dfd1ae4c491d95f7e708cdf8f1cb7463352f286b1482"
+        },
+        {
+          "path": "src/lib/angle.typ",
+          "size": 7040,
+          "sha256": "53253d7a8238fe1448de639e54dd3473a84e2812381e9f0e818c597aff178333"
+        },
+        {
+          "path": "src/lib/decorations.typ",
+          "size": 157,
+          "sha256": "1f44aa27842638530864ba3bed22dc3012546f16e7ee9d7a5f2d6afe34acf2ac"
+        },
+        {
+          "path": "src/lib/decorations/brace.typ",
+          "size": 13389,
+          "sha256": "02e904ca6747fbd2a8820f46a7cec01ea618629f890a5658f7352f59b3ba7c05"
+        },
+        {
+          "path": "src/lib/decorations/path.typ",
+          "size": 15492,
+          "sha256": "2976615c3d9a37d28a2b5794fd6a12ef5f3a0056fe896a5303e3064e0f69a4d2"
+        },
+        {
+          "path": "src/lib/palette.typ",
+          "size": 4243,
+          "sha256": "f529f963aacb7f066a07463bb24006c4dca684bf08ded3d2ebddb09724c1a832"
+        },
+        {
+          "path": "src/lib/tree.typ",
+          "size": 7390,
+          "sha256": "49cb0d983d96000cb693b9b3354230c6e5667a19ce677bcb82a83498831b73eb"
+        },
+        {
+          "path": "src/mark-shapes.typ",
+          "size": 12319,
+          "sha256": "ed3a02ece7b476be1baf1ccacb3f7766bcce7d5a5c119102f14e75a3f5c09efb"
+        },
+        {
+          "path": "src/mark.typ",
+          "size": 11673,
+          "sha256": "880d3474fa99f36a90feaae946c3a3b72722fb4c299f04fb885c65d8d2640cdf"
+        },
+        {
+          "path": "src/matrix.typ",
+          "size": 13874,
+          "sha256": "54f0498c74d63ded1ad27108027ea5ea71550582b6063dc810146c2462d08b6b"
+        },
+        {
+          "path": "src/path-util.typ",
+          "size": 13347,
+          "sha256": "8f710acf7dac0801b8d75fd45d81291eeafd0d152e4219f7bc91479d85524ef5"
+        },
+        {
+          "path": "src/polygon.typ",
+          "size": 2672,
+          "sha256": "349718b2673717cb6daa5ac6252a42fae0b8b3973e8ae3e1781712d9ad43b33b"
+        },
+        {
+          "path": "src/process.typ",
+          "size": 3289,
+          "sha256": "bd683e9223e2b36a7311719d707e88c3044589612a3259b7de253a35d0b92d3d"
+        },
+        {
+          "path": "src/sorting.typ",
+          "size": 867,
+          "sha256": "d9cafee6e584100c3e71e7a787841589aa289e1900b1eb3d181bc1325400a6ae"
+        },
+        {
+          "path": "src/styles.typ",
+          "size": 11650,
+          "sha256": "3a6fd4750d715aba7c59d5d9df05cc9806a459b68baa48bb6bf72f0463696ca9"
+        },
+        {
+          "path": "src/util.typ",
+          "size": 13406,
+          "sha256": "fc2a8079ec855699b07cbc1fda3b7e03c9d372057ccdfb5f6c7f8cb10dc0ee21"
+        },
+        {
+          "path": "src/vector.typ",
+          "size": 7854,
+          "sha256": "a54947dc41f789181aac09f8bf9b284c38126ab261f4438b09a5bd05cc70b64e"
+        },
+        {
+          "path": "src/version.typ",
+          "size": 30,
+          "sha256": "c4d706403147ccce9c07f08c1f1b8ec36a8909fc3f5c928978a27546ea3c7ef3"
+        },
+        {
+          "path": "src/wasm.typ",
+          "size": 361,
+          "sha256": "b79986b390caafa7eb46832a17bb4f4f37538b9310ee9d4b8c46a312f4260f44"
+        },
+        {
+          "path": "typst.toml",
+          "size": 530,
+          "sha256": "5fa3fa499f7a032f8e6af75e9e39f0af6aec5d4b46891ea9a26d2c1af5666bef"
+        }
+      ]
+    },
+    {
+      "namespace": "preview",
+      "name": "oxifmt",
+      "version": "1.0.0",
+      "files": [
+        {
+          "path": "lib.typ",
+          "size": 29,
+          "sha256": "9d1ae81fffd85c20d1cbbc130200f32099615771fa146af36cc4a1e0f0242c2d"
+        },
+        {
+          "path": "LICENSE",
+          "size": 18,
+          "sha256": "36bb253818ac13761081556ff5c457d626da9df1eb4f56194d9ad3926c418a68"
+        },
+        {
+          "path": "LICENSE-APACHE",
+          "size": 11336,
+          "sha256": "0ad3adeb631c724cf636ab276ce6636816eeb2bc002b852d2989e5ed8bbca694"
+        },
+        {
+          "path": "LICENSE-MIT",
+          "size": 1063,
+          "sha256": "14f5b5f40f5fbcf613fec86746979319afb7708e835776467c20b797b45864b5"
+        },
+        {
+          "path": "oxifmt.typ",
+          "size": 30057,
+          "sha256": "e3575b8760f158fca284a66cfefaf033a6b9e31a425f913686fd185e6ed2300a"
+        },
+        {
+          "path": "README.md",
+          "size": 22179,
+          "sha256": "d9852070f002dd42a06d69ba3a243f097fa5a778f042a9ca72236cf128a24b54"
+        },
+        {
+          "path": "typst.toml",
+          "size": 264,
+          "sha256": "323397fd70c1830714bbd8a6f33951b5d2b04eb5841b4f524922279c1fb197fd"
+        }
+      ]
+    },
+    {
+      "namespace": "preview",
+      "name": "uniwarn",
+      "version": "0.1.1",
+      "files": [
+        {
+          "path": "internal.typ",
+          "size": 3643,
+          "sha256": "ad097c2837b21034aa88b345295b25605a33b172d651ba0fae230bacad152278"
+        },
+        {
+          "path": "lib.typ",
+          "size": 182,
+          "sha256": "649ab7f61b165b4f89fa83f8a9ba60c525e9e759e1aa758d9cb82ffa76c86fbd"
+        },
+        {
+          "path": "LICENSE",
+          "size": 1069,
+          "sha256": "3d152ee831bedc4b5aecf5124d2b1fc6117624a02232cea291a16c7877544142"
+        },
+        {
+          "path": "README.md",
+          "size": 4669,
+          "sha256": "7a9be17fd7da3bba5fdbe0c214e41bf739a6d2c57fc2c7cfdf744a0dcd6eb5bf"
+        },
+        {
+          "path": "typst.toml",
+          "size": 371,
+          "sha256": "796288aa1ec14acf7131f0d59006542a8b12530b89afa8538e1f66faced75b68"
+        }
+      ]
+    }
+  ]
+}

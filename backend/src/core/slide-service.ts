@@ -1,3 +1,6 @@
+import { getEngine } from '../engines/index.js';
+import type { SlideEngine } from '../engines/types.js';
+import { deckEngine } from './model.js';
 import { ProjectError } from './errors.js';
 import type {
   ProjectManifest,
@@ -41,7 +44,7 @@ function makeId(manifest: ProjectManifest, title: string): string {
   return `${base}-${suffix}`;
 }
 
-function createMetadata(id: string, title: string, type: SlideType): SlideMetadata {
+function createMetadata(id: string, title: string, type: SlideType, engine: SlideEngine): SlideMetadata {
   const common = {
     id,
     title,
@@ -51,7 +54,7 @@ function createMetadata(id: string, title: string, type: SlideType): SlideMetada
     video: null,
   };
   if (type === 'text') {
-    return { ...common, type, source: 'slide.tex', override: null };
+    return { ...common, type, source: engine.sourceFilename, override: null };
   }
   return {
     ...common,
@@ -98,7 +101,8 @@ export class SlideService {
     const manifest = await this.project.readManifest();
     const index = this.insertIndex(manifest.slides, afterId);
     const id = makeId(manifest, cleanTitle);
-    const metadata = createMetadata(id, cleanTitle, type);
+    const engine = getEngine(deckEngine(manifest));
+    const metadata = createMetadata(id, cleanTitle, type, engine);
     const directory = `slides/${id}`;
     if (await this.store.exists(directory)) {
       throw new ProjectError('SLIDE_ALREADY_EXISTS', `Slide directory already exists: ${id}`);
@@ -107,8 +111,8 @@ export class SlideService {
     try {
       await this.store.writeTextAtomic(`${directory}/slide.json`, serialize(metadata));
       await this.store.writeTextAtomic(
-        `${directory}/${type === 'text' ? 'slide.tex' : 'scene.py'}`,
-        '',
+        `${directory}/${type === 'text' ? engine.sourceFilename : 'scene.py'}`,
+        type === 'text' ? engine.starterSlide(cleanTitle) : '',
       );
       const slides = [...manifest.slides];
       slides.splice(index, 0, id);

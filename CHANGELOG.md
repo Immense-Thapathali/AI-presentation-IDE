@@ -1,5 +1,16 @@
 # Changelog
 
+## Unreleased
+
+- Real deck build (`build/deck.pdf`) and PDF export with depth filters and
+  video placeholder pages; `POST /api/export/pdf` no longer returns 501.
+- Typst (Touying) as a second slide engine beside Beamer, chosen per deck at
+  creation, behind one builder interface, with pinned Typst 0.15.1 and
+  hash-locked touying/fletcher/cetz packages, Typst diagnostics with file/line,
+  editor highlighting, MCP `create_deck` and `export_pdf`, and the sample
+  `fixtures/typst-lecture`.
+- Video poster frames now use a representative frame instead of frame 0.
+
 ## 0.3.0-alpha.1
 
 - Marked Paper OS as experimental alpha software across application packages.

@@ -17,6 +17,11 @@
     "author": {
       "type": "string"
     },
+    "engine": {
+      "type": "string",
+      "enum": ["beamer", "typst"],
+      "description": "Slide engine chosen at deck creation. Absent means beamer. Engines are never mixed or converted."
+    },
     "slides": {
       "type": "array",
       "uniqueItems": true,

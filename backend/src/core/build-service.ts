@@ -10,12 +10,22 @@ import type {
   SlideMetadata,
   SlideStatus,
 } from './model.js';
+import { deckEngine } from './model.js';
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
-import { MockBuilder } from '../builders/mock-builder.js';
-import { RealBuilder, type RealBuilderTools } from '../builders/real-builder.js';
+import type { RealBuilderTools } from '../builders/real-builder.js';
+import { createSlideBuilder } from '../builders/slide-builder.js';
+import { getEngine, type SlideBuilder } from '../engines/index.js';
 import { videoSceneSourceHash } from './video-verification.js';
-import { parseBuildDiagnostics } from './build-diagnostics.js';
+import type { DeckEntry } from './deck-assembler.js';
+
+export interface ExportOptions {
+  depthFilter: 'full' | 'core' | 'skip-appendix';
+  videoSlides: 'skip' | 'placeholder';
+}
+
+export const DECK_OUTPUT = 'build/deck.pdf';
+export const EXPORT_OUTPUT = 'build/export/handout.pdf';
 
 type BuildEventName = 'slide.status' | 'diagnostics.updated';
 type EventPublisher = (event: BuildEventName, data: unknown) => void;
@@ -37,7 +47,6 @@ interface SlideBuildStatus {
 }
 
 export class BuildService {
-  private readonly mockBuilder: MockBuilder;
   private readonly statusOverrides = new Map<string, 'building' | 'failed'>();
   private readonly failedInputHashes = new Map<string, string | null>();
   private readonly observedStatuses = new Map<string, SlideStatus>();
@@ -52,7 +61,6 @@ export class BuildService {
     private readonly publish: EventPublisher,
     private readonly getRealBuilderTools?: () => Promise<RealBuilderTools>,
   ) {
-    this.mockBuilder = new MockBuilder(store);
     this.diagnostics.replaceProject(builderMode === 'mock'
       ? [createDiagnostic(
         'info',
@@ -79,11 +87,106 @@ export class BuildService {
       run: async (context) => {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
-          const progressContext = this.progressContext(context, index, slides.length);
+          const progressContext = this.progressContext(context, index, slides.length + 1);
+          if (!force && await this.videoRenderCurrent(slide)) {
+            progressContext.log('stdout', `Build cache hit for ${slide.id}.`);
+            continue;
+          }
           await this.buildOne(slide, force, progressContext, 'low');
         }
+        if (slides.length === 0) return;
+        const deck = await this.assemble(slides, { depthFilter: 'full', videoSlides: 'placeholder' }, manifest.title);
+        await this.store.writeBinaryAtomic(DECK_OUTPUT, deck.bytes);
+        context.log('stdout', `Assembled ${deck.pageCount}-page deck from ${slides.length} slide(s).`);
+        context.setProgress(1);
       },
     });
+  }
+
+  async exportPdf(options: ExportOptions): Promise<Job> {
+    if (
+      !['full', 'core', 'skip-appendix'].includes(options.depthFilter) ||
+      !['skip', 'placeholder'].includes(options.videoSlides)
+    ) {
+      throw new ProjectError('INVALID_REQUEST', 'Export options are invalid.');
+    }
+    const manifest = await this.project.readManifest();
+    const all = await Promise.all(manifest.slides.map((id) => this.project.readSlide(id)));
+    const slides = all.filter((slide) =>
+      (options.depthFilter === 'full' ||
+        (options.depthFilter === 'core' ? slide.depth === 'core' : slide.depth !== 'appendix')) &&
+      (slide.type === 'text' || options.videoSlides === 'placeholder'));
+    if (slides.length === 0) {
+      throw new ProjectError('EXPORT_EMPTY', 'No slides match the selected export options.');
+    }
+    return this.queue.enqueue({
+      kind: 'export-pdf',
+      slideId: null,
+      quality: null,
+      lane: 'exclusive',
+      scopeId: this.scopeId,
+      run: async (context) => {
+        for (const [index, slide] of slides.entries()) {
+          if (context.signal.aborted) throw cancellationError();
+          const progress = this.progressContext(context, index, slides.length + 1);
+          // Export only needs a current poster; never downgrade a final-quality render.
+          if (await this.videoRenderCurrent(slide)) {
+            progress.log('stdout', `Using the current ${slide.id} render for its placeholder page.`);
+            continue;
+          }
+          await this.buildOne(slide, false, progress, 'low');
+        }
+        const deck = await this.assemble(slides, options, manifest.title);
+        await this.store.writeBinaryAtomic(EXPORT_OUTPUT, deck.bytes);
+        await this.store.writeTextAtomic('build/export/meta.json', JSON.stringify({
+          builderMode: this.builderMode,
+          exportedAt: new Date().toISOString(),
+          pageCount: deck.pageCount,
+          options,
+          slides: deck.slides,
+        }, null, 2));
+        context.log('stdout', `Exported ${deck.pageCount}-page PDF handout.`);
+        context.setProgress(1);
+      },
+    });
+  }
+
+  async latestExport(): Promise<Uint8Array> {
+    if (!(await this.store.exists(EXPORT_OUTPUT))) {
+      throw new ProjectError('EXPORT_NOT_FOUND', 'No PDF export has completed for this project yet.');
+    }
+    return this.store.readBinary(EXPORT_OUTPUT);
+  }
+
+  private async assemble(slides: SlideMetadata[], options: ExportOptions, title: string) {
+    const entries: DeckEntry[] = [];
+    for (const slide of slides) {
+      if (slide.type === 'text') {
+        entries.push({ kind: 'pdf', slideId: slide.id, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
+      } else if (options.videoSlides === 'placeholder') {
+        const posterPath = `slides/${slide.id}/build/poster.png`;
+        entries.push({
+          kind: 'placeholder',
+          slideId: slide.id,
+          title: slide.title,
+          caption: slide.caption,
+          poster: await this.store.exists(posterPath) ? await this.store.readBinary(posterPath) : null,
+        });
+      }
+    }
+    return (await this.slideBuilder(false)).buildDeck(entries, title);
+  }
+
+  /** The only place that picks an engine/builder; everything else uses the SlideBuilder interface. */
+  private async slideBuilder(requireTools = true): Promise<SlideBuilder> {
+    const engine = getEngine(deckEngine(await this.project.readManifest()));
+    if (this.builderMode === 'mock' || !requireTools) {
+      return createSlideBuilder({ engine, mode: this.builderMode, store: this.store });
+    }
+    if (!this.getRealBuilderTools) {
+      throw new ProjectError('BUILDER_NOT_IMPLEMENTED', 'Real builders are not configured for this backend.');
+    }
+    return createSlideBuilder({ engine, mode: 'real', store: this.store, tools: await this.getRealBuilderTools() });
   }
 
   async renderVideo(slideId: string, quality: JobQuality): Promise<Job> {
@@ -256,27 +359,17 @@ export class BuildService {
         return;
       }
 
-      let metadata: StoredBuildMetadata;
-      if (this.builderMode === 'mock') {
-        loggedContext.log('stdout', `Starting labelled mock build for ${slideId}.`);
-        metadata = slide.type === 'text'
-          ? await this.mockBuilder.buildText(slide, inputHash, loggedContext)
-          : await this.mockBuilder.buildVideo(slide, quality, inputHash, loggedContext);
-      } else {
-        if (!this.getRealBuilderTools) {
-          throw new ProjectError('BUILDER_NOT_IMPLEMENTED', 'Real builders are not configured for this backend.');
-        }
-        loggedContext.log(
-          'stdout',
-          `Running trusted local ${slide.type === 'text' ? 'LaTeX' : 'Python/Manim'} project source.`,
-        );
-        const builder = new RealBuilder(this.store, await this.getRealBuilderTools());
-        metadata = slide.type === 'text'
-          ? await builder.buildText(slide, inputHash, loggedContext)
-          : await builder.buildVideo(slide, quality, inputHash, loggedContext);
-      }
-      if (this.builderMode === 'real' && slide.type === 'text') {
-        const parsed = await parseBuildDiagnostics(buildLog.join('\n'), slide, this.store);
+      const builder = await this.slideBuilder();
+      loggedContext.log(
+        'stdout',
+        builder.mode === 'mock'
+          ? `Starting labelled mock build for ${slideId}.`
+          : `Running trusted local ${slide.type === 'text' ? builder.engine.label : 'Python/Manim'} project source.`,
+      );
+      const result = await builder.buildSlide(slide, quality, inputHash, loggedContext);
+      const metadata: StoredBuildMetadata = result.metadata;
+      if (builder.mode === 'real' && slide.type === 'text') {
+        const parsed = await builder.diagnose(buildLog.join('\n'), slide);
         const warnings = parsed.filter((diagnostic) => diagnostic.severity === 'warning');
         if (warnings.length) {
           this.diagnostics.replaceSlide(slideId, warnings);
@@ -315,11 +408,12 @@ export class BuildService {
         this.statusOverrides.delete(slideId);
       } else {
         const message = error instanceof Error ? error.message : 'Build failed.';
-        const diagnostics = this.builderMode === 'real'
-          ? await parseBuildDiagnostics(`${buildLog.join('\n')}\n${message}`, slide, this.store)
+        const builder = await this.slideBuilder().catch(() => null);
+        const diagnostics = this.builderMode === 'real' && builder
+          ? await builder.diagnose(`${buildLog.join('\n')}\n${message}`, slide)
           : [];
         if (diagnostics.length === 0) {
-          const source = slide.type === 'video' ? 'manim' : 'latex';
+          const source = slide.type === 'video' ? 'manim' : builder?.engine.diagnosticSource ?? 'latex';
           diagnostics.push(createDiagnostic('error', source, message.slice(0, 500), { slideId }));
         }
         this.diagnostics.replaceSlide(slideId, diagnostics);
@@ -396,6 +490,16 @@ export class BuildService {
       throw new ProjectError('INVALID_PROJECT', `Build metadata for ${slideId} has an invalid shape.`);
     }
     return record as unknown as StoredBuildMetadata;
+  }
+
+  /** True when a video slide has a current render (at any quality) and poster. */
+  private async videoRenderCurrent(slide: SlideMetadata): Promise<boolean> {
+    if (slide.type !== 'video') return false;
+    const metadata = await this.readMetadata(slide.id);
+    if (!metadata?.quality || metadata.builderMode !== this.builderMode) return false;
+    if (metadata.inputHash !== await this.inputHash(slide)) return false;
+    return await this.store.exists(`slides/${slide.id}/build/scene.${metadata.quality}.mp4`) &&
+      await this.store.exists(`slides/${slide.id}/build/poster.png`);
   }
 
   private async canUseCache(

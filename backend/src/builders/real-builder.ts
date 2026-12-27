@@ -14,7 +14,8 @@ import {
   removeTemporaryDirectory,
   writeTemporaryFile,
 } from '../core/node-file-system.js';
-import { TemplateService } from '../core/template-service.js';
+import type { SlideEngine } from '../engines/types.js';
+import { typstPackagePath } from '../server/toolchain.js';
 
 const LATEX_TIMEOUT_MS = 120_000;
 const FIGURE_TIMEOUT_MS = 120_000;
@@ -26,6 +27,9 @@ export interface RealBuilderTools {
   manim: string;
   latex: string;
   ffmpeg: string;
+  /** Null when Typst is not installed or unhealthy; only Typst decks require it. */
+  typst: string | null;
+  typstError?: string | null;
 }
 
 interface ToolStatusLike {
@@ -39,6 +43,7 @@ export function requireRealBuilderTools(tools: {
   manim: ToolStatusLike;
   latex: ToolStatusLike;
   ffmpeg: ToolStatusLike;
+  typst?: ToolStatusLike;
 }): RealBuilderTools {
   const required = [
     ['Python', tools.python],
@@ -58,6 +63,8 @@ export function requireRealBuilderTools(tools: {
     manim: requiredPath(tools.manim),
     latex: requiredPath(tools.latex),
     ffmpeg: requiredPath(tools.ffmpeg),
+    typst: tools.typst?.state === 'ready' && tools.typst.path ? tools.typst.path : null,
+    typstError: tools.typst?.state === 'ready' ? null : tools.typst?.error ?? 'Typst status was not reported.',
   };
 }
 
@@ -79,41 +86,47 @@ export class RealBuilder {
     slide: TextSlide,
     inputHash: string,
     context: JobExecutionContext,
+    engine: SlideEngine,
   ): Promise<RealBuildMetadata> {
-    const workspace = await createTemporaryDirectory('slideforge-real-latex-');
+    if (engine.id === 'typst' && !this.tools.typst) {
+      throw new ProjectError('TOOLCHAIN_NOT_READY', `Typst is not ready: ${this.tools.typstError ?? 'not installed'}`);
+    }
+    const workspace = await createTemporaryDirectory(`slideforge-real-${engine.id}-`);
     const slideDirectory = `slides/${slide.id}`;
     const workspaceSlide = join(workspace, ...slideDirectory.split('/'));
     const outputDirectory = join(workspaceSlide, 'build');
-    const wrapperPath = join(outputDirectory, '_wrapper.tex');
 
     try {
       await this.copyInputs(workspace, slideDirectory, true);
       await this.prepareFigures(workspace, slideDirectory, outputDirectory, context);
-      await writeTemporaryFile(
-        wrapperPath,
-        Buffer.from(new TemplateService().createTextWrapper(slide), 'utf8'),
-      );
-      context.log('stdout', `Compiling LaTeX source for ${slide.id}.`);
+      const wrapper = engine.createWrapper(slide);
+      const wrapperPath = join(outputDirectory, wrapper.filename);
+      await writeTemporaryFile(wrapperPath, Buffer.from(wrapper.contents, 'utf8'));
+      context.log('stdout', `Compiling ${engine.label} source for ${slide.id}.`);
       context.setProgress(0.35);
-      await runProcess(
-        this.tools.latex,
-        [
-          '-no-shell-escape',
-          '-interaction=nonstopmode',
-          '-halt-on-error',
-          '-file-line-error',
-          `-output-directory=${relativeToolPath(workspace, outputDirectory)}`,
-          relativeToolPath(workspace, wrapperPath),
-        ],
+      const pdfPath = await engine.compile({
+        slide,
         workspace,
-        this.environment(workspace),
-        context,
-        LATEX_TIMEOUT_MS,
-        'LaTeX',
-      );
-      const pdfPath = join(outputDirectory, '_wrapper.pdf');
-      const pdf = await PDFDocument.load(await readTemporaryFile(pdfPath));
-      if (pdf.getPageCount() < 1) throw new Error(`LaTeX produced an empty PDF for ${slide.id}.`);
+        wrapperPath,
+        outputDirectory,
+        tools: {
+          latex: this.tools.latex,
+          typst: this.tools.typst,
+          typstPackagePath: this.tools.typst ? typstPackagePath(this.tools.typst) : null,
+        },
+        run: (executable, args, label, env) => runProcess(
+          executable,
+          args,
+          workspace,
+          { ...this.environment(workspace), ...env },
+          context,
+          LATEX_TIMEOUT_MS,
+          label,
+        ),
+      });
+      const pdfBytes = await readTemporaryFile(pdfPath);
+      const pdf = await PDFDocument.load(pdfBytes);
+      if (pdf.getPageCount() < 1) throw new Error(`${engine.label} produced an empty PDF for ${slide.id}.`);
       await this.persistGeneratedFigures(slide.id, join(outputDirectory, 'figures'));
       const metadata: RealBuildMetadata = {
         inputHash,
@@ -121,10 +134,7 @@ export class RealBuilder {
         builtAt: new Date().toISOString(),
         pageCount: pdf.getPageCount(),
       };
-      await this.store.writeBinaryAtomic(
-        `slides/${slide.id}/build/slide.pdf`,
-        await readTemporaryFile(pdfPath),
-      );
+      await this.store.writeBinaryAtomic(`slides/${slide.id}/build/slide.pdf`, pdfBytes);
       context.setProgress(1);
       return metadata;
     } finally {
@@ -183,7 +193,7 @@ export class RealBuilder {
           '-frames:v',
           '1',
           '-vf',
-          `scale=${dimensions}:-2`,
+          `scale=${dimensions}:-2,thumbnail=120`,
           posterPath,
         ],
         workspace,

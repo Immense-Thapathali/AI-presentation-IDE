@@ -411,8 +411,15 @@ export interface components {
                 python: components["schemas"]["ToolStatus"];
                 manim: components["schemas"]["ToolStatus"];
                 ffmpeg: components["schemas"]["ToolStatus"];
+                /** @description Pinned Typst compiler plus hash-verified vendored Touying/Fletcher/CeTZ packages. */
+                typst: components["schemas"]["ToolStatus"];
             };
         };
+        /**
+         * @description Slide engine chosen when a deck is created. Decks without an engine are Beamer decks.
+         * @enum {string}
+         */
+        DeckEngine: "beamer" | "typst";
         SlideId: string;
         /** @enum {string} */
         SlideType: "text" | "video";
@@ -494,7 +501,7 @@ export interface components {
             /** @enum {string} */
             severity: "error" | "warning" | "info";
             /** @enum {string} */
-            source: "latex" | "python" | "manim" | "toolchain" | "project";
+            source: "latex" | "typst" | "python" | "manim" | "toolchain" | "project";
             message: string;
             file?: string;
             line?: number;
@@ -535,6 +542,11 @@ export interface components {
             version: 1;
             title: string;
             author: string;
+            /**
+             * @description Slide engine chosen at deck creation. Absent means beamer. Engines are never mixed or converted.
+             * @enum {string}
+             */
+            engine?: "beamer" | "typst";
             slides: components["schemas"]["slideId"][];
             settings: {
                 /** @constant */
@@ -625,6 +637,13 @@ export interface operations {
                      *           "state": "ready",
                      *           "version": "FFmpeg 6.1.1",
                      *           "path": "ffmpeg-static",
+                     *           "error": null
+                     *         },
+                     *         "typst": {
+                     *           "found": false,
+                     *           "state": "missing",
+                     *           "version": null,
+                     *           "path": null,
                      *           "error": null
                      *         }
                      *       }
@@ -731,12 +750,14 @@ export interface operations {
                 /**
                  * @example {
                  *       "path": "./my-lecture",
-                 *       "title": "My STEM Lecture"
+                 *       "title": "My STEM Lecture",
+                 *       "engine": "beamer"
                  *     }
                  */
                 "application/json": {
                     path: string;
                     title: string;
+                    engine?: components["schemas"]["DeckEngine"];
                 };
             };
         };

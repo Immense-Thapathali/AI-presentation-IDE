@@ -83,6 +83,16 @@ inventory. SHA-256 detects corruption and inconsistent parts; it does not
 authenticate the author or make source safe. The underlying project format
 remains version 1 and is validated separately.
 
+### Slide engine
+
+The deck engine is stored only in `slideforge.json` (`"engine": "beamer" |
+"typst"`, absent = Beamer) and round-trips byte-for-byte with that part. The
+package manifest stays at version 1; its `toolchain` field names runtime
+families and is not the engine. Typst decks carry `template/deck.typ` and
+`slide.typ` sources and are validated like any other text part. Readers that
+predate engines reject Typst decks because `slideforge.json` contains an
+unknown field.
+
 ## Opening, saving, and migration
 
 Opening validates and extracts to a private managed workspace, then loads

@@ -45,6 +45,7 @@ import {
 } from '../ui'
 import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
+import { deckEngine, ENGINES } from '../features/engines'
 import {
   openDocument,
   saveDocument,
@@ -872,6 +873,15 @@ export function Workspace() {
           {loadedPath ?? (project ? 'Open project' : 'No project')}
         </span>
         <span className="status-spacer" />
+        {project && (
+          <span
+            className="status-segment"
+            data-testid="deck-engine"
+            title="Slide engine, set when the project was created"
+          >
+            {ENGINES[deckEngine(project.manifest)].label}
+          </span>
+        )}
         <span className="status-segment">
           {selected
             ? `${selected.type === 'video' ? 'Video' : 'Text'} slide`

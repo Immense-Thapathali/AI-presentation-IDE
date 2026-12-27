@@ -1,5 +1,5 @@
 import { ProjectError } from './errors.js';
-import type { ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
+import type { DeckEngine, ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
 import { validateSlideFilename, validateSlideId } from './path-safety.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
@@ -26,7 +26,7 @@ function parseJsonObject(contents: string, label: string): Record<string, unknow
 export function parseManifest(contents: string): ProjectManifest {
   const value = parseJsonObject(contents, 'slideforge.json');
   if (
-    !hasOnlyKeys(value, ['version', 'title', 'author', 'slides', 'settings']) ||
+    !hasOnlyKeys(value, ['version', 'title', 'author', 'engine', 'slides', 'settings']) ||
     value.version !== 1 ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
@@ -35,6 +35,9 @@ export function parseManifest(contents: string): ProjectManifest {
     !isRecord(value.settings)
   ) {
     throw new ProjectError('INVALID_PROJECT', 'slideforge.json does not match version 1.');
+  }
+  if (value.engine !== undefined && value.engine !== 'beamer' && value.engine !== 'typst') {
+    throw new ProjectError('INVALID_PROJECT', 'slideforge.json engine must be "beamer" or "typst".');
   }
 
   const ids = value.slides.map((entry) => {
@@ -65,6 +68,7 @@ export function parseManifest(contents: string): ProjectManifest {
     version: 1,
     title: value.title,
     author: value.author,
+    ...(value.engine === undefined ? {} : { engine: value.engine }),
     slides: ids,
     settings: {
       aspectRatio: '16:9',
@@ -167,7 +171,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   throw new ProjectError('INVALID_SLIDE', `Slide ${id} has an unsupported type or fields.`);
 }
 
-export function defaultManifest(title: string, author = ''): ProjectManifest {
+export function defaultManifest(title: string, author = '', engine: DeckEngine = 'beamer'): ProjectManifest {
   if (typeof title !== 'string' || typeof author !== 'string') {
     throw new ProjectError('INVALID_PROJECT', 'Project title and author must be text.');
   }
@@ -175,10 +179,14 @@ export function defaultManifest(title: string, author = ''): ProjectManifest {
   if (!cleanTitle) {
     throw new ProjectError('INVALID_PROJECT', 'Project title must not be empty.');
   }
+  if (engine !== 'beamer' && engine !== 'typst') {
+    throw new ProjectError('ENGINE_UNSUPPORTED', 'Deck engine must be "beamer" or "typst".');
+  }
   return {
     version: 1,
     title: cleanTitle,
     author,
+    engine,
     slides: [],
     settings: {
       aspectRatio: '16:9',

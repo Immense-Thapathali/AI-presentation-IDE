@@ -4,10 +4,12 @@ import mockPdf from '../assets/mock/mock-slide.pdf'
 import mockVideo from '../assets/mock/mock-slide.mp4'
 import mockPoster from '../assets/mock/poster.png'
 import { mockHandout } from './mockHandout'
+import { ENGINES } from '../features/engines'
 import type {
   ApiEvent,
   BuildMetadata,
   CreateSlideRequest,
+  DeckEngine,
   FileContent,
   FileNode,
   FileWriteResult,
@@ -61,15 +63,32 @@ const mockHealth: Health = {
       path: null,
       error: null,
     },
+    typst: {
+      found: false,
+      state: 'missing',
+      version: null,
+      path: null,
+      error: null,
+    },
   },
 }
 
 const videoStub =
   'from manim import *\n\nclass Scene(Scene):\n    def construct(self):\n        pass\n'
 
+const templates: Record<DeckEngine, string> = {
+  beamer: '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+  typst:
+    '// Mock Paper OS Slide template\n#import "@preview/touying:0.8.1": *\n#import themes.simple: *\n',
+}
+
+const textStarter = (title: string) =>
+  projectEngine === 'typst'
+    ? `#import "/template/deck.typ": *\n\n== ${title}\n`
+    : `\\begin{frame}{${title}}\n\\end{frame}\n`
+
 const initialFiles = (): Record<string, string> => ({
-  'template/preamble.tex':
-    '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+  [ENGINES.beamer.templatePath]: templates.beamer,
   'slides/001-title/slide.tex': '\\begin{frame}\\titlepage\\end{frame}\n',
   'slides/002-magnetic-flux/slide.tex':
     '\\begin{frame}{Magnetic Flux}\n$\\Phi = BA\\cos\\theta$\n\\end{frame}\n',
@@ -113,12 +132,14 @@ let jobCounter = 0
 let stepMs = 250
 let projectTitle = 'Electromagnetic Induction'
 let projectPath = './demo-lecture'
+let projectEngine: DeckEngine = 'beamer'
 let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
 const projects = new Map<
   string,
   {
     title: string
+    engine: DeckEngine
     slides: SlideSummary[]
     files: Record<string, string>
     jobs: Job[]
@@ -132,7 +153,7 @@ const listeners = new Set<(event: ApiEvent) => void>()
 const emit = (event: ApiEvent) =>
   listeners.forEach((listener) => listener(event))
 const sourcePath = (slide: Pick<SlideSummary, 'id' | 'type'>) =>
-  `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : 'slide.tex'}`
+  `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : ENGINES[projectEngine].textSource}`
 const directory = (id: SlideId) => `slides/${id}/`
 const metadata = (slide: SlideSummary) =>
   JSON.stringify(
@@ -151,7 +172,7 @@ const metadata = (slide: SlideSummary) =>
             caption: '',
             verified: false,
           }
-        : { source: 'slide.tex', override: null }),
+        : { source: ENGINES[projectEngine].textSource, override: null }),
     },
     null,
     2,
@@ -177,6 +198,7 @@ function saveProject() {
   }
   projects.set(projectPath, {
     title: projectTitle,
+    engine: projectEngine,
     slides,
     files,
     jobs,
@@ -190,6 +212,7 @@ const snapshot = (): Project => ({
     version: 1,
     title: projectTitle,
     author: 'STEM Lecturer',
+    ...(projectEngine !== 'beamer' && { engine: projectEngine }),
     slides: slides.map((slide) => slide.id),
     settings: {
       aspectRatio: '16:9',
@@ -236,7 +259,12 @@ function scan(slide: SlideSummary): Diagnostic[] {
       id: `${slide.id}-mock-error`,
       slideId: slide.id,
       severity: 'error',
-      source: slide.type === 'video' ? 'manim' : 'latex',
+      source:
+        slide.type === 'video'
+          ? 'manim'
+          : projectEngine === 'typst'
+            ? 'typst'
+            : 'latex',
       message:
         'Mock diagnostic: MOCK_ERROR marker found. No real compiler ran.',
       file: path,
@@ -360,6 +388,7 @@ export class MockApiClient implements ApiClient {
     saveProject()
     const saved = projects.get(path)
     projectPath = path
+    projectEngine = saved?.engine ?? 'beamer'
     slides = saved?.slides ?? initialSlides()
     files = saved?.files ?? demoFiles()
     jobs = saved?.jobs ?? []
@@ -384,6 +413,7 @@ export class MockApiClient implements ApiClient {
     saveProject()
     projectPath = path
     projectTitle = title
+    projectEngine = request.engine ?? 'beamer'
     slides = [
       {
         id: '001-title',
@@ -396,10 +426,12 @@ export class MockApiClient implements ApiClient {
       },
     ]
     files = {
-      'template/preamble.tex':
-        '% Mock Paper OS Slide template\n\\usepackage{amsmath}\n',
+      [ENGINES[projectEngine].templatePath]: templates[projectEngine],
       'slides/001-title/slide.json': metadata(slides[0]),
-      'slides/001-title/slide.tex': `\\begin{frame}\n${title}\n\\end{frame}\n`,
+      [sourcePath(slides[0])]:
+        projectEngine === 'typst'
+          ? textStarter(title)
+          : `\\begin{frame}\n${title}\n\\end{frame}\n`,
     }
     jobs = []
     diagnostics = {}
@@ -456,8 +488,7 @@ export class MockApiClient implements ApiClient {
     }
     const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
     slides.splice(at, 0, slide)
-    files[sourcePath(slide)] =
-      type === 'video' ? videoStub : `\\begin{frame}{${clean}}\n\\end{frame}\n`
+    files[sourcePath(slide)] = type === 'video' ? videoStub : textStarter(clean)
     files[`${directory(slide.id)}slide.json`] = metadata(slide)
     reloaded()
     return { ...slide }
@@ -714,6 +745,7 @@ export const mockControls = {
     stepMs = 250
     projectTitle = 'Electromagnetic Induction'
     projectPath = './demo-lecture'
+    projectEngine = 'beamer'
     for (const saved of projects.values()) {
       if (saved.exportUrl) URL.revokeObjectURL(saved.exportUrl)
     }

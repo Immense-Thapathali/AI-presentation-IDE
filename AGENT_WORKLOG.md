@@ -163,14 +163,86 @@ and already-running file opens without automatically building; its backend
 shut down with Electron. Actual file-manager registration depends on the
 desktop integration. See `docs/POS_FORMAT_SPEC.md`.
 
+## PDF export and the Typst slide engine
+
+The request asked for Typst/Touying beside Beamer, gated on Beamer
+single-slide build, deck build, preview and PDF export. `PROGRESS.md` had been
+merged into this worklog, and real PDF export did not exist (`/api/export/*`
+returned 501), so real export was built first, as the user chose.
+
+- **Deck and export:** `core/deck-assembler.ts` concatenates per-slide PDFs
+  (pdf-lib). **Build all** writes `build/deck.pdf`. The `export-pdf` job builds
+  the selected slides (cache-aware), applies `full | core | skip-appendix`, and
+  skips video slides or replaces them with a poster/title/caption page. It
+  writes `build/export/handout.pdf` and `GET /api/export/latest.pdf` serves it.
+  Export reuses a current video render at any quality, so it never downgrades
+  a final render. Slide deletion cancels running exports.
+- **Engines:** `slideforge.json` gains an optional `engine` (`beamer | typst`).
+  It is absent on old decks, which are treated as Beamer, written on creation,
+  and never changed. `backend/src/engines/` holds the engine definitions.
+  `SlideBuilder` (build slide, build deck, diagnose; cancellation via the job
+  signal) is created only in `BuildService.slideBuilder()`. Beamer behaviour
+  and its wrapper are unchanged, and the Beamer input hashes still match the
+  committed fixture outputs.
+- **Typst:** the template is `template/deck.typ` (`deck-theme`), slides are
+  `slide.typ`, and the wrapper is `#show: deck-theme` plus `#include` of the
+  slide. A slide override exports its own `deck-theme`. Builds use `--root`
+  set to the temp workspace, vendored packages only, and a proxy that blocks
+  downloads; time limits and cancellation are shared with LaTeX. Short-format
+  diagnostics map to project file, line and column, and package-internal
+  errors map to the calling slide. Starter titles are markup-escaped.
+- **Toolchain:** Typst 0.15.1 with per-platform SHA-256 pins. The packages are
+  touying 0.8.1, fletcher 0.6.0, cetz 0.5.3, oxifmt 1.0.0 and uniwarn 0.1.1,
+  locked per file at a fixed `typst/packages` commit. `toolchain:setup` installs
+  them idempotently (`toolchain:typst` alone). Health re-hashes every vendored
+  file.
+- **Frontend (Sonnet 5.6 agent):** engine choice on deck creation, a read-only
+  engine badge, a centralised `features/engines.ts`, an in-repo Typst
+  CodeMirror stream mode, mock Typst decks, and Typst in health and
+  diagnostics.
+- **MCP:** `create_deck` (works on an empty root) and `export_pdf`;
+  `project_health` reports `engine`. The contract is 1.1.0 and the MCP tool
+  list now has 27 tools.
+- **Other:** posters use a representative frame (`scale,thumbnail`) instead
+  of the black first frame. The fallback for diagnostics without a location
+  now uses the last error-like log line instead of the first progress line.
+- **Review:** an Opus 5.6 review found four issues, all fixed with regression
+  tests:
+  - export downgraded high-quality renders;
+  - exports were not cancelled when a slide was deleted;
+  - unescaped Typst titles;
+  - FFmpeg thumbnail memory.
+
+Sample: `fixtures/typst-lecture` has Maxwell equations with `#pause`, a
+fletcher diagram, a Matplotlib plot and a Manim slide. In real mode it builds
+four slides, previews them, assembles a 7-page deck and exports 7 pages in
+full or 5 pages for the core handout.
+
+Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`):
+
+- `SLIDEFORGE_REQUIRE_TOOLCHAIN=1 npm run check --workspace @slideforge/backend`
+  passed 88/88 with no skips. This covers:
+  - real Beamer: POS open, slide, figure and Manim builds, plus deck and export;
+  - real Typst: lecture build, previews, deck, export, file:line errors, no
+    reads outside the project, no unvendored package downloads;
+  - health tamper detection;
+  - mock and MCP flows, and the `.pos` engine round-trip.
+- `PLAYWRIGHT_PORT=4573 npm run check --workspace @slideforge/frontend`
+  passed: 34 unit tests and 21 Chromium E2E tests.
+- Environment note: this sandbox reaches only GitHub, so the CTAN `tlmgr` step
+  was skipped. The full TinyTeX bundle (SHA-verified), pgfplots 1.18.3 from
+  GitHub, and the distro `dvisvgm`/`texlive-base` provided the same packages.
+  The shipped setup script is unchanged in this respect.
+
 ## Alpha limitations
 
 - Real mode executes trusted project Python/LaTeX with user permissions; it is
   not an OS sandbox. Default mode remains labelled mock output.
 - The desktop package does not include the multi-gigabyte managed toolchain
   and forces mock mode. Source-checkout launchers support explicit real mode.
-- Real backend export endpoints remain deferred; mock export UI screenshots
-  are not evidence of a working real PDF handout exporter.
+- PDF export concatenates per-slide PDFs; there are no cross-slide page
+  numbers or PDF outlines. Touying features that lazily import unvendored
+  packages (for example `mitex`, `meander`) fail offline.
 - The demo's LaTeX content can overflow a frame; successful compilation does
   not guarantee presentation-quality layout.
 - Horizontal pane widths are not persisted; log data lacks per-line timestamps.

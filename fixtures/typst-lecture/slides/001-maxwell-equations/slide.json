@@ -1,0 +1,11 @@
+{
+  "id": "001-maxwell-equations",
+  "type": "text",
+  "title": "Maxwell's Equations",
+  "notes": "Reveal the four laws one at a time; ask which pair couples E and B.",
+  "depth": "core",
+  "durationSec": null,
+  "video": null,
+  "source": "slide.typ",
+  "override": null
+}

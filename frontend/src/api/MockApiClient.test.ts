@@ -1,5 +1,6 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { MockApiClient, mockControls } from './MockApiClient'
+import { deckEngine } from '../features/engines'
 
 const client = new MockApiClient()
 
@@ -33,6 +34,28 @@ describe('MockApiClient', () => {
       'content',
       expect.stringContaining('Mock Paper OS Slide template'),
     )
+  })
+
+  it('creates Typst decks with Typst sources and keeps them per project', async () => {
+    const created = await client.createProject({
+      path: './typst',
+      title: 'Typst lecture',
+      engine: 'typst',
+    })
+    expect(deckEngine(created.manifest)).toBe('typst')
+    const slide = await client.createSlide({ type: 'text', title: 'Flux' })
+    await expect(
+      client.readFile(`slides/${slide.id}/slide.typ`),
+    ).resolves.toHaveProperty(
+      'content',
+      '#import "/template/deck.typ": *\n\n== Flux\n',
+    )
+    await expect(client.readFile('template/deck.typ')).resolves.toBeDefined()
+
+    const demo = await client.openProject({ path: './demo-lecture' })
+    expect(deckEngine(demo.manifest)).toBe('beamer')
+    const reopened = await client.openProject({ path: './typst' })
+    expect(deckEngine(reopened.manifest)).toBe('typst')
   })
 
   it('rejects invalid order without mutating slides', async () => {

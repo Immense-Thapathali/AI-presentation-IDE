@@ -7,7 +7,7 @@ import Fastify, {
 } from 'fastify';
 import { NodeProjectStore } from '../core/node-project-store.mjs';
 import { ProjectError } from '../core/errors.js';
-import { BuildService } from '../core/build-service.js';
+import { BuildService, type ExportOptions } from '../core/build-service.js';
 import { requireRealBuilderTools, type RealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
@@ -15,7 +15,7 @@ import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import type { ProjectStore } from '../core/project-store.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
-import type { JobQuality, SlidePatch, SlideType } from '../core/model.js';
+import type { DeckEngine, JobQuality, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { DocumentSessions, isPosPath, type DocumentState } from '../documents/session.js';
@@ -90,7 +90,10 @@ function projectErrorStatus(error: ProjectError): number {
   switch (error.code) {
     case 'PROJECT_NOT_FOUND':
     case 'SLIDE_NOT_FOUND':
+    case 'EXPORT_NOT_FOUND':
       return 404;
+    case 'EXPORT_EMPTY':
+      return 422;
     case 'SLIDE_ALREADY_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
       return 409;
@@ -397,14 +400,18 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   });
 
   app.post('/api/project/create', async (request, reply) => {
-    const body = recordBody(request.body, ['path', 'title'], ['path', 'title']);
+    const body = recordBody(request.body, ['path', 'title', 'engine'], ['path', 'title']);
     if (
       typeof body.path !== 'string' || body.path.trim() === '' ||
       typeof body.title !== 'string' || body.title.trim() === ''
     ) {
       requestError('Project path and title must be non-empty strings.');
     }
+    if (body.engine !== undefined && body.engine !== 'beamer' && body.engine !== 'typst') {
+      requestError('Deck engine must be "beamer" or "typst".');
+    }
     const { path, title } = body;
+    const engine = (body.engine ?? 'beamer') as DeckEngine;
     if (isPosPath(path)) requestError('Create a project directory first, then use Save As to create a .pos package.');
     const snapshot = await documents.serialize(async () => {
       const opened = await createContext(
@@ -415,7 +422,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         true,
         getRealBuilderTools,
       );
-      await opened.project.create(title);
+      await opened.project.create(title, '', engine);
       const project = await opened.builds.projectSnapshot();
       context = opened;
       emit(events, 'project.reloaded', { project });
@@ -704,15 +711,20 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     },
   );
 
-  const pendingFeatures = [
-    '/api/export/pdf',
-    '/api/export/latest.pdf',
-  ];
-  for (const path of pendingFeatures) {
-    app.all(path, async (_request, reply) =>
-      errorResponse(reply, 501, 'FEATURE_NOT_IMPLEMENTED', 'This operation is planned for a later backend milestone.'),
-    );
-  }
+  app.post('/api/export/pdf', async (request, reply) => {
+    const body = recordBody(request.body, ['depthFilter', 'videoSlides'], ['depthFilter', 'videoSlides']);
+    const job = await requireProject().builds.exportPdf(body as unknown as ExportOptions);
+    return reply.code(202).send(job);
+  });
+
+  app.get('/api/export/latest.pdf', async (_request, reply) => {
+    const pdf = Buffer.from(await requireProject().builds.latestExport());
+    return reply
+      .type('application/pdf')
+      .header('Cache-Control', 'private, no-cache')
+      .header('Content-Disposition', 'attachment; filename="handout.pdf"')
+      .send(pdf);
+  });
 
   app.get('/api/events', async (request, reply) => {
     reply.hijack();

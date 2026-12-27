@@ -9,8 +9,9 @@ export async function parseBuildDiagnostics(
   log: string,
   slide: SlideMetadata,
   store: ProjectStore,
+  textSource: 'latex' | 'typst' = 'latex',
 ): Promise<Diagnostic[]> {
-  const source: DiagnosticSource = slide.type === 'text' ? 'latex' : 'manim';
+  const source: DiagnosticSource = slide.type === 'text' ? textSource : 'manim';
   const defaultFile = `slides/${slide.id}/${slide.type === 'text' ? slide.source : slide.scene}`;
   const lines = log.split(/\r?\n/);
   const diagnostics: Diagnostic[] = [];
@@ -66,6 +67,28 @@ export async function parseBuildDiagnostics(
       continue;
     }
 
+    // Typst --diagnostic-format short: path:line:col: error|warning: message
+    const typstLocation = /^(@[a-z0-9-]+\/[a-z0-9-]+:[0-9.]+\/[^:\r\n]*?\.typ|(?:[A-Za-z]:)?[^:\r\n]*?\.typ):(\d+):(\d+):\s*(error|warning):\s*(.*)$/i.exec(entry);
+    if (typstLocation?.[1]?.startsWith('@')) {
+      // Errors raised inside a vendored package are reported against the slide that called it.
+      await add(
+        typstLocation[4]?.toLowerCase() === 'warning' ? 'warning' : 'error',
+        `${typstLocation[5] ?? entry.trim()} (in ${typstLocation[1]}:${typstLocation[2]})`,
+        defaultFile,
+      );
+      continue;
+    }
+    if (typstLocation) {
+      await add(
+        typstLocation[4]?.toLowerCase() === 'warning' ? 'warning' : 'error',
+        typstLocation[5] ?? entry.trim(),
+        typstLocation[1] ?? defaultFile,
+        Number(typstLocation[2]),
+        Number(typstLocation[3]),
+      );
+      continue;
+    }
+
     const fileLocation = /((?:[A-Za-z]:)?[^:\r\n]*?\.(?:tex|py)):(\d+)(?::(\d+))?:\s*(.*)$/i.exec(entry);
     if (fileLocation) {
       const message = (fileLocation[4] ?? '').trim() || pendingLatexError;
@@ -118,7 +141,10 @@ export async function parseBuildDiagnostics(
   }
 
   if (diagnostics.length === 0 && log.trim()) {
-    const message = log.split(/\r?\n/).map((line) => line.trim()).find(Boolean);
+    // Prefer the most recent error-looking line over progress chatter at the top of the log.
+    const candidates = log.split(/\r?\n/).map((line) => line.trim()).filter(Boolean);
+    const message = [...candidates].reverse().find((line) => /\b(?:error|exception|failed|exited with)\b/i.test(line))
+      ?? candidates.at(-1);
     if (message) await add('error', message, defaultFile);
   }
   return diagnostics;

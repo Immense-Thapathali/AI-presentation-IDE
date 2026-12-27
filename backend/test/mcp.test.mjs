@@ -27,6 +27,7 @@ const noTools = {
   python: { found: false, state: 'missing', version: null, path: null, error: null },
   manim: { found: false, state: 'missing', version: null, path: null, error: null },
   ffmpeg: { found: false, state: 'missing', version: null, path: null, error: null },
+  typst: { found: false, state: 'missing', version: null, path: null, error: null },
 };
 
 const ffmpegTool = {
@@ -101,7 +102,7 @@ test('registered MCP tools match the contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 25);
+  assert.equal(names.length, 27);
 });
 
 test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {
@@ -343,7 +344,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   await client.connect(transport);
   t.after(async () => client.close());
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 25);
+  assert.equal(listed.tools.length, 27);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

@@ -21,6 +21,8 @@ import {
 } from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
+import type { DeckEngine } from '../api/types'
+import { ENGINES } from '../features/engines'
 import { resolveTheme, settingsStore } from '../features/commands/settingsStore'
 import { useSettings } from '../features/commands/useSettings'
 import {
@@ -58,6 +60,7 @@ export function Welcome() {
   const [openPath, setOpenPath] = useState(demoPath)
   const [createPath, setCreatePath] = useState('./new-lecture')
   const [title, setTitle] = useState('My STEM Lecture')
+  const [engine, setEngine] = useState<DeckEngine>('beamer')
   const [recent, setRecent] = useState(recentProjects)
   const [createCollision, setCreateCollision] = useState(false)
   const remember = (path: string) => {
@@ -78,7 +81,7 @@ export function Welcome() {
   const create = async () => {
     if (!confirmLeave()) return
     setCreateCollision(false)
-    await createProject(createPath, title)
+    await createProject(createPath, title, engine)
     const createError = useWorkspaceStore.getState().error
     if (createError?.startsWith('INVALID_PROJECT:')) {
       setCreateCollision(true)
@@ -124,8 +127,8 @@ export function Welcome() {
             <span>Build the output.</span>
           </h1>
           <p>
-            Write slides in LaTeX and Manim, preview the real output and
-            present, all from a local project.{' '}
+            Write slides in LaTeX or Typst with Manim, preview the real output
+            and present, all from a local project.{' '}
             {apiMode === 'mock'
               ? 'Mock mode uses in-memory project data. No backend or rendering tool is connected.'
               : 'Open a project on the connected Paper OS backend.'}
@@ -310,6 +313,26 @@ export function Welcome() {
                   }}
                   required
                 />
+                <div className="field">
+                  <label htmlFor="engine">Slide engine</label>
+                  <select
+                    id="engine"
+                    aria-describedby="engine-hint"
+                    value={engine}
+                    onChange={(event) =>
+                      setEngine(event.target.value as DeckEngine)
+                    }
+                  >
+                    {Object.entries(ENGINES).map(([value, { optionLabel }]) => (
+                      <option key={value} value={value}>
+                        {optionLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <small id="engine-hint">
+                    Cannot be changed after the project is created.
+                  </small>
+                </div>
                 <Button type="submit" disabled={loading || !!documentBusy}>
                   Create project
                 </Button>

@@ -1,5 +1,5 @@
 {
-  "version": 1,
+  "version": 2,
   "tools": [
     "project_health",
     "list_slides",
@@ -25,7 +25,9 @@
     "get_diagnostics",
     "get_job",
     "list_jobs",
-    "cancel_job"
+    "cancel_job",
+    "create_deck",
+    "export_pdf"
   ],
   "optionalTools": [
     "terminal_run"
