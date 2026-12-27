@@ -4,7 +4,8 @@ import { basename, delimiter, extname, join, parse, relative, sep } from 'node:p
 import type { Readable } from 'node:stream';
 import { ProjectError } from '../core/errors.js';
 import type { JobExecutionContext } from '../core/job-queue.js';
-import type { JobQuality, TextSlide, VideoSlide } from '../core/model.js';
+import type { JobQuality, LatexCompiler, TextSlide, VideoSlide } from '../core/model.js';
+import { latexCompilerNotReady } from '../engines/beamer.js';
 import type { ProjectStore } from '../core/project-store.js';
 import {
   createTemporaryDirectory,
@@ -25,7 +26,10 @@ const FFMPEG_TIMEOUT_MS = 120_000;
 export interface RealBuilderTools {
   python: string;
   manim: string;
+  /** pdflatex; also compiles TikZ figures for every deck. */
   latex: string;
+  latexCompilers: Record<LatexCompiler, string | null>;
+  latexCompilerErrors: Partial<Record<LatexCompiler, string>>;
   ffmpeg: string;
   /** Null when Typst is not installed or unhealthy; only Typst decks require it. */
   typst: string | null;
@@ -44,6 +48,7 @@ export function requireRealBuilderTools(tools: {
   latex: ToolStatusLike;
   ffmpeg: ToolStatusLike;
   typst?: ToolStatusLike;
+  latexCompilers?: Partial<Record<LatexCompiler, ToolStatusLike>>;
 }): RealBuilderTools {
   const required = [
     ['Python', tools.python],
@@ -58,10 +63,23 @@ export function requireRealBuilderTools(tools: {
       `${unavailable[0]} is not ready: ${unavailable[1].error ?? 'no executable path was reported'}`,
     );
   }
+  const latexCompilers: Record<LatexCompiler, string | null> = {
+    pdflatex: requiredPath(tools.latex),
+    xelatex: null,
+    lualatex: null,
+  };
+  const latexCompilerErrors: Partial<Record<LatexCompiler, string>> = {};
+  for (const compiler of ['xelatex', 'lualatex'] as const) {
+    const tool = tools.latexCompilers?.[compiler];
+    if (tool?.state === 'ready' && tool.path) latexCompilers[compiler] = tool.path;
+    else latexCompilerErrors[compiler] = tool?.error ?? `${compiler} status was not reported.`;
+  }
   return {
     python: requiredPath(tools.python),
     manim: requiredPath(tools.manim),
     latex: requiredPath(tools.latex),
+    latexCompilers,
+    latexCompilerErrors,
     ffmpeg: requiredPath(tools.ffmpeg),
     typst: tools.typst?.state === 'ready' && tools.typst.path ? tools.typst.path : null,
     typstError: tools.typst?.state === 'ready' ? null : tools.typst?.error ?? 'Typst status was not reported.',
@@ -87,7 +105,11 @@ export class RealBuilder {
     inputHash: string,
     context: JobExecutionContext,
     engine: SlideEngine,
+    latexCompiler: LatexCompiler = 'pdflatex',
   ): Promise<RealBuildMetadata> {
+    if (engine.id === 'beamer' && !this.tools.latexCompilers[latexCompiler]) {
+      throw latexCompilerNotReady(latexCompiler, this.tools.latexCompilerErrors[latexCompiler]);
+    }
     if (engine.id === 'typst' && !this.tools.typst) {
       throw new ProjectError('TOOLCHAIN_NOT_READY', `Typst is not ready: ${this.tools.typstError ?? 'not installed'}`);
     }
@@ -109,8 +131,9 @@ export class RealBuilder {
         workspace,
         wrapperPath,
         outputDirectory,
+        latexCompiler,
         tools: {
-          latex: this.tools.latex,
+          latexCompilers: this.tools.latexCompilers,
           typst: this.tools.typst,
           typstPackagePath: this.tools.typst ? typstPackagePath(this.tools.typst) : null,
         },

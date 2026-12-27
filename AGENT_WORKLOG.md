@@ -249,3 +249,15 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
 - Supplementary TeX packages are not individually pinned, and binary
   redistribution requires licensing/source-offer review.
 - Apple silicon validation and Windows/macOS desktop installers are deferred.
+
+## LaTeX compiler selection
+
+- Beamer decks store an optional `latexCompiler` (`pdflatex` default,
+  `xelatex`, `lualatex`) through manifest, REST, MCP, build, `.pos` (`buildLock`)
+  and contract 1.2.0. Only non-default compilers change text-slide input hashes.
+- Added MCP `toolchain_doctor` and per-compiler toolchain status; setup records
+  and installs XeLaTeX/LuaLaTeX support.
+- Backend check passes; real managed-toolchain tests are skipped here. A scratch
+  TinyTeX-1 compiled a `fontspec`/`unicode-math` document with XeLaTeX and
+  LuaLaTeX under the builder's TeX restrictions. Real Beamer builds with these
+  compilers and the updated setup script were not run.

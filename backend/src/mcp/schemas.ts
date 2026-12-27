@@ -78,6 +78,7 @@ export const jobIdSchema = z.object({ jobId: z.string().min(1) });
 export const createDeckSchema = z.object({
   title: z.string().min(1).max(200),
   engine: z.enum(['beamer', 'typst']),
+  latexCompiler: z.enum(['pdflatex', 'xelatex', 'lualatex']).optional(),
   author: z.string().max(200).optional(),
 });
 export const exportPdfSchema = z.object({

@@ -14,6 +14,7 @@ import { createServer } from '../.build/server/app.js';
 import { detectToolchain } from '../.build/server/toolchain.js';
 import { createMcpContext } from '../.build/mcp/handlers.js';
 import { parseManifest } from '../.build/core/manifest.js';
+import { latexCompiler } from '../.build/core/model.js';
 import { parseBuildDiagnostics } from '../.build/core/build-diagnostics.js';
 import { getEngine } from '../.build/engines/index.js';
 import { TYPST_REQUIRED_PACKAGES, TYPST_VERSION } from '../.build/engines/typst-pins.js';
@@ -120,6 +121,39 @@ test('deck engine is stored at creation, defaults to beamer and rejects unknown 
   const starter = await readFile(path.join(directory, 'typst/slides', slide.json().id, 'slide.typ'), 'utf8');
   assert.match(starter, /#import "\/template\/deck.typ": \*/);
   assert.match(starter, /^== Gauss law$/m);
+});
+
+test('the LaTeX compiler is stored at creation, defaults to pdflatex and is Beamer only', async (t) => {
+  const manifest = (extra) => JSON.stringify({
+    version: 1, title: 'T', author: '', ...extra, slides: [],
+    settings: { aspectRatio: '16:9', previewVideoQuality: 'low', finalVideoQuality: 'high' },
+  });
+  assert.equal(parseManifest(manifest({})).latexCompiler, undefined);
+  assert.equal(latexCompiler(parseManifest(manifest({}))), 'pdflatex');
+  assert.equal(parseManifest(manifest({ latexCompiler: 'xelatex' })).latexCompiler, 'xelatex');
+  assert.throws(() => parseManifest(manifest({ latexCompiler: 'latexmk' })), { code: 'INVALID_PROJECT' });
+  assert.throws(() => parseManifest(manifest({ engine: 'typst', latexCompiler: 'xelatex' })), { code: 'INVALID_PROJECT' });
+
+  const directory = await temporary(t);
+  const app = await createServer({ builderMode: 'mock', detectTools: async () => noTools, logger: false });
+  t.after(() => app.close());
+  const create = (name, extra) => app.inject({
+    method: 'POST', url: '/api/project/create', payload: { path: path.join(directory, name), title: name, ...extra },
+  });
+
+  const invalid = await create('invalid', { latexCompiler: 'latexmk' });
+  assert.equal(invalid.statusCode, 400);
+  assert.equal(invalid.json().error.message, 'LaTeX compiler must be "pdflatex", "xelatex" or "lualatex".');
+  const typst = await create('typst', { engine: 'typst', latexCompiler: 'xelatex' });
+  assert.equal(typst.statusCode, 400);
+  assert.equal(typst.json().error.code, 'INVALID_PROJECT');
+
+  assert.equal((await create('default', {})).json().manifest.latexCompiler, 'pdflatex');
+  assert.equal((await create('plain-typst', { engine: 'typst' })).json().manifest.latexCompiler, undefined);
+  const lua = await create('lua', { latexCompiler: 'lualatex' });
+  assert.equal(lua.statusCode, 201, lua.body);
+  const stored = JSON.parse(await readFile(path.join(directory, 'lua/slideforge.json'), 'utf8'));
+  assert.equal(stored.latexCompiler, 'lualatex');
 });
 
 test('Typst wrapper places a slide inside the deck template or its override', () => {
@@ -234,7 +268,8 @@ test('MCP creates, edits, builds and exports a Typst deck and reads its diagnost
 
 async function realTypstTools(t) {
   const tools = await detectToolchain();
-  if (Object.values(tools).some((tool) => tool.state !== 'ready')) {
+  // XeLaTeX/LuaLaTeX are optional, so only the single-tool entries must be ready.
+  if (Object.entries(tools).some(([name, tool]) => name !== 'latexCompilers' && tool.state !== 'ready')) {
     if (process.env.SLIDEFORGE_REQUIRE_TOOLCHAIN === '1') assert.fail(JSON.stringify(tools));
     t.skip('The managed toolchain including Typst is not installed and ready.');
     return null;

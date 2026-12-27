@@ -11,11 +11,12 @@ import { BuildService } from '../core/build-service.js';
 import { requireRealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
-import { deckEngine } from '../core/model.js';
+import { deckEngine, latexCompiler } from '../core/model.js';
+import type { DeckEngine, LatexCompiler } from '../core/model.js';
 import { getEngine } from '../engines/index.js';
 import type { Job } from '../core/model.js';
 import { EventHub } from '../server/event-hub.js';
-import { detectToolchain, selectBuilderMode, type ToolchainStatus } from '../server/toolchain.js';
+import { detectToolchain, selectBuilderMode, type ToolchainStatus, type ToolStatus } from '../server/toolchain.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
@@ -68,6 +69,43 @@ function safeError(error: unknown): string {
   if (error instanceof ProjectError) return error.message;
   if (error instanceof Error) return error.message.replace(/[/\\][^\n]*?/g, '<project>');
   return 'The operation could not be completed.';
+}
+
+/** Drops everything from an absolute path to the end of its line; tool errors may quote install locations. */
+function withoutPaths(text: string | null): string | null {
+  return text?.replace(/(?:(?<![A-Za-z])[A-Za-z]:[\\/]|\\\\|(?<![\w.:/])\/(?!\/))[^\n'"]*/g, '<path>') ?? null;
+}
+
+function publicTool(tool: ToolStatus) {
+  return { found: tool.found, state: tool.state, version: withoutPaths(tool.version), error: withoutPaths(tool.error) };
+}
+
+function diagnoseToolchain(toolchain: ToolchainStatus, engine: DeckEngine | null, compiler: LatexCompiler | null) {
+  const unreported: ToolStatus = { found: false, state: 'missing', version: null, path: null, error: 'Status was not reported.' };
+  const compilers = toolchain.latexCompilers ?? { pdflatex: toolchain.latex };
+  const tools = Object.fromEntries(Object.entries({
+    pdflatex: compilers.pdflatex ?? unreported,
+    xelatex: compilers.xelatex ?? unreported,
+    lualatex: compilers.lualatex ?? unreported,
+    python: toolchain.python,
+    manim: toolchain.manim,
+    ffmpeg: toolchain.ffmpeg,
+    typst: toolchain.typst,
+  }).map(([name, tool]) => {
+    const { state, version, error } = publicTool(tool);
+    return [name, { state, version, error }];
+  })) as Record<string, { state: ToolStatus['state']; version: string | null; error: string | null }>;
+  // Real builds of any deck need the first four; pdflatex also compiles TikZ figures.
+  const required = new Set(['pdflatex', 'python', 'manim', 'ffmpeg']);
+  if (compiler) required.add(compiler);
+  if (engine === 'typst') required.add('typst');
+  const fixes = [...required].filter((name) => tools[name]?.state !== 'ready').map((name) => {
+    const fix = name === 'ffmpeg'
+      ? 'Run npm ci to restore the bundled ffmpeg-static package'
+      : 'Run npm run toolchain:setup';
+    return `${name} is ${tools[name]?.state}. ${fix}, then restart the MCP server.`;
+  });
+  return { tools, ready: fixes.length === 0, fixes };
 }
 
 function reservedPath(path: string): boolean {
@@ -280,13 +318,18 @@ export async function createMcpContext(
 
   register('project_health', 'Return project and toolchain health for the fixed MCP project root. Use before editing or building to verify the project, slide count, builder mode, toolchain versions and server version. It never returns absolute paths. Common errors: PROJECT_NOT_FOUND or INVALID_PROJECT.', schemas.emptySchema, async () => {
     const snapshot = await context.builds.projectSnapshot();
-    const sanitizedTools = Object.fromEntries(Object.entries(context.toolchain).map(([key, tool]) => [
-      key,
-      { found: tool.found, state: tool.state, version: tool.version, error: tool.error },
-    ]));
+    const { latexCompilers, ...singleTools } = context.toolchain;
+    const sanitize = (tools: Record<string, ToolStatus>) =>
+      Object.fromEntries(Object.entries(tools).map(([key, tool]) => [key, publicTool(tool)]));
+    const sanitizedTools = {
+      ...sanitize(singleTools),
+      ...(latexCompilers ? { latexCompilers: sanitize(latexCompilers) } : {}),
+    };
+    const engine = deckEngine(snapshot.manifest);
     return {
       projectName: snapshot.manifest.title,
-      engine: deckEngine(snapshot.manifest),
+      engine,
+      latexCompiler: engine === 'beamer' ? latexCompiler(snapshot.manifest) : null,
       slideCount: snapshot.slides.length,
       builderMode: context.builderMode,
       builderModeReason: context.builderModeReason,
@@ -298,6 +341,25 @@ export async function createMcpContext(
         sourceDiagnostics: context.builderMode === 'real',
       },
       summary: `Project ${snapshot.manifest.title} has ${snapshot.slides.length} slides.`,
+    };
+  });
+
+  register('toolchain_doctor', 'Check whether real builds can run for the current deck. Returns state, version and error for pdflatex, xelatex, lualatex, python, manim, ffmpeg and typst, plus ready and suggested fixes for the deck engine and LaTeX compiler. It never returns absolute paths. Works in an empty root (checks the shared tools).', schemas.emptySchema, async () => {
+    let manifest = null;
+    try {
+      manifest = await context.project.readManifest();
+    } catch (error) {
+      if (!(error instanceof ProjectError && error.code === 'PROJECT_NOT_FOUND')) throw error;
+    }
+    const engine = manifest ? deckEngine(manifest) : null;
+    const compiler = manifest && engine === 'beamer' ? latexCompiler(manifest) : null;
+    const report = diagnoseToolchain(context.toolchain, engine, compiler);
+    return {
+      engine,
+      latexCompiler: compiler,
+      builderMode: context.builderMode,
+      ...report,
+      summary: report.ready ? 'The toolchain is ready for real builds.' : report.fixes.join(' '),
     };
   });
 
@@ -610,8 +672,8 @@ export async function createMcpContext(
     return { slide, checkpointId: checkpoint.id, summary: `Video slide ${slide.id} verified=${verified}.` };
   });
 
-  register('create_deck', 'Create a new deck in the fixed, empty MCP project root with a deck-wide template and starter files for the chosen engine (beamer or typst). The engine is permanent: decks never mix engines and are never converted. Then use create_slide, write_file/edit_file, build_slide, render_preview, get_diagnostics and export_pdf. Errors: INVALID_PROJECT when the root already contains a project, ENGINE_UNSUPPORTED.', schemas.createDeckSchema, async ({ title, engine, author = '' }) => {
-    const snapshot = await context.project.create(title, author, engine);
+  register('create_deck', 'Create a new deck in the fixed, empty MCP project root with a deck-wide template and starter files for the chosen engine (beamer or typst). The engine is permanent: decks never mix engines and are never converted. Beamer decks may set latexCompiler (pdflatex, the default, xelatex or lualatex). Then use create_slide, write_file/edit_file, build_slide, render_preview, get_diagnostics and export_pdf. Errors: INVALID_PROJECT when the root already contains a project, ENGINE_UNSUPPORTED.', schemas.createDeckSchema, async ({ title, engine, latexCompiler: compiler, author = '' }) => {
+    const snapshot = await context.project.create(title, author, engine, compiler);
     const templateFiles = Object.keys(getEngine(engine).templateFiles);
     return {
       manifest: snapshot.manifest,

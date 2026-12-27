@@ -22,6 +22,11 @@
       "enum": ["beamer", "typst"],
       "description": "Slide engine chosen at deck creation. Absent means beamer. Engines are never mixed or converted."
     },
+    "latexCompiler": {
+      "type": "string",
+      "enum": ["pdflatex", "xelatex", "lualatex"],
+      "description": "LaTeX compiler for Beamer decks. Absent means pdflatex. Not allowed on Typst decks."
+    },
     "slides": {
       "type": "array",
       "uniqueItems": true,

@@ -67,8 +67,9 @@ Pinned components:
 
 The verified TinyTeX archive does not include all packages required by Manim
 and the demo project. Setup updates TinyTeX's package manager and installs
-`babel-english`, `beamer`, `dvisvgm`, `grfext`, `pgf`, `pgfplots`, `preview`,
-and `standalone`. Those TeX package revisions are currently resolved from its
+`babel-english`, `beamer`, `dvisvgm`, `fontspec`, `grfext`, `lm`, `lm-math`,
+`lualatex-math`, `luahbtex`, `luaotfload`, `pgf`, `pgfplots`, `preview`,
+`standalone`, `unicode-math`, and `xetex`. Those TeX package revisions are currently resolved from its
 configured repository rather than individually locked; this is a remaining
 reproducibility limitation. During local setup, `tlmgr` also reported that the
 repository was not verified because GPG was unavailable. SlideForge does not
@@ -80,6 +81,16 @@ The setup output records downloaded release archive bytes, the uv cache
 footprint, installed directory size, and elapsed setup time. The uv cache
 footprint is an estimate of package/runtime download size, not a network
 packet-level measurement.
+
+## LaTeX compilers
+
+Beamer decks can select `pdflatex` (default), `xelatex` or `lualatex`. Setup
+records all three; toolchain status reports each under `latexCompilers`, and
+`latex` remains the pdfLaTeX status. A manifest without `xelatex`/`lualatex`
+paths derives them from `texBin`. Re-running setup on an older install adds the
+new packages (network required; `--offline` leaves the install unchanged, and a
+failed upgrade keeps the existing manifest). pdfLaTeX is still required for
+TikZ figures.
 
 ## Typst
 

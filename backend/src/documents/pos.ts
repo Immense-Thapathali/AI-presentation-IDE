@@ -10,7 +10,9 @@ import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
 import { z } from 'zod';
 import { getEngine } from '../engines/index.js';
-import { deckEngine } from '../core/model.js';
+import { deckEngine, latexCompiler } from '../core/model.js';
+import { TYPST_VERSION } from '../engines/typst-pins.js';
+import { managedToolchainVersion } from '../server/toolchain.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import { normalizeProjectPath } from '../core/path-safety.js';
 
@@ -43,6 +45,14 @@ const manifestSchema = z.strictObject({
     python: z.literal('3'),
     manim: z.literal('community'),
   }),
+  /** Records what the deck was authored against; optional so earlier version-1 packages still open. */
+  buildLock: z.strictObject({
+    engine: z.enum(['beamer', 'typst']),
+    latexCompiler: z.enum(['pdflatex', 'xelatex', 'lualatex']).optional(),
+    toolchainVersion: z.string().optional(),
+    typstVersion: z.string().optional(),
+    texPackagesPinned: z.literal(false),
+  }).optional(),
   files: z.array(partSchema).min(1).max(MAX_FILES - 1),
 });
 type Part = z.infer<typeof partSchema>;
@@ -442,6 +452,8 @@ export async function savePos(
   const files = await inventory(workspace);
   const { project } = await validateProject(workspace, files);
   const previous = options?.previous;
+  const engine = deckEngine(project);
+  const toolchainVersion = await managedToolchainVersion();
   const now = new Date().toISOString();
   const manifest: PosManifest = {
     format: FORMAT,
@@ -452,6 +464,12 @@ export async function savePos(
     updatedAt: previous && Date.parse(previous.updatedAt) > Date.parse(now) ? previous.updatedAt : now,
     relationships: { project: ROOT },
     toolchain: { latex: 'beamer', python: '3', manim: 'community' },
+    buildLock: {
+      engine,
+      ...(engine === 'beamer' ? { latexCompiler: latexCompiler(project) } : { typstVersion: TYPST_VERSION }),
+      ...(toolchainVersion ? { toolchainVersion } : {}),
+      texPackagesPinned: false,
+    },
     files,
   };
   const tempDirectory = await mkdtemp(join(dirname(path), '.paper-pos-'));

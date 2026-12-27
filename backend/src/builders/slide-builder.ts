@@ -1,5 +1,6 @@
 import { parseBuildDiagnostics } from '../core/build-diagnostics.js';
 import { assembleDeck } from '../core/deck-assembler.js';
+import type { LatexCompiler } from '../core/model.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlideBuilder, SlideEngine } from '../engines/types.js';
 import { MockBuilder } from './mock-builder.js';
@@ -15,8 +16,9 @@ export function createSlideBuilder(options: {
   mode: 'real' | 'mock';
   store: ProjectStore;
   tools?: RealBuilderTools;
+  latexCompiler?: LatexCompiler;
 }): SlideBuilder {
-  const { engine, mode, store } = options;
+  const { engine, mode, store, latexCompiler } = options;
   const outputsFor = (slideId: string, kind: 'text' | 'video', quality: string) =>
     kind === 'text'
       ? [`slides/${slideId}/build/slide.pdf`]
@@ -35,7 +37,7 @@ export function createSlideBuilder(options: {
         if (!options.tools) throw new Error('Real builder tools were not provided.');
         const real = new RealBuilder(store, options.tools);
         metadata = slide.type === 'text'
-          ? await real.buildText(slide, inputHash, context, engine)
+          ? await real.buildText(slide, inputHash, context, engine, latexCompiler)
           : await real.buildVideo(slide, quality, inputHash, context);
       }
       return { metadata, outputs: outputsFor(slide.id, slide.type, quality), diagnostics: [] };

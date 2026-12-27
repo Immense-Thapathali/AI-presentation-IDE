@@ -21,6 +21,9 @@ depth-filtered handout with animation placeholder pages. Matplotlib figures and
 Manim animations work with both. See [docs/SLIDE_ENGINES.md](./docs/SLIDE_ENGINES.md)
 and the sample `fixtures/typst-lecture`.
 
+Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
+`xelatex` or `lualatex`) at creation.
+
 ## Native presentations (`.pos`)
 
 Open a `.pos` path from Welcome, or use **File → Open .pos** in Electron.

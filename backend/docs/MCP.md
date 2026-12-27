@@ -88,7 +88,8 @@ Windows:
 
 | Tool | Purpose |
 |---|---|
-| `project_health` | Project name, slide count, builder mode, toolchain availability and server version. |
+| `project_health` | Project name, slide count, builder mode, LaTeX compiler, toolchain availability and server version. |
+| `toolchain_doctor` | Per-tool state, version and error for pdfLaTeX, XeLaTeX, LuaLaTeX, Python, Manim, FFmpeg and Typst, plus `ready` for the current deck and suggested `fixes`. No paths are returned. |
 | `list_slides` | List ordered slide summaries. |
 | `get_slide` | Read one slide summary and metadata. |
 | `list_files` | Bounded project tree with relative paths, sizes and types. |

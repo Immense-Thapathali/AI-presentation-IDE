@@ -1,6 +1,6 @@
 import { join } from 'node:path';
 import { ProjectError } from '../core/errors.js';
-import type { TextSlide } from '../core/model.js';
+import { LATEX_COMPILER_LABELS, type LatexCompiler, type TextSlide } from '../core/model.js';
 import { validateSlideFilename, validateSlideId } from '../core/path-safety.js';
 import type { SlideEngine } from './types.js';
 
@@ -43,19 +43,28 @@ export const beamerEngine: SlideEngine = {
     );
     return { filename: '_wrapper.tex', contents: lines.join('\n') };
   },
-  async compile({ workspace, wrapperPath, outputDirectory, tools, run }) {
-    await run(tools.latex, [
+  async compile({ workspace, wrapperPath, outputDirectory, latexCompiler, tools, run }) {
+    const executable = tools.latexCompilers[latexCompiler];
+    if (!executable) throw latexCompilerNotReady(latexCompiler);
+    await run(executable, [
       '-no-shell-escape',
       '-interaction=nonstopmode',
       '-halt-on-error',
       '-file-line-error',
       `-output-directory=${toolPath(workspace, outputDirectory)}`,
       toolPath(workspace, wrapperPath),
-    ], 'LaTeX');
+    ], latexCompiler === 'pdflatex' ? 'LaTeX' : LATEX_COMPILER_LABELS[latexCompiler]);
     return join(outputDirectory, '_wrapper.pdf');
   },
   estimateMockPages: (source) => 1 + [...source.matchAll(/\\pause\b/g)].length,
 };
+
+export function latexCompilerNotReady(compiler: LatexCompiler, reason?: string): ProjectError {
+  return new ProjectError(
+    'TOOLCHAIN_NOT_READY',
+    `${LATEX_COMPILER_LABELS[compiler]} is not ready: ${reason ?? 'no executable path was reported. Run npm run toolchain:setup.'}`,
+  );
+}
 
 function toolPath(root: string, target: string): string {
   return target.slice(root.length + 1).split(/[\\/]/).join('/');

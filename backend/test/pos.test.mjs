@@ -64,6 +64,34 @@ test('native package round-trip preserves ordered project, design, editable sour
   assert.equal(await projectFingerprint(destination), manifestFingerprint(reopened.manifest));
 });
 
+test('.pos records the compiler and build lock, and packages without a build lock still open', async (t) => {
+  const root = await temporary(t);
+  const directory = join(root, 'demo');
+  await cp(new URL('../../fixtures/demo-lecture', import.meta.url), directory, { recursive: true });
+  const manifestPath = join(directory, 'slideforge.json');
+  const project = JSON.parse(await readFile(manifestPath, 'utf8'));
+  await writeFile(manifestPath, JSON.stringify({ ...project, latexCompiler: 'lualatex' }));
+
+  const archive = join(root, 'compiler.pos');
+  const { manifest } = await savePos(directory, archive);
+  assert.equal(manifest.buildLock.engine, 'beamer');
+  assert.equal(manifest.buildLock.latexCompiler, 'lualatex');
+  assert.equal(manifest.buildLock.texPackagesPinned, false);
+  const destination = await workspace(root, 'opened');
+  assert.deepEqual((await openPos(archive, destination)).manifest.buildLock, manifest.buildLock);
+  assert.equal(JSON.parse(await readFile(join(destination, 'slideforge.json'), 'utf8')).latexCompiler, 'lualatex');
+
+  const legacy = { ...manifest };
+  delete legacy.buildLock;
+  const legacyArchive = join(root, 'legacy.pos');
+  await zipFile(legacyArchive, [
+    ['manifest.json', JSON.stringify(legacy)],
+    ...await Promise.all(legacy.files.map(async ({ path }) => [path, await readFile(join(destination, path))])),
+  ]);
+  const opened = await openPos(legacyArchive, await workspace(root, 'legacy'));
+  assert.equal(opened.manifest.buildLock, undefined);
+});
+
 test('native package rejects invalid ZIP, unsupported versions, ambiguous entries, and oversized input', async (t) => {
   const root = await temporary(t);
   const archive = join(root, 'input.pos');

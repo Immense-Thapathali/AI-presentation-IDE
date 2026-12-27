@@ -6,6 +6,7 @@ import { createRequire } from 'node:module';
 import { promisify } from 'node:util';
 import { accessPath, listDirectories, readRegularFile, readRegularTextFile } from '../core/node-file-system.js';
 import { TYPST_REQUIRED_PACKAGES, TYPST_VERSION } from '../engines/typst-pins.js';
+import type { LatexCompiler } from '../core/model.js';
 
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
@@ -36,6 +37,7 @@ export interface ToolchainStatus {
   manim: ToolStatus;
   ffmpeg: ToolStatus;
   typst: ToolStatus;
+  latexCompilers: Record<LatexCompiler, ToolStatus>;
 }
 
 export interface BuilderModeSelection {
@@ -56,6 +58,9 @@ interface InstalledManifest {
     dvisvgm: string;
     texBin: string;
     ffmpeg: string;
+    /** Absent in manifests written before compiler selection; derived from texBin. */
+    xelatex?: string;
+    lualatex?: string;
   };
   versions?: {
     python?: string;
@@ -77,6 +82,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       python: missingTool(message),
       manim: missingTool(message),
       latex: missingTool(message),
+      latexCompilers: sameForAllCompilers(missingTool(message)),
       ffmpeg,
       typst: missingTool(`${TOOLCHAIN_HELP} Typst decks need the pinned Typst ${TYPST_VERSION} and vendored packages.`),
     };
@@ -92,6 +98,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       python: manifestResult.error ? brokenTool(null, message) : missingTool(message),
       manim: manifestResult.error ? brokenTool(null, message) : missingTool(message),
       latex: manifestResult.error ? brokenTool(null, message) : missingTool(message),
+      latexCompilers: sameForAllCompilers(manifestResult.error ? brokenTool(null, message) : missingTool(message)),
       ffmpeg,
       typst,
     };
@@ -110,6 +117,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       python: brokenTool(null, message),
       manim: brokenTool(null, message),
       latex: brokenTool(null, message),
+      latexCompilers: sameForAllCompilers(brokenTool(null, message)),
       ffmpeg,
       typst,
     };
@@ -126,10 +134,14 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
     openin_any: 'p',
     openout_any: 'p',
   };
-  const [pythonProbe, latexProbe, manimProbe] = await Promise.all([
+  const compilerPath = (name: 'xelatex' | 'lualatex'): string => manifest.paths[name] ??
+    path.join(manifest.paths.texBin, process.platform === 'win32' ? `${name}.exe` : name);
+  const [pythonProbe, latexProbe, manimProbe, xelatexProbe, lualatexProbe] = await Promise.all([
     probe(manifest.paths.python, ['--version'], managedEnv),
     probe(manifest.paths.pdflatex, ['--version'], managedEnv),
     probe(manifest.paths.manim, ['--version'], managedEnv, 15_000),
+    probe(compilerPath('xelatex'), ['--version'], managedEnv),
+    probe(compilerPath('lualatex'), ['--version'], managedEnv),
   ]);
 
   const python = enforceVersion(pythonProbe, manifest.versions?.python, 'managed Python');
@@ -181,7 +193,24 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
     manim = brokenTool(manifest.paths.manim, 'Manim cannot run because its managed Python is not ready.');
   }
 
-  return { latex, python, manim, ffmpeg, typst };
+  const latexCompilers = { pdflatex: latex, xelatex: xelatexProbe.status, lualatex: lualatexProbe.status };
+  return { latex, latexCompilers, python, manim, ffmpeg, typst };
+}
+
+function sameForAllCompilers(status: ToolStatus): Record<LatexCompiler, ToolStatus> {
+  return { pdflatex: { ...status }, xelatex: { ...status }, lualatex: { ...status } };
+}
+
+/** Version recorded by the installed managed toolchain, without probing any executable. */
+export async function managedToolchainVersion(): Promise<string | null> {
+  try {
+    const root = await findManagedToolchainRoot();
+    if (!root) return null;
+    const version = (await readManifest(root)).manifest?.toolchainVersion;
+    return typeof version === 'string' && version ? version : null;
+  } catch {
+    return null;
+  }
 }
 
 interface TypstManifest {
@@ -316,6 +345,11 @@ async function readManifest(root: string): Promise<{ manifest?: InstalledManifes
       paths.dvisvgm,
       paths.texBin,
     ];
+    for (const optional of [paths.xelatex, paths.lualatex]) {
+      if (optional === undefined) continue;
+      if (typeof optional !== 'string') return { error: 'manifest lists an invalid LaTeX compiler path' };
+      executablePaths.push(optional);
+    }
     if (executablePaths.some((item) => !isWithinRoot(canonicalRoot, item))) {
       return { error: 'manifest contains a path outside its installation folder' };
     }
