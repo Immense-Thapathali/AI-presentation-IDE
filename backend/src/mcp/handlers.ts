@@ -12,6 +12,7 @@ import { requireRealBuilderTools } from '../builders/real-builder.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { deckEngine } from '../core/model.js';
+import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import { getEngine } from '../engines/index.js';
 import type { Job } from '../core/model.js';
 import { EventHub } from '../server/event-hub.js';
@@ -228,6 +229,26 @@ export async function createMcpContext(
   const checkpoints = new CheckpointService(store);
   const pathMutations = new PathMutationQueue();
 
+  // Rejects content that could not be loaded, before any checkpoint or write.
+  // Returns the slide id when verification needs re-checking after the write.
+  const validateWrite = async (path: string, content: string): Promise<string | undefined> => {
+    if (path === 'slideforge.json') parseManifest(content);
+    const [, slideId, file] = /^slides\/([^/]+)\/(.+)$/.exec(path) ?? [];
+    if (!slideId) return undefined;
+    validateSlideId(slideId);
+    if (file === 'slide.json') {
+      const slide = parseSlideMetadata(content, slideId);
+      if (slide.type === 'video' && slide.verifiedSourceHash !== null &&
+        !(await context.store.exists(`slides/${slideId}/${slide.scene}`))) {
+        throw new ProjectError('INVALID_SLIDE', `Slide ${slideId} source file is missing: ${slide.scene}`);
+      }
+      return slideId;
+    }
+    if (!(await context.store.exists(`slides/${slideId}/slide.json`))) return undefined;
+    const slide = await context.project.readSlide(slideId);
+    return slide.type === 'video' && file === slide.scene ? slideId : undefined;
+  };
+
   const register = <Args extends z.ZodObject<z.ZodRawShape>>(
     name: string,
     description: string,
@@ -384,6 +405,7 @@ export async function createMcpContext(
     } else if (expectedHash) {
       throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
     }
+    const verificationId = await validateWrite(safe, content);
     const checkpointPaths = [safe];
     const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
     if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
@@ -391,15 +413,7 @@ export async function createMcpContext(
     }
     const checkpoint = await checkpoints.create('write_file', checkpointPaths);
     await context.store.writeTextAtomic(safe, content);
-    if (slideFileMatch) {
-      const slide = await context.project.readSlide(slideFileMatch[1] ?? '');
-      if (
-        slide.type === 'video' &&
-        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
-      ) {
-        await context.slides.resetVerification(slide.id);
-      }
-    }
+    if (verificationId) await context.slides.resetVerification(verificationId);
     const hash = createHash('sha256').update(content, 'utf8').digest('hex');
     return { path: safe, written: true, hash, checkpointId: checkpoint.id, summary: `Wrote ${safe}.` };
     });
@@ -431,6 +445,7 @@ export async function createMcpContext(
     if (Buffer.byteLength(content, 'utf8') > 1024 * 1024) {
       throw new ProjectError('FILE_TOO_LARGE', 'Edited content exceeds the 1 MB file limit.');
     }
+    const verificationId = await validateWrite(safe, content);
     const checkpointPaths = [safe];
     const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
     if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
@@ -438,15 +453,7 @@ export async function createMcpContext(
     }
     const checkpoint = await checkpoints.create('edit_file', checkpointPaths);
     await context.store.writeTextAtomic(safe, content);
-    if (slideFileMatch) {
-      const slide = await context.project.readSlide(slideFileMatch[1] ?? '');
-      if (
-        slide.type === 'video' &&
-        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
-      ) {
-        await context.slides.resetVerification(slide.id);
-      }
-    }
+    if (verificationId) await context.slides.resetVerification(verificationId);
     const hash = createHash('sha256').update(content, 'utf8').digest('hex');
     return { path: safe, edited: true, hash, checkpointId: checkpoint.id, summary: `Edited ${safe}.` };
     });
@@ -571,8 +578,9 @@ export async function createMcpContext(
 
   register('update_slide', 'Patch editable slide fields: title, notes, depth, caption and sceneClass. Use after reading the slide; sceneClass changes automatically reset video verification. Returns the updated summary. Errors: INVALID_SLIDE or SLIDE_NOT_FOUND.', schemas.slideUpdateSchema, async ({ slideId, ...patch }) => {
     const id = validateSlideId(slideId);
-    const checkpoint = await checkpoints.create('update_slide', [`slides/${id}/slide.json`]);
     const clean = patch as SlidePatch;
+    await context.slides.preparePatch(id, clean);
+    const checkpoint = await checkpoints.create('update_slide', [`slides/${id}/slide.json`]);
     const slide = await context.slides.patch(id, clean);
     return { slide, checkpointId: checkpoint.id, summary: `Updated slide ${slide.id}.` };
   });
@@ -583,6 +591,7 @@ export async function createMcpContext(
   });
 
   register('reorder_slides', 'Replace slide order with an exact list of every existing slide id. Use to reorder without dragging. Errors: INVALID_ORDER.', schemas.reorderSchema, async ({ ids }) => {
+    await context.slides.prepareReorder(ids);
     await checkpoints.create('reorder_slides', ['slideforge.json']);
     const slides = await context.slides.reorder(ids);
     return { ids: slides, summary: `Reordered ${slides.length} slides.` };
@@ -591,6 +600,9 @@ export async function createMcpContext(
   register('delete_slide', 'Delete a slide only when confirm is true. Use for explicit destructive removal. Returns deleted=true. Errors: INVALID_REQUEST or SLIDE_NOT_FOUND.', schemas.deleteSchema, async ({ slideId, confirm }) => {
     if (!confirm) throw new ProjectError('INVALID_REQUEST', 'Set confirm to true to delete the slide.');
     const id = validateSlideId(slideId);
+    if (!(await context.project.readManifest()).slides.includes(id)) {
+      throw new ProjectError('SLIDE_NOT_FOUND', `Slide ${id} does not exist.`);
+    }
     const checkpoint = await checkpoints.create(
       'delete_slide',
       ['slideforge.json'],
@@ -604,6 +616,7 @@ export async function createMcpContext(
 
   register('mark_video_verified', 'Mark a video slide verified only when a low-quality render was built from the current named scene file and class. Use only after human or agent review. Returns the slide summary. Errors: INVALID_SLIDE, NOT_RENDERED or stale_render.', schemas.markVerifiedSchema, async ({ slideId, verified }) => {
     const id = validateSlideId(slideId);
+    await context.slides.prepareVerification(id, verified);
     const checkpoint = await checkpoints.create('mark_video_verified', [`slides/${id}/slide.json`]);
     const slide = await context.slides.markVideoVerified(id, verified);
     await context.builds.refreshStatuses();
