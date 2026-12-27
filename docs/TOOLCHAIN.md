@@ -139,9 +139,24 @@ were present). With the default TeX repository unreachable by DNS locally,
 the managed `tlmgr` used an unpacked, SHA-256-checked
 [TinyTeX-2 daily archive](https://github.com/rstudio/tinytex-releases/releases/tag/daily)
 as a local repository for supplementary packages. The base install remained
-the pinned TinyTeX-1. The [Ubuntu CI run](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52039770590)
+the pinned TinyTeX-1. The [Ubuntu CI job](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52041381049/job/160910694404)
 also passed setup, offline, smoke and real demo checks using the default
 online repository.
+
+## macOS validation
+
+On 2026-12-27, the [Intel runner](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52041381049/job/160910694321)
+passed setup, offline verification, smoke, and all 67 backend tests including
+the real demo. macOS aliases `/var` to `/private/var`; the project store now
+resolves the project root once before checking for symlinks inside it.
+The Windows job in the same matrix also passed.
+
+Apple silicon remains unverified: neither the
+[macos-latest job](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52041381049/job/160910694074)
+nor the [macOS 15 fallback](https://github.com/Immense-Thapathali/AI-presentation-IDE/actions/runs/52042437012)
+had been assigned a runner at the time of writing. Use the dispatch input
+`macos_15_arm_only=true` to try the alternate Apple silicon image without
+canceling an active full matrix.
 
 ## Local Windows x64 validation
 
