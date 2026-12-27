@@ -7,6 +7,7 @@ import type {
   Health,
   Job,
   JobLog,
+  LatexCompiler,
   Project,
   SlideId,
 } from '../api'
@@ -30,6 +31,7 @@ interface WorkspaceState {
     path: string,
     title: string,
     engine: DeckEngine,
+    latexCompiler?: LatexCompiler,
   ) => Promise<void>
   setSelectedId: (id: SlideId | null) => void
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
@@ -212,12 +214,17 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       set({ loading: false, error: setError(caught) })
     }
   },
-  async createProject(path, title, engine) {
+  async createProject(path, title, engine, latexCompiler) {
     if (get().loading) return
     set({ loading: true, error: null })
     try {
       const health = await api.health()
-      const project = await api.createProject({ path, title, engine })
+      const project = await api.createProject({
+        path,
+        title,
+        engine,
+        ...(engine === 'beamer' && latexCompiler && { latexCompiler }),
+      })
       const [jobs] = await Promise.allSettled([loadJobs()])
       set({
         health,

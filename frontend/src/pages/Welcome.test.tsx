@@ -88,6 +88,34 @@ describe('Welcome', () => {
     )
   })
 
+  it('offers a LaTeX compiler only for Beamer and passes it on', async () => {
+    const createProject = vi
+      .spyOn(api, 'createProject')
+      .mockRejectedValue(new ApiClientError('VALIDATION_ERROR', 'stop'))
+    render(<Welcome />)
+    const create = screen.getByRole('button', { name: 'Create project' })
+
+    expect(screen.getByLabelText('LaTeX compiler')).toHaveValue('pdflatex')
+    fireEvent.change(screen.getByLabelText('LaTeX compiler'), {
+      target: { value: 'xelatex' },
+    })
+    fireEvent.click(create)
+    await waitFor(() =>
+      expect(createProject).toHaveBeenLastCalledWith(
+        expect.objectContaining({ latexCompiler: 'xelatex' }),
+      ),
+    )
+
+    await waitFor(() => expect(create).toBeEnabled())
+    fireEvent.change(screen.getByLabelText('Slide engine'), {
+      target: { value: 'typst' },
+    })
+    expect(screen.queryByLabelText('LaTeX compiler')).not.toBeInTheDocument()
+    fireEvent.click(create)
+    await waitFor(() => expect(createProject).toHaveBeenCalledTimes(2))
+    expect(createProject.mock.lastCall?.[0]).not.toHaveProperty('latexCompiler')
+  })
+
   it('keeps create inputs and offers to open the existing project on collision', async () => {
     vi.spyOn(api, 'createProject').mockRejectedValueOnce(
       new ApiClientError(
@@ -115,6 +143,7 @@ describe('Welcome', () => {
       path: './existing-lecture',
       title: 'My retained title',
       engine: 'beamer',
+      latexCompiler: 'pdflatex',
     })
     expect(screen.getByLabelText('Title')).toHaveValue('My retained title')
     expect(screen.getByLabelText('New project path')).toHaveValue(

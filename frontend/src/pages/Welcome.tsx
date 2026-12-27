@@ -21,8 +21,8 @@ import {
 } from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
-import type { DeckEngine } from '../api/types'
-import { ENGINES } from '../features/engines'
+import type { DeckEngine, LatexCompiler } from '../api/types'
+import { ENGINES, LATEX_COMPILERS } from '../features/engines'
 import { resolveTheme, settingsStore } from '../features/commands/settingsStore'
 import { useSettings } from '../features/commands/useSettings'
 import {
@@ -61,6 +61,7 @@ export function Welcome() {
   const [createPath, setCreatePath] = useState('./new-lecture')
   const [title, setTitle] = useState('My STEM Lecture')
   const [engine, setEngine] = useState<DeckEngine>('beamer')
+  const [latexCompiler, setLatexCompiler] = useState<LatexCompiler>('pdflatex')
   const [recent, setRecent] = useState(recentProjects)
   const [createCollision, setCreateCollision] = useState(false)
   const remember = (path: string) => {
@@ -81,7 +82,7 @@ export function Welcome() {
   const create = async () => {
     if (!confirmLeave()) return
     setCreateCollision(false)
-    await createProject(createPath, title, engine)
+    await createProject(createPath, title, engine, latexCompiler)
     const createError = useWorkspaceStore.getState().error
     if (createError?.startsWith('INVALID_PROJECT:')) {
       setCreateCollision(true)
@@ -333,6 +334,30 @@ export function Welcome() {
                     Cannot be changed after the project is created.
                   </small>
                 </div>
+                {engine === 'beamer' && (
+                  <div className="field">
+                    <label htmlFor="latex-compiler">LaTeX compiler</label>
+                    <select
+                      id="latex-compiler"
+                      aria-describedby="latex-compiler-hint"
+                      value={latexCompiler}
+                      onChange={(event) =>
+                        setLatexCompiler(event.target.value as LatexCompiler)
+                      }
+                    >
+                      {Object.entries(LATEX_COMPILERS).map(
+                        ([value, { label }]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <small id="latex-compiler-hint">
+                      {LATEX_COMPILERS[latexCompiler].description}
+                    </small>
+                  </div>
+                )}
                 <Button type="submit" disabled={loading || !!documentBusy}>
                   Create project
                 </Button>

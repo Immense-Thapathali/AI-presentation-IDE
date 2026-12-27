@@ -414,7 +414,17 @@ export interface components {
                 /** @description Pinned Typst compiler plus hash-verified vendored Touying/Fletcher/CeTZ packages. */
                 typst: components["schemas"]["ToolStatus"];
             };
+            latexCompilers?: {
+                pdflatex: components["schemas"]["ToolStatus"];
+                xelatex: components["schemas"]["ToolStatus"];
+                lualatex: components["schemas"]["ToolStatus"];
+            };
         };
+        /**
+         * @description LaTeX compiler for Beamer decks. Absent means pdflatex.
+         * @enum {string}
+         */
+        LatexCompiler: "pdflatex" | "xelatex" | "lualatex";
         /**
          * @description Slide engine chosen when a deck is created. Decks without an engine are Beamer decks.
          * @enum {string}
@@ -547,6 +557,11 @@ export interface components {
              * @enum {string}
              */
             engine?: "beamer" | "typst";
+            /**
+             * @description LaTeX compiler for Beamer decks. Absent means pdflatex. Never set for typst.
+             * @enum {string}
+             */
+            latexCompiler?: "pdflatex" | "xelatex" | "lualatex";
             slides: components["schemas"]["slideId"][];
             settings: {
                 /** @constant */
@@ -758,6 +773,7 @@ export interface operations {
                     path: string;
                     title: string;
                     engine?: components["schemas"]["DeckEngine"];
+                    latexCompiler?: components["schemas"]["LatexCompiler"];
                 };
             };
         };

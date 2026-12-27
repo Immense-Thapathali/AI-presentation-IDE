@@ -172,6 +172,20 @@ test('presents built output and handles keyboard movement and blackout', async (
   await expect(page).toHaveURL(/\/workspace$/)
 })
 
+test('opens a file from the file tree with the keyboard', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('tab', { name: 'Files' }).click()
+  const tree = page.getByRole('tree', { name: 'Project files' })
+  const folder = tree.getByRole('button', { name: 'template' })
+  await folder.press('Enter')
+  const file = tree.getByRole('button', { name: 'preamble.tex' })
+  await expect(file).toBeVisible()
+  await file.press('Space')
+  await expect(
+    page.getByRole('tab', { name: /preamble\.tex/ }),
+  ).toHaveAttribute('aria-selected', 'true')
+})
+
 test('finds export in the command palette and downloads only after completion', async ({
   page,
 }) => {
