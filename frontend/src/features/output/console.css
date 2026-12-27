@@ -1,0 +1,368 @@
+.build-console {
+  display: flex;
+  height: 100%;
+  min-height: 0;
+  flex-direction: column;
+  background: var(--bg-panel);
+  font-size: 12px;
+}
+
+.build-console > .tabs {
+  display: flex;
+  flex: none;
+  gap: var(--space-1);
+  overflow-x: auto;
+  border-bottom: 1px solid var(--border-hairline);
+  border-radius: 0;
+  padding: 0 var(--space-2);
+  background: transparent;
+}
+.build-console > .tabs button {
+  position: relative;
+  border-radius: 0;
+  padding: 8px var(--space-2) 7px;
+  background: none;
+  box-shadow: none;
+  color: var(--text-2);
+  font-size: 12px;
+  font-weight: 500;
+  white-space: nowrap;
+}
+.build-console > .tabs button:hover {
+  color: var(--text-1);
+}
+.build-console > .tabs button[aria-selected='true'] {
+  box-shadow: inset 0 -2px var(--accent);
+  color: var(--text-1);
+}
+
+.console-toolbar {
+  position: sticky;
+  z-index: 1;
+  top: 0;
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  border-bottom: 1px solid var(--border-hairline);
+  padding: 5px var(--space-3);
+  background: var(--bg-panel);
+}
+.console-chips {
+  display: inline-flex;
+  gap: 2px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-large);
+  padding: 2px;
+  background: var(--bg-sunken);
+}
+.console-chips span {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  border-radius: var(--radius-medium);
+  padding: 2px 10px;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.console-chips label:hover span {
+  color: var(--text-1);
+}
+.console-chips input:checked + span {
+  background: var(--bg-elevated);
+  box-shadow: 0 0 0 1px var(--border-hairline);
+  color: var(--text-1);
+}
+.console-chips input:focus-visible + span {
+  outline: 2px solid var(--accent);
+  outline-offset: 1px;
+}
+.console-chips small {
+  min-width: 14px;
+  color: var(--text-3);
+  font: 10px var(--font-mono);
+  text-align: center;
+}
+.console-chips [data-level='warn'] input:checked + span small {
+  color: var(--warn);
+}
+.console-chips [data-level='error'] input:checked + span small {
+  color: var(--error);
+}
+.build-console .console-job-filter {
+  max-width: 260px;
+  border-color: var(--border-hairline);
+  border-radius: var(--radius-medium);
+  padding: 3px var(--space-2);
+  background: var(--bg-editor);
+  color: var(--text-1);
+  font-size: 12px;
+}
+
+.console-empty {
+  display: flex;
+  justify-content: center;
+  padding: var(--space-3);
+}
+.console-empty .empty-state {
+  justify-items: center;
+  border: 0;
+  padding: var(--space-2);
+  background: none;
+  text-align: center;
+}
+
+.console-log,
+.console-list,
+.console-tools {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.console-log {
+  padding: var(--space-1) 0;
+  counter-reset: console-line;
+  font: 12px/1.6 var(--font-mono);
+}
+.console-log li {
+  display: flex;
+  gap: var(--space-3);
+  border-left: 2px solid transparent;
+  padding: 0 var(--space-3) 0 0;
+  color: var(--text-2);
+  counter-increment: console-line;
+}
+.console-log li::before {
+  width: 36px;
+  flex: none;
+  color: var(--text-3);
+  content: counter(console-line);
+  opacity: 0.7;
+  text-align: right;
+}
+.console-log li:hover {
+  background: var(--bg-hover);
+}
+.console-log li[data-level='warn'] {
+  border-left-color: var(--warn);
+  background: color-mix(in srgb, var(--warn) 7%, transparent);
+}
+.console-log li[data-level='error'] {
+  border-left-color: var(--error);
+  background: color-mix(in srgb, var(--error) 8%, transparent);
+}
+.console-level {
+  width: 38px;
+  flex: none;
+  color: var(--text-3);
+  font-weight: 600;
+}
+[data-level='warn'] > .console-level {
+  color: var(--warn);
+}
+[data-level='error'] > .console-level {
+  color: var(--error);
+}
+.console-line {
+  min-width: 0;
+  color: var(--text-1);
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.console-list li {
+  border-bottom: 1px solid var(--border-hairline);
+}
+.console-problem {
+  display: flex;
+  width: 100%;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  border: 0;
+  padding: 6px var(--space-3);
+  background: none;
+  color: var(--text-1);
+  cursor: pointer;
+  text-align: left;
+}
+.console-problem:hover:not(:disabled) {
+  background: var(--bg-hover);
+}
+.console-problem:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.console-problem:disabled {
+  cursor: default;
+}
+.console-problem > svg {
+  flex: none;
+  color: var(--text-3);
+}
+.console-problem[data-severity='error'] > svg {
+  color: var(--error);
+}
+.console-problem[data-severity='warning'] > svg {
+  color: var(--warn);
+}
+.console-message {
+  min-width: 180px;
+  flex: 1;
+}
+.console-source {
+  border: 1px solid var(--border-hairline);
+  border-radius: 999px;
+  padding: 0 7px;
+  color: var(--text-3);
+  font: 10px/16px var(--font-mono);
+}
+.console-location {
+  color: var(--accent);
+  font: 12px var(--font-mono);
+}
+.console-problem:hover:not(:disabled) .console-location {
+  text-decoration: underline;
+}
+
+.console-job {
+  display: grid;
+  grid-template-columns:
+    minmax(140px, 1fr) auto minmax(80px, 180px) 36px minmax(84px, auto)
+    72px;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 34px;
+  padding: 3px var(--space-3);
+}
+.console-job-name {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  overflow: hidden;
+  white-space: nowrap;
+}
+.console-job-name strong {
+  font-weight: 500;
+}
+.console-job-name > span {
+  overflow: hidden;
+  color: var(--text-3);
+  font: 11px var(--font-mono);
+  text-overflow: ellipsis;
+}
+.console-timing,
+.console-percent {
+  color: var(--text-3);
+  font: 11px var(--font-mono);
+  text-align: right;
+  white-space: nowrap;
+}
+.console-job progress {
+  width: 100%;
+  height: 5px;
+  overflow: hidden;
+  appearance: none;
+  border: 0;
+  border-radius: 999px;
+  background: var(--bg-active);
+}
+.console-job progress::-webkit-progress-bar {
+  background: var(--bg-active);
+}
+.console-job progress::-webkit-progress-value {
+  border-radius: 999px;
+  background: var(--accent);
+  transition: width var(--motion-panel) var(--easing-standard);
+}
+.console-job progress::-moz-progress-bar {
+  background: var(--accent);
+}
+.console-job[data-status='succeeded'] progress::-webkit-progress-value {
+  background: var(--verified);
+}
+.console-job[data-status='failed'] progress::-webkit-progress-value {
+  background: var(--error);
+}
+.console-job-action {
+  display: flex;
+  justify-content: flex-end;
+}
+.console-job-action .button {
+  gap: 5px;
+}
+.console-spin {
+  flex: none;
+  animation: output-spin 1s linear infinite;
+  color: var(--accent);
+}
+
+.console-note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: var(--space-2) var(--space-3) 0;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  padding: 6px var(--space-3);
+  color: var(--text-2);
+}
+.console-note[data-tone='warn'] {
+  border-color: color-mix(in srgb, var(--warn) 35%, transparent);
+  background: var(--warn-tint);
+  color: var(--warn);
+}
+.console-note[data-tone='error'] {
+  border-color: color-mix(in srgb, var(--error) 35%, transparent);
+  background: var(--error-tint);
+  color: var(--error);
+}
+.console-tools {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.console-tools li {
+  display: grid;
+  grid-template-columns: 1fr auto;
+  align-items: center;
+  gap: 2px var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-large);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-elevated);
+}
+.console-tools strong {
+  font-weight: 600;
+}
+.console-tool-detail {
+  grid-column: 1 / -1;
+  overflow: hidden;
+  color: var(--text-3);
+  font: 11px var(--font-mono);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+@media (max-width: 1200px) {
+  .console-job {
+    grid-template-columns:
+      minmax(140px, 1fr) minmax(60px, 140px) 36px minmax(84px, auto)
+      72px;
+  }
+  .console-timing {
+    display: none;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .console-spin {
+    animation: none;
+  }
+  .console-job progress::-webkit-progress-value {
+    transition: none;
+  }
+}
