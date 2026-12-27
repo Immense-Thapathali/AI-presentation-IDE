@@ -49,7 +49,7 @@ test('keeps workspace actions and split navigation reachable at 850px', async ({
       controls.getByRole('button', { name, exact: true }),
     ).toBeInViewport({ ratio: 1 })
   }
-  const viewPreset = controls.getByRole('combobox', { name: 'View preset' })
+  const viewPreset = controls.getByRole('radiogroup', { name: 'View preset' })
   await expect(viewPreset).toBeInViewport({ ratio: 1 })
   await expect(
     page.getByRole('button', { name: 'Present', exact: true }),
@@ -65,9 +65,9 @@ test('keeps workspace actions and split navigation reachable at 850px', async ({
     }))
   expect(workspaceWidth.scroll).toBeLessThanOrEqual(workspaceWidth.client)
 
-  await viewPreset.selectOption('code')
+  await viewPreset.getByRole('radio', { name: 'Code only' }).check()
   await expect(page.locator('.cm-content')).toBeVisible()
-  await viewPreset.selectOption('split')
+  await viewPreset.getByRole('radio', { name: 'Split', exact: true }).check()
   const separator = page.getByRole('separator', { name: 'Resize slides panel' })
   await separator.focus()
   const before = await separator.getAttribute('aria-valuenow')

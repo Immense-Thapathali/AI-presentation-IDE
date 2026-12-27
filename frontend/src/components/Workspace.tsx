@@ -1,5 +1,17 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
-import { Search } from 'lucide-react'
+import {
+  Code,
+  Columns2,
+  Download,
+  Eye,
+  Hammer,
+  Layers,
+  Moon,
+  Play,
+  Search,
+  Settings,
+  Sun,
+} from 'lucide-react'
 import {
   api,
   apiMode,
@@ -11,7 +23,17 @@ import {
 } from '../api'
 import { useWorkspace } from '../hooks/useWorkspace'
 import { navigate } from '../routing'
-import { Badge, Button, IconButton, Skeleton, SplitPane, Toast } from '../ui'
+import {
+  Badge,
+  BrandMark,
+  Button,
+  IconButton,
+  Kbd,
+  Skeleton,
+  SplitPane,
+  Toast,
+  Tooltip,
+} from '../ui'
 import { SourceExplorer, isDirty, useSourceWorkspace } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import { BuildConsole, PreviewPane, type ConsoleTab } from '../features/output'
@@ -27,12 +49,60 @@ import {
   type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
-import paperOsMark from '../../Assets/paperos-mark.svg'
 import './workspace.css'
 
 const SourceEditor = lazy(async () => ({
   default: (await import('../features/source/SourceEditor')).SourceEditor,
 }))
+
+const modKey = /Mac|iPhone|iPad/.test(navigator.platform) ? '⌘' : 'Ctrl'
+
+const statusText: Record<SlideSummary['status'], string> = {
+  'never-built': 'Never built',
+  stale: 'Stale',
+  building: 'Building',
+  ready: 'Ready',
+  failed: 'Failed',
+}
+
+const viewOptions = [
+  { value: 'split', label: 'Split', name: 'Split', Icon: Columns2 },
+  { value: 'code', label: 'Code', name: 'Code only', Icon: Code },
+  { value: 'preview', label: 'Preview', name: 'Preview only', Icon: Eye },
+] as const
+
+function ViewSwitch({
+  value,
+  onChange,
+}: {
+  value: ViewPreset
+  onChange: (value: ViewPreset) => void
+}) {
+  return (
+    <div className="view-switch" role="radiogroup" aria-label="View preset">
+      {viewOptions.map(({ value: option, label, name, Icon }) => (
+        <Tooltip key={option} label={name} side="bottom">
+          {(description) => (
+            <label className="view-option">
+              <input
+                type="radio"
+                name="view-preset"
+                aria-label={name}
+                checked={value === option}
+                onChange={() => onChange(option)}
+                {...description}
+              />
+              <Icon size={14} aria-hidden="true" />
+              <span className="view-label" aria-hidden="true">
+                {label}
+              </span>
+            </label>
+          )}
+        </Tooltip>
+      ))}
+    </div>
+  )
+}
 
 function VideoCaption({ slide }: { slide: SlideSummary | null }) {
   const [caption, setCaption] = useState('')
@@ -274,6 +344,8 @@ export function Workspace() {
     </div>
   )
   const openPresentation = () => setPreflight(true)
+  const dark = resolveTheme(settings.theme) === 'graphite'
+  const buildState = busy ? 'building' : (selected?.status ?? 'idle')
   const selectedIndex =
     project?.slides.findIndex((slide) => slide.id === selectedId) ?? -1
   const extras: WorkspaceCommand[] = [
@@ -416,100 +488,160 @@ export function Workspace() {
   return (
     <div className="app-shell slideforge-studio">
       <header className="topbar studio-bar">
-        <a
-          className="brand"
-          href="/"
-          aria-label="Paper OS Slide home"
-          onClick={(event) => {
-            if (
-              event.ctrlKey ||
-              event.metaKey ||
-              event.shiftKey ||
-              event.altKey
-            )
-              return
-            event.preventDefault()
-            openWelcome()
-          }}
-        >
-          <img className="brand-mark" src={paperOsMark} alt="" />
-        </a>
-        <div className="project-title">
-          <strong>{project?.manifest.title ?? 'Slide'}</strong>
-          <small>
-            {loadedPath ? `Paper OS · ${loadedPath}` : 'Paper OS · Slide'}
-          </small>
-        </div>
-        <span role="status">
-          <Badge tone={mock ? 'warning' : 'muted'}>
-            {apiMode === 'mock'
-              ? 'MOCK API · NO REAL RENDER'
-              : health?.builderMode === 'mock'
-                ? 'LIVE API · MOCK BUILDER'
-                : health
-                  ? 'LIVE API'
-                  : 'CHECKING API'}
-          </Badge>
-        </span>
-        <span className="studio-build-status" role="status">
-          {busy ? 'Job active' : (selected?.status.replace('-', ' ') ?? 'Idle')}
-        </span>
-        <nav aria-label="Workspace controls" className="studio-actions">
-          <Button
-            size="small"
-            tone="primary"
-            disabled={!selectedId || busy || buildUnavailable}
-            onClick={() => build(selectedId)}
-          >
-            Build slide
-          </Button>
-          <Button
-            size="small"
-            disabled={
-              !project || !project.slides.length || busy || buildUnavailable
-            }
-            onClick={() => build(null)}
-          >
-            Build all
-          </Button>
-          <select
-            aria-label="View preset"
-            value={view}
-            onChange={(event) => {
-              const value = event.target.value
-              if (value === 'split' || value === 'code' || value === 'preview')
-                setView(value)
+        <div className="topbar-identity">
+          <a
+            className="brand"
+            href="/"
+            aria-label="Paper OS Slide home"
+            onClick={(event) => {
+              if (
+                event.ctrlKey ||
+                event.metaKey ||
+                event.shiftKey ||
+                event.altKey
+              )
+                return
+              event.preventDefault()
+              openWelcome()
             }}
           >
-            <option value="split">Split</option>
-            <option value="code">Code only</option>
-            <option value="preview">Preview only</option>
-          </select>
-          <Button size="small" onClick={toggleTheme}>
-            Theme
-          </Button>
-          <Button
-            size="small"
-            onClick={() => setDialog('export')}
-            disabled={!project || buildUnavailable}
+            <BrandMark />
+          </a>
+          <div className="project-title">
+            <strong>{project?.manifest.title ?? 'Slide'}</strong>
+            <small title={loadedPath ?? undefined}>
+              {loadedPath ? `Paper OS · ${loadedPath}` : 'Paper OS · Slide'}
+            </small>
+          </div>
+          <span
+            className="studio-build-status"
+            role="status"
+            data-state={buildState}
           >
-            Export
-          </Button>
-          <Button size="small" onClick={() => setDialog('settings')}>
-            Settings
-          </Button>
-          <IconButton
-            label="Command palette"
-            onClick={() => setDialog('palette')}
-          >
-            <Search size={14} aria-hidden="true" />
-          </IconButton>
+            <span className="status-dot" aria-hidden="true" />
+            {busy
+              ? 'Building'
+              : selected
+                ? statusText[selected.status]
+                : 'Idle'}
+          </span>
+          <span className="api-mode" role="status">
+            <Badge tone={mock ? 'warning' : 'muted'}>
+              {apiMode === 'mock'
+                ? 'Mock API · no real render'
+                : health?.builderMode === 'mock'
+                  ? 'Live API · mock builder'
+                  : health
+                    ? 'Live API'
+                    : 'Checking API'}
+            </Badge>
+          </span>
+        </div>
+        <nav aria-label="Workspace controls" className="studio-actions">
+          <div className="action-group">
+            <Tooltip
+              label={`Build the selected slide (${modKey}+Enter)`}
+              side="bottom"
+            >
+              {(description) => (
+                <Button
+                  className="build-slide"
+                  disabled={!selectedId || busy || buildUnavailable}
+                  onClick={() => build(selectedId)}
+                  aria-label="Build slide"
+                  {...description}
+                >
+                  <Hammer size={14} aria-hidden="true" />
+                  Build slide
+                  <span className="shortcut-hint" aria-hidden="true">
+                    <Kbd>{modKey === '⌘' ? '⌘↵' : 'Ctrl ↵'}</Kbd>
+                  </span>
+                </Button>
+              )}
+            </Tooltip>
+            <Button
+              tone="ghost"
+              disabled={
+                !project || !project.slides.length || busy || buildUnavailable
+              }
+              onClick={() => build(null)}
+            >
+              <Layers size={14} aria-hidden="true" />
+              Build all
+            </Button>
+          </div>
+          <span className="topbar-divider" aria-hidden="true" />
+          <ViewSwitch value={view} onChange={setView} />
+          <span className="topbar-divider" aria-hidden="true" />
+          <div className="action-group">
+            <Tooltip
+              label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
+              side="bottom"
+            >
+              {(description) => (
+                <IconButton
+                  label="Theme"
+                  title=""
+                  onClick={toggleTheme}
+                  {...description}
+                >
+                  {dark ? (
+                    <Sun size={16} aria-hidden="true" />
+                  ) : (
+                    <Moon size={16} aria-hidden="true" />
+                  )}
+                </IconButton>
+              )}
+            </Tooltip>
+            <Tooltip label="Export PDF handout" side="bottom">
+              {(description) => (
+                <IconButton
+                  label="Export"
+                  title=""
+                  onClick={() => setDialog('export')}
+                  disabled={!project || buildUnavailable}
+                  {...description}
+                >
+                  <Download size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Tooltip>
+            <Tooltip label="Settings" side="bottom">
+              {(description) => (
+                <IconButton
+                  label="Settings"
+                  title=""
+                  onClick={() => setDialog('settings')}
+                  {...description}
+                >
+                  <Settings size={16} aria-hidden="true" />
+                </IconButton>
+              )}
+            </Tooltip>
+            <Tooltip label={`Command palette (${modKey}+K)`} side="bottom">
+              {(description) => (
+                <IconButton
+                  className="palette-launcher"
+                  label="Command palette"
+                  title=""
+                  onClick={() => setDialog('palette')}
+                  {...description}
+                >
+                  <Search size={15} aria-hidden="true" />
+                  <span className="shortcut-hint" aria-hidden="true">
+                    <Kbd>{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</Kbd>
+                  </span>
+                </IconButton>
+              )}
+            </Tooltip>
+          </div>
           <Button
-            size="small"
+            className="present-button"
             tone="primary"
             onClick={openPresentation}
             disabled={!project}
           >
+            <Play size={13} fill="currentColor" aria-hidden="true" />
             Present
           </Button>
         </nav>
@@ -570,14 +702,32 @@ export function Workspace() {
         />
       </div>
       <footer className="instrument-statusbar" aria-label="Workspace status">
-        <span>{apiMode === 'mock' ? 'Mock API' : 'Live API'}</span>
-        <span>{project?.slides.length ?? 0} slides</span>
-        <span>{loadedPath ?? (project ? 'Open project' : 'No project')}</span>
-        <span className="status-spacer" />
-        <span>
-          {selected ? `${selected.type} · ${selected.status}` : 'No selection'}
+        <span className="status-segment">
+          <span
+            className="status-dot"
+            data-state={mock ? 'stale' : 'ready'}
+            aria-hidden="true"
+          />
+          {apiMode === 'mock' ? 'Mock API' : 'Live API'}
         </span>
-        {mock && <span>Mock · no render</span>}
+        <span className="status-segment">
+          {project?.slides.length ?? 0} slides
+        </span>
+        <span className="status-segment status-path">
+          {loadedPath ?? (project ? 'Open project' : 'No project')}
+        </span>
+        <span className="status-spacer" />
+        <span className="status-segment">
+          {selected
+            ? `${selected.type === 'video' ? 'Video' : 'Text'} · ${statusText[selected.status]}`
+            : 'No selection'}
+        </span>
+        {mock && (
+          <span className="status-segment status-warn">Mock · no render</span>
+        )}
+        <span className="status-segment">
+          <Kbd>?</Kbd> Shortcuts
+        </span>
       </footer>
       {notice && <Toast message={notice} />}
       <CommandSurface

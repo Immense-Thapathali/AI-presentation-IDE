@@ -27,9 +27,7 @@ test('loads PDF.js in Preview only and defers the editor until Split', async ({
   expect(Array.from(modules).some((path) => path.includes('pdf.worker'))).toBe(
     true,
   )
-  await page
-    .getByRole('combobox', { name: 'View preset' })
-    .selectOption('split')
+  await page.getByRole('radio', { name: 'Split', exact: true }).check()
   await expect(page.locator('.cm-content')).toBeVisible()
   expect(modules.has(editorModule)).toBe(true)
 })
@@ -71,8 +69,8 @@ test('changes view from the palette and restores settings after reload', async (
   await expect(search).toBeFocused()
   await search.fill('view code')
   await search.press('Enter')
-  const view = page.getByRole('combobox', { name: 'View preset' })
-  await expect(view).toHaveValue('code')
+  const view = page.getByRole('radio', { name: 'Code only' })
+  await expect(view).toBeChecked()
   await expect(page.locator('.studio-preview')).toHaveCount(0)
   await expect(launcher).toBeFocused()
 
@@ -87,7 +85,7 @@ test('changes view from the palette and restores settings after reload', async (
   await dialog.getByLabel('Editor font size').press('Escape')
   await expect(settings).toBeFocused()
   await page.reload()
-  await expect(view).toHaveValue('code')
+  await expect(view).toBeChecked()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper')
   await expect(page.locator('.cm-editor')).toHaveCSS('font-size', '18px')
 })

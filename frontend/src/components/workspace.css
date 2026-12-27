@@ -1,44 +1,203 @@
-.slideforge-studio .studio-bar {
-  grid-template-columns: auto minmax(110px, 1fr) auto auto auto;
+.app-shell {
+  display: flex;
+  flex-direction: column;
+  height: 100dvh;
+  min-width: 0;
+  min-height: 560px;
+  overflow: hidden;
+  background: var(--bg-app);
 }
 
-.slideforge-studio {
+/* Top bar */
+.studio-bar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-3);
+  min-height: 48px;
+  padding: 0 var(--space-3);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
+}
+.topbar-identity {
+  display: flex;
+  flex: 1 1 0;
+  align-items: center;
+  gap: var(--space-3);
   min-width: 0;
 }
-
-.studio-actions {
+.topbar-identity .brand {
+  flex: 0 0 auto;
+  border-radius: var(--radius-small);
+}
+.project-title {
+  display: grid;
+  min-width: 80px;
+  line-height: 1.3;
+}
+.project-title strong,
+.project-title small {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.project-title strong {
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
+.project-title small {
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+}
+.studio-build-status {
+  display: inline-flex;
+  flex: 0 0 auto;
   align-items: center;
+  gap: 6px;
+  height: 22px;
+  padding: 0 var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-pill);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+  font-weight: 500;
+  white-space: nowrap;
+}
+.status-dot {
+  width: 7px;
+  height: 7px;
+  flex: 0 0 auto;
+  border-radius: 50%;
+  background: var(--text-3);
+}
+[data-state='ready'] > .status-dot,
+.status-dot[data-state='ready'] {
+  background: var(--success);
+}
+[data-state='stale'] > .status-dot,
+.status-dot[data-state='stale'] {
+  background: var(--warning);
+}
+[data-state='failed'] > .status-dot {
+  background: var(--danger);
+}
+[data-state='building'] > .status-dot {
+  background: var(--accent);
+  animation: status-pulse 1.2s ease-in-out infinite;
+}
+@keyframes status-pulse {
+  50% {
+    opacity: 0.3;
+  }
+}
+.api-mode {
+  display: inline-flex;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
   white-space: nowrap;
 }
 
-.studio-actions select {
-  min-height: 28px;
+.studio-actions,
+.action-group {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+}
+.studio-actions {
+  flex: 0 0 auto;
+  gap: var(--space-2);
+  white-space: nowrap;
+}
+.topbar-divider {
+  width: 1px;
+  height: 20px;
+  background: var(--border-hairline);
+}
+.studio-actions .shortcut-hint {
+  display: inline-flex;
+  margin-left: 2px;
+}
+.studio-actions .palette-launcher {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: auto;
+  min-width: var(--control-height);
+  gap: 6px;
+  padding: 0 6px;
+}
+
+.view-switch {
+  display: inline-flex;
+  gap: 2px;
+  padding: 2px;
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  background: var(--bg-inset);
+}
+.view-option {
+  position: relative;
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  min-width: 28px;
+  height: 24px;
   padding: 0 var(--space-2);
-  background: var(--bg-panel);
-  color: var(--text-1);
-  border: 1px solid var(--border-strong);
   border-radius: var(--radius-small);
-  font: inherit;
-}
-
-.studio-build-status {
-  text-transform: capitalize;
   color: var(--text-2);
-  font: 11px var(--font-mono);
+  font-size: var(--font-size-sm);
+  font-weight: 500;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+.view-option input {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  margin: 0;
+  opacity: 0;
+  cursor: pointer;
+}
+.view-option:hover {
+  color: var(--text-1);
+}
+.view-option:has(input:checked) {
+  background: var(--bg-raised);
+  color: var(--text-1);
+  box-shadow: var(--shadow-sm);
+}
+.view-option:has(input:focus-visible) {
+  box-shadow: var(--focus-ring);
 }
 
+/* Layout */
+.app-shell > .error-banner {
+  flex: 0 0 auto;
+}
+.studio-workspace {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  overflow: hidden;
+}
 .studio-workspace .resizable-workspace {
   height: 100%;
   min-width: 0;
+  min-height: 0;
 }
-
 .studio-console {
-  min-height: 120px;
+  flex: 0 0 auto;
   height: min(25vh, 195px);
-  border-top: 1px solid var(--border-strong);
+  min-height: 120px;
+  overflow: hidden;
+  border-top: 1px solid var(--border-hairline);
   background: var(--bg-panel);
 }
-
 .studio-preview {
   display: flex;
   flex-direction: column;
@@ -47,37 +206,89 @@
   min-height: 0;
   overflow: hidden;
 }
-
 .studio-preview > :first-child {
   flex: 1 1 0%;
   min-width: 0;
   min-height: 0;
 }
-
 .studio-caption {
   flex: 0 0 auto;
   margin: 0;
   padding: var(--space-2) var(--space-3);
-  text-align: center;
+  border-top: 1px solid var(--border-hairline);
   color: var(--text-2);
+  font-size: var(--font-size-sm);
+  text-align: center;
   overflow-wrap: anywhere;
+}
+.app-shell > .toast {
+  position: fixed;
+  right: var(--space-4);
+  bottom: 40px;
+  z-index: 30;
+}
+
+/* Status bar */
+.instrument-statusbar {
+  display: flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: var(--space-4);
+  height: 26px;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+  white-space: nowrap;
+}
+.status-segment {
+  display: inline-flex;
+  flex: 0 0 auto;
+  align-items: center;
+  gap: 6px;
+}
+.status-path {
+  display: block;
+  flex: 0 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  color: var(--text-3);
+  font-family: var(--font-mono);
+  text-overflow: ellipsis;
+}
+.status-spacer {
+  flex: 1;
+}
+.status-warn {
+  color: var(--warning);
+}
+
+@media (max-width: 1360px) {
+  .studio-actions .shortcut-hint,
+  .view-label {
+    display: none;
+  }
 }
 
 @media (max-width: 900px) {
-  .slideforge-studio .studio-bar {
-    height: auto;
-    min-height: 40px;
-    flex: 0 0 auto;
-    grid-template-columns: auto minmax(0, 1fr) auto auto;
+  .studio-bar {
+    flex-wrap: wrap;
     row-gap: 6px;
     padding-block: 6px;
   }
-
-  .slideforge-studio .studio-bar .studio-actions {
-    display: flex;
-    grid-column: 1 / -1;
+  .topbar-identity {
+    flex-basis: 100%;
+  }
+  .studio-actions {
+    flex: 1 1 100%;
     flex-wrap: wrap;
-    justify-content: flex-start;
-    white-space: normal;
+  }
+  .studio-actions .present-button {
+    margin-left: auto;
+  }
+  .topbar-divider {
+    display: none;
   }
 }
