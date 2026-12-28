@@ -71,3 +71,8 @@ video component handles imported and Manim media; navigation pauses the old
 element before activating the new one. Tests cover playback, leave-slide pause,
 disabled autoplay, blocked-browser fallback, persisted settings and `.pos`
 round-trip. Audio is never muted as an autoplay workaround.
+
+Hosted verification of the stack top succeeded for standard CI (Ubuntu/Windows
+workspace, Node 22/24, contracts and security checks) and managed Ubuntu and
+Windows real-output smoke runs. macOS jobs remained queued and are not claimed
+as verified.

@@ -623,6 +623,13 @@ test('persists global and per-video presentation playback settings', async (t) =
   });
   assert.equal(reopened.statusCode, 200, reopened.body);
   assert.equal(reopened.json().manifest.settings.videoAutoplay, true);
+  const reopenedMetadata = await app.inject(
+    `/api/files?path=${encodeURIComponent(`slides/${slideId}/slide.json`)}`,
+  );
+  assert.equal(reopenedMetadata.statusCode, 200, reopenedMetadata.body);
+  const restoredPlayback = JSON.parse(reopenedMetadata.json().content);
+  assert.equal(restoredPlayback.autoplay, false);
+  assert.equal(restoredPlayback.volume, 0.42);
 });
 
 async function waitForJob(app, id) {
