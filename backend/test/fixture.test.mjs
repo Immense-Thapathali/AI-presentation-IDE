@@ -73,7 +73,7 @@ test('video source hashes are stable across platform line endings', async () => 
 test('Maxwell demo includes ten ordered slides with real build outputs', async () => {
   const maxwellRoot = fileURLToPath(new URL('../../fixtures/maxwell-equations/', import.meta.url));
   const manifest = JSON.parse(await readFile(path.join(maxwellRoot, 'slideforge.json'), 'utf8'));
-  assert.equal(manifest.title, "Maxwell's Equations — Paper OS Demo");
+  assert.equal(manifest.title, "Maxwell's Equations — Kernova Slides Demo");
   assert.equal(manifest.slides.length, 10);
 
   const project = await new ProjectService(await NodeProjectStore.open(maxwellRoot)).open();

@@ -828,7 +828,7 @@ export interface components {
             project: components["schemas"]["Project"];
         };
         slideId: string;
-        /** SlideForge project manifest */
+        /** Kernova Slides project manifest */
         "slideforge.schema": {
             /** @constant */
             version: 1;

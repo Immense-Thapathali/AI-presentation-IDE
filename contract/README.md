@@ -1,4 +1,7 @@
-# SlideForge API and project contract
+# Kernova Slides API and project contract
+
+The compatibility identifiers, manifest filename, and schema references remain
+`slideforge`/`slideforge.json` as documented below.
 
 This directory is the source of truth for the REST/SSE API and on-disk project
 formats. Backend and frontend implementations must follow these schemas; when

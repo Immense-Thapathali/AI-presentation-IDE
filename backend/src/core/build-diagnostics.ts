@@ -68,7 +68,7 @@ export async function parseBuildDiagnostics(
     }
 
     // Typst --diagnostic-format short: path:line:col: error|warning: message
-    const typstLocation = /^(@[a-z0-9-]+\/[a-z0-9-]+:[0-9.]+\/[^:\r\n]*?\.typ|(?:[A-Za-z]:)?[^:\r\n]*?\.typ):(\d+):(\d+):\s*(error|warning):\s*(.*)$/i.exec(entry);
+    const typstLocation = /^(.+?\.typ):(\d+):(\d+):\s*(error|warning):\s*(.*)$/i.exec(entry);
     if (typstLocation?.[1]?.startsWith('@')) {
       // Errors raised inside a vendored package are reported against the slide that called it.
       await add(

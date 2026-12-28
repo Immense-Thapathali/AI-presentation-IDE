@@ -6,7 +6,7 @@ animation of transverse electric and magnetic fields.
 
 The project includes its editable LaTeX and Manim sources together with the
 real PDF, poster, and low/high-quality video outputs produced during
-validation. Open the project in Paper OS with **Open Maxwell demo** while
+validation. Open the project in Kernova Slides with **Open Maxwell demo** while
 running the live development launcher, or open this folder directly in a
 live backend session.
 

@@ -11,7 +11,7 @@ const pin = (name: string) => {
   return `@preview/${found.name}:${found.version}`;
 };
 
-export const TYPST_DECK_TEMPLATE = `// Paper Slides deck template (Typst + Touying).
+export const TYPST_DECK_TEMPLATE = `// Kernova Slides deck template (Typst + Touying).
 // Every slide is compiled inside \`deck-theme\`, for single-slide previews and the full deck alike.
 // Package versions are pinned and vendored by the managed toolchain; builds never download packages.
 #import "${pin('touying')}": *

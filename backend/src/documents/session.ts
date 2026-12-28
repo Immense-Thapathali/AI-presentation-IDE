@@ -46,7 +46,7 @@ export class DocumentSessions {
   async open(path: string): Promise<DocumentState> {
     if (!isPosPath(path)) return { workspace: resolve(path), package: null };
     if (this.workspaces.size >= 16) {
-      throw new PosError('POS_LIMIT', 'This session has opened 16 packages. Restart Paper OS before opening another.');
+      throw new PosError('POS_LIMIT', 'This session has opened 16 packages. Restart Kernova Slides before opening another.');
     }
     const absolute = resolve(path);
     const source = join(await realpath(dirname(absolute)), basename(absolute));

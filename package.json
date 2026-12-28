@@ -1,5 +1,5 @@
 {
-  "name": "slideforge",
+  "name": "kernova-slides",
   "private": true,
   "version": "0.3.0-alpha.1",
   "type": "module",
@@ -16,18 +16,19 @@
     "frontend"
   ],
   "scripts": {
+    "brand:generate": "python3 scripts/generate-kernova-brand-assets.py",
     "dev": "node scripts/dev.mjs all",
-    "dev:fe": "npm run dev --workspace @slideforge/frontend",
+    "dev:fe": "npm run dev --workspace @kernova-slides/frontend",
     "dev:be": "node scripts/dev.mjs backend",
     "desktop:dev": "node scripts/desktop-dev.mjs",
     "desktop:smoke": "node scripts/desktop-dev.mjs --smoke-test",
-    "desktop:build": "npm run build --workspace @slideforge/backend && npm run build:desktop --workspace @slideforge/frontend && electron-builder --linux AppImage",
-    "desktop:pack:dir": "npm run build --workspace @slideforge/backend && npm run build:desktop --workspace @slideforge/frontend && electron-builder --linux dir",
+    "desktop:build": "npm run build --workspace @kernova-slides/backend && npm run build:desktop --workspace @kernova-slides/frontend && electron-builder --linux AppImage",
+    "desktop:pack:dir": "npm run build --workspace @kernova-slides/backend && npm run build:desktop --workspace @kernova-slides/frontend && electron-builder --linux dir",
     "toolchain:setup": "node scripts/toolchain-setup.mjs",
     "toolchain:typst": "node scripts/typst-setup.mjs",
     "toolchain:typst-lock": "node scripts/typst-lock.mjs",
     "toolchain:smoke": "node scripts/toolchain-smoke.mjs",
-    "check": "npm run check --workspace @slideforge/backend && npm run check --workspace @slideforge/frontend",
+    "check": "npm run check --workspace @kernova-slides/backend && npm run check --workspace @kernova-slides/frontend",
     "test": "npm run test --workspaces --if-present",
     "build": "npm run build --workspaces --if-present"
   },
@@ -42,13 +43,13 @@
   },
   "build": {
     "appId": "com.paper-os.desktop",
-    "productName": "Paper OS",
+    "productName": "Kernova Slides",
     "asar": false,
     "fileAssociations": [
       {
         "ext": "pos",
-        "name": "Paper OS Slides",
-        "description": "Paper OS Slides presentation",
+        "name": "Kernova Slides",
+        "description": "Kernova Slides presentation",
         "mimeType": "application/vnd.paper-os.slides+zip",
         "role": "Editor"
       }
@@ -56,6 +57,7 @@
     "directories": {
       "output": "dist/desktop"
     },
+    "icon": "frontend/public/kernova-app-icon.png",
     "files": [
       "package.json",
       "desktop/**/*",
@@ -72,6 +74,9 @@
       ],
       "category": "Science",
       "artifactName": "${productName}-${version}-${arch}.${ext}"
+    },
+    "win": {
+      "icon": "frontend/public/favicon.ico"
     }
   },
   "dependencies": {

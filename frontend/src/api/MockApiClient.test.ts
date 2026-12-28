@@ -60,7 +60,7 @@ describe('MockApiClient', () => {
       client.readFile('template/preamble.tex'),
     ).resolves.toHaveProperty(
       'content',
-      expect.stringContaining('Mock Paper OS Slide template'),
+      expect.stringContaining('Mock Kernova Slides template'),
     )
   })
 

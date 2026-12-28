@@ -54,7 +54,7 @@ if (offline) throw new Error('The toolchain is missing or broken; setup needs ne
 
 if (!windows) await checkPrerequisites();
 await mkdir(toolchainRoot, { recursive: true });
-const stagingRoot = await mkdtemp(path.join(windows ? os.tmpdir() : toolchainRoot, 'slideforge-toolchain-'));
+const stagingRoot = await mkdtemp(path.join(windows ? os.tmpdir() : toolchainRoot, 'kernova-slides-toolchain-'));
 const directDownloads = [];
 
 try {

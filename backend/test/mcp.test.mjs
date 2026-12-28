@@ -397,6 +397,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   const client = new Client({ name: 'slideforge-stdio-smoke', version: '1.0.0' });
   await client.connect(transport);
   t.after(async () => client.close());
+  assert.equal(client.getServerVersion()?.name, 'kernova-slides');
   const listed = await client.listTools();
   assert.equal(listed.tools.length, 28);
   const health = await client.callTool({ name: 'project_health', arguments: {} });

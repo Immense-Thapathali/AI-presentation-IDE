@@ -139,7 +139,7 @@ async function waitForService(child, url, name) {
 }
 
 try {
-  await runNpm(['run', 'build', '--workspace', '@slideforge/backend'])
+  await runNpm(['run', 'build', '--workspace', '@kernova-slides/backend'])
   await mkdir(path.dirname(projectPath), { recursive: true })
   try {
     await access(projectPath)
@@ -174,7 +174,7 @@ try {
       SLIDEFORGE_PORT: backendPort,
     },
   )
-  await waitForService(backend, `${backendUrl}/api/health`, 'Paper OS backend')
+  await waitForService(backend, `${backendUrl}/api/health`, 'Kernova Slides backend')
 
   const frontend = start(
     process.execPath,
@@ -196,7 +196,7 @@ try {
     },
     path.join(repoRoot, 'frontend'),
   )
-  await waitForService(frontend, frontendUrl, 'Paper OS frontend')
+  await waitForService(frontend, frontendUrl, 'Kernova Slides frontend')
 
   const electron = start(
     electronBinary,

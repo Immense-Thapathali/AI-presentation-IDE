@@ -287,26 +287,28 @@ async function findManagedToolchainRoot(): Promise<string | null> {
   const data = process.platform === 'win32' ? process.env.LOCALAPPDATA || path.join(os.homedir(), 'AppData', 'Local')
     : process.platform === 'darwin' ? path.join(os.homedir(), 'Library', 'Application Support')
     : process.env.XDG_DATA_HOME || path.join(os.homedir(), '.local', 'share');
-  const base = path.resolve(data, 'SlideForge', 'toolchains', platformKey);
-  let entries;
-  try {
-    entries = await listDirectories(base);
-  } catch (error) {
-    if (isNodeError(error) && error.code === 'ENOENT') return null;
-    throw error;
-  }
+  for (const name of ['Kernova Slides', 'SlideForge']) {
+    const base = path.resolve(data, name, 'toolchains', platformKey);
+    let entries;
+    try {
+      entries = await listDirectories(base);
+    } catch (error) {
+      if (isNodeError(error) && error.code === 'ENOENT') continue;
+      throw error;
+    }
 
-  const candidates = entries
-    .map((entry) => path.join(base, entry))
-    .sort((left, right) => right.localeCompare(left));
-  for (const candidate of candidates) {
-    const result = await readManifest(candidate);
-    if (
-      result.manifest?.platform === platform &&
-      result.manifest.toolchainVersion === path.basename(candidate) &&
-      path.resolve(result.manifest.root) === candidate
-    ) {
-      return candidate;
+    const candidates = entries
+      .map((entry) => path.join(base, entry))
+      .sort((left, right) => right.localeCompare(left));
+    for (const candidate of candidates) {
+      const result = await readManifest(candidate);
+      if (
+        result.manifest?.platform === platform &&
+        result.manifest.toolchainVersion === path.basename(candidate) &&
+        path.resolve(result.manifest.root) === candidate
+      ) {
+        return candidate;
+      }
     }
   }
   return null;

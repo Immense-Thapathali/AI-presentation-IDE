@@ -3,13 +3,15 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { resolve } from 'node:path';
 import { createMcpContext } from './handlers.js';
 
-export async function createSlideForgeMcp(projectPath: string): Promise<{
+export async function createKernovaMcp(projectPath: string): Promise<{
   server: McpServer;
   close(): Promise<void>;
 }> {
   const server = new McpServer({
-    name: 'slideforge',
+    name: 'kernova-slides',
     version: '1.0.5',
+    title: 'Kernova Slides',
+    description: 'Kernova Slides project tools for source-based STEM presentations.',
   });
   const context = await createMcpContext(resolve(projectPath), server, {
     terminal: {

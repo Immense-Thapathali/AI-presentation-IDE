@@ -194,7 +194,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     await writeFile(join(projectPath, sourcePath), externalContent)
     const conflict = page
       .getByRole('alert')
-      .filter({ hasText: 'changed outside Paper OS' })
+      .filter({ hasText: 'changed outside Kernova Slides' })
     await expect(conflict).toBeVisible({ timeout: 10_000 })
 
     const save = page.getByRole('button', { name: 'Save', exact: true })
@@ -233,7 +233,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     await unlink(join(projectPath, sourcePath))
     const deletedConflict = page
       .getByRole('alert')
-      .filter({ hasText: 'was deleted outside Paper OS' })
+      .filter({ hasText: 'was deleted outside Kernova Slides' })
     await expect(deletedConflict).toBeVisible({ timeout: 10_000 })
     await deletedConflict
       .getByRole('button', { name: 'Restore my version' })

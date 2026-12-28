@@ -24,7 +24,7 @@ export async function assembleDeck(entries: DeckEntry[], title: string): Promise
   }
   const deck = await PDFDocument.create();
   deck.setTitle(title);
-  deck.setProducer('Paper OS Slides');
+  deck.setProducer('Kernova Slides');
   const font = await deck.embedFont(StandardFonts.Helvetica);
   const bold = await deck.embedFont(StandardFonts.HelveticaBold);
   const slides: AssembledDeck['slides'] = [];

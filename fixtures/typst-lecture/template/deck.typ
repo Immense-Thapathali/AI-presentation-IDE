@@ -1,4 +1,4 @@
-// Paper Slides deck template (Typst + Touying).
+// Kernova Slides deck template (Typst + Touying).
 // Every slide is compiled inside `deck-theme`, for single-slide previews and the full deck alike.
 // Package versions are pinned and vendored by the managed toolchain; builds never download packages.
 #import "@preview/touying:0.8.1": *

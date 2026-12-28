@@ -1,6 +1,6 @@
 # Next tasks
 
-Feature work for the browser version of Paper OS, in priority order.
+Feature work for the browser version of Kernova Slides, in priority order.
 Status: `[ ]` open, `[x]` done.
 
 ## Rules for the agent
@@ -8,7 +8,7 @@ Status: `[ ]` open, `[x]` done.
 - Do one task at a time, in order, each on its own branch and pull request.
 - Read `contract/README.md` first. For any API or format change, update the
   contract first, add an entry to `contract/CHANGELOG.md`, then run
-  `npm run generate:api --workspace @slideforge/frontend`.
+  `npm run generate:api --workspace @kernova-slides/frontend`.
 - Support both Beamer and Typst decks unless a task says otherwise.
 - Keep `HttpApiClient` and `MockApiClient` in step.
 - Reuse the existing path-safety, storage and UI components.

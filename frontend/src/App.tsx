@@ -35,7 +35,7 @@ class ScreenBoundary extends Component<
     const { error } = this.state
     return error ? (
       <main className="error-banner" role="alert">
-        Paper OS could not open this screen: {error}
+        Kernova Slides could not open this screen: {error}
         <Button onClick={() => window.location.reload()}>Reload</Button>
         <a href="/">Return home</a>
       </main>

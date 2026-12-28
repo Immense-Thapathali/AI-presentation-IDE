@@ -2,6 +2,13 @@
 
 ## Unreleased
 
+- Rebrand the user-facing product as Kernova Slides, add the supplied geometric
+  logo and application icons, and update web, desktop, export and documentation
+  labels and npm workspace names. Preserve legacy project, MIME, MCP,
+  environment, storage, and desktop app identifiers for compatibility.
+- Fix `.pos` conflict detection on Windows: `realpath` canonicalizes valid paths,
+  so package replacement now relies on regular-file and descriptor identity
+  checks instead.
 - Click a real Beamer preview to open the matching source line (SyncTeX, all
   three LaTeX compilers). Mock, stale and Typst previews explain why it is
   unavailable. Slides built earlier need one forced rebuild. Contract 1.7.0.
@@ -32,7 +39,7 @@
 
 ## 0.3.0-alpha.1
 
-- Marked Paper OS as experimental alpha software across application packages.
+- Marked Kernova Slides as experimental alpha software across application packages.
 - Removed the retired Present Studio app, obsolete branch guides, duplicate
   progress logs, stale editor configuration, and superseded screenshots.
 - Consolidated agent contributions, validation evidence, and limitations in

@@ -117,10 +117,12 @@ jobs:
 
       - name: Check workspaces and API contract
         if: runner.os == 'Windows'
+        env:
+          SLIDEFORGE_REQUIRE_TOOLCHAIN: '1'
         run: npm run check
 
       - name: Check backend including the real demo build
         if: runner.os != 'Windows'
         env:
           SLIDEFORGE_REQUIRE_TOOLCHAIN: '1'
-        run: npm run check --workspace @slideforge/backend
+        run: npm run check --workspace @kernova-slides/backend

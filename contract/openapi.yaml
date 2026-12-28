@@ -1,6 +1,6 @@
 openapi: 3.1.0
 info:
-  title: SlideForge API
+  title: Kernova Slides API
   version: 1.7.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths

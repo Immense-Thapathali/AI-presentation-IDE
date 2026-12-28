@@ -190,7 +190,7 @@ export function KitchenSink() {
     <div className="kitchen-page">
       <header className="kitchen-header">
         <div>
-          <p className="eyebrow">Paper OS · Slide</p>
+          <p className="eyebrow">Kernova Slides</p>
           <h1>Kitchen sink</h1>
         </div>
         <a className="button button-secondary" href="/">

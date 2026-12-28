@@ -16,5 +16,5 @@ export const api: ApiClient =
   apiMode === 'live' ? new HttpApiClient(baseUrl) : new MockApiClient()
 
 if (import.meta.env.DEV) {
-  console.info(`[Paper OS] API mode: ${apiMode}`)
+  console.info(`[Kernova Slides] API mode: ${apiMode}`)
 }

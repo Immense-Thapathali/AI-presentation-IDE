@@ -37,16 +37,18 @@ npm run toolchain:setup -- --offline
 npm run toolchain:smoke
 ```
 
-Default installation directories:
+New default installation directories:
 
-- Windows: `%LOCALAPPDATA%\SlideForge\toolchains\windows-x64\<version>`
-- Linux: `$XDG_DATA_HOME/SlideForge/toolchains/linux-x64/<version>`, with
+- Windows: `%LOCALAPPDATA%\Kernova Slides\toolchains\windows-x64\<version>`
+- Linux: `$XDG_DATA_HOME/Kernova Slides/toolchains/linux-x64/<version>`, with
   `~/.local/share` as the default data directory
-- macOS: `~/Library/Application Support/SlideForge/toolchains/<platform>/<version>`,
+- macOS: `~/Library/Application Support/Kernova Slides/toolchains/<platform>/<version>`,
   with `macos-arm64` or `macos-x64`
 
-Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the **entire** installation
-directory for setup, smoke, and the backend. The setup command downloads pinned release archives whose SHA-256 hashes are
+Existing toolchains under the former `SlideForge` directory are detected as a
+compatibility fallback. Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the
+**entire** installation directory for setup, smoke, and the backend. The setup
+command downloads pinned release archives whose SHA-256 hashes are
 recorded in `toolchain/versions.json`; the uv lockfile includes hashes for
 Python package artifacts. A successful setup writes `manifest.json` last. Running setup again
 validates the installed executables and exits without network access. The
@@ -72,7 +74,7 @@ and the demo project. Setup updates TinyTeX's package manager and installs
 `standalone`, `unicode-math`, and `xetex`. Those TeX package revisions are currently resolved from its
 configured repository rather than individually locked; this is a remaining
 reproducibility limitation. During local setup, `tlmgr` also reported that the
-repository was not verified because GPG was unavailable. SlideForge does not
+repository was not verified because GPG was unavailable. Kernova Slides does not
 independently hash-pin the package manager update or these supplementary TeX
 packages, so the TeX installation is not yet a fully verified, reproducible
 bundle.
@@ -145,7 +147,7 @@ scene source has been reviewed and verified.
 
 ## Scope and release cautions
 
-The Paper OS Electron AppImage is a desktop application installer, but it does
+The Kernova Slides Electron AppImage is a desktop application installer, but it does
 not include this managed build toolchain. It starts in mock mode and does not
 claim to be an offline LaTeX/Manim distribution. Before redistributing any
 toolchain binaries publicly, review
@@ -156,8 +158,9 @@ review.
 
 The managed toolchain workflow (`toolchain-windows.yml`) runs setup, the
 offline check, smoke tests and backend checks on Ubuntu, macOS (Apple silicon
-and Intel), and Windows. The Windows job retains full workspace checks.
-The Unix jobs require the real demo integration test to run rather than skip.
+and Intel), and Windows. Every platform sets `SLIDEFORGE_REQUIRE_TOOLCHAIN=1`
+while running backend checks so real Beamer and Typst integration tests fail
+instead of silently skipping when managed tools are missing.
 
 ## Linux x64 validation
 
@@ -218,3 +221,21 @@ Matplotlib figure PNG, Manim MP4, and video poster. The same `npm run check`
 reported 43 passing backend tests, 11 passing frontend tests, and three
 symlink-related skips. The real builder remains opt-in and does not sandbox
 Python source at the OS level.
+
+## Latest managed validation
+
+On 2026-12-28, managed run
+[52215784210](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52215784210)
+passed on Ubuntu x64 (job 161469949485) and Windows x64 (job 161469949199).
+Both jobs installed the pinned toolchain, passed the offline check and smoke
+tests, and ran backend checks with `SLIDEFORGE_REQUIRE_TOOLCHAIN=1`. The checks
+included real Beamer and Typst builds, PDF previews and exports, source
+diagnostic mapping, and the managed PDF/Manim/FFmpeg output pipeline. Backend
+results were 123 passed, 0 failed on Ubuntu and 120 passed, 0 failed on Windows;
+remaining skips were platform-specific tests. The macOS jobs were still queued
+and are not claimed as verified.
+
+Standard CI run
+[52215781620](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52215781620)
+also passed on commit `5123d78`, including Windows Node 22 workspace checks and
+Linux Node 22 and Node 24 backend checks.

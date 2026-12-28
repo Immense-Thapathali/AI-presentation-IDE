@@ -92,6 +92,11 @@ for (const scheme of ['dark', 'light'] as const) {
       await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
       const slide = page.getByRole('button', { name: /Magnetic Flux/ })
       await expect(slide).toBeVisible()
+      await expect(
+        page.getByRole('textbox', {
+          name: 'Source editor: slides/001-title/slide.tex',
+        }),
+      ).toBeVisible()
 
       const explorer = page.getByRole('tablist', { name: 'Explorer sections' })
       const slides = explorer.getByRole('tab', { name: 'Slides' })

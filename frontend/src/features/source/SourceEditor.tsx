@@ -573,8 +573,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
               </strong>
               <span>
                 {conflict.content === null
-                  ? `${baseName(activePath)} was deleted outside Paper OS. Your version is preserved.`
-                  : `${baseName(activePath)} changed outside Paper OS. Choose which version to keep.`}
+                  ? `${baseName(activePath)} was deleted outside Kernova Slides. Your version is preserved.`
+                  : `${baseName(activePath)} changed outside Kernova Slides. Choose which version to keep.`}
               </span>
             </span>
             <div className="surface-banner-actions">

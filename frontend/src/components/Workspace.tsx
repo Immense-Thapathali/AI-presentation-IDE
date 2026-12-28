@@ -671,7 +671,7 @@ export function Workspace() {
           <a
             className="brand"
             href="/"
-            aria-label="Paper OS Slide home"
+            aria-label="Kernova Slides home"
             onClick={(event) => {
               if (
                 event.ctrlKey ||
@@ -692,8 +692,8 @@ export function Workspace() {
               {document?.path
                 ? `.pos · ${document.dirty || dirty ? 'Unsaved changes' : 'Saved'}`
                 : loadedPath
-                  ? `Paper OS · ${loadedPath}`
-                  : 'Paper OS · Slide'}
+                  ? `Kernova Slides · ${loadedPath}`
+                  : 'Kernova Slides'}
             </small>
           </div>
           <span

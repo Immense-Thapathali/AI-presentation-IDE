@@ -1,4 +1,8 @@
-# SlideForge MCP server
+# Kernova Slides MCP server
+
+The MCP server identifies itself as `kernova-slides` and displays the product
+title **Kernova Slides**. Existing clients may retain their own local server
+configuration key; the CLI still provides a `slideforge` compatibility alias.
 
 ## Start
 
@@ -6,7 +10,7 @@
 # From the repository root, copy the demo before letting the server edit it.
 cp -R fixtures/demo-lecture .slideforge-demo-lecture
 npm install
-npm run build --workspace @slideforge/backend
+npm run build --workspace @kernova-slides/backend
 node backend/.build/cli/main.js mcp /absolute/path/to/.slideforge-demo-lecture
 ```
 
@@ -15,7 +19,7 @@ PowerShell:
 ```powershell
 Copy-Item -Recurse fixtures/demo-lecture .slideforge-demo-lecture
 npm install
-npm run build --workspace @slideforge/backend
+npm run build --workspace @kernova-slides/backend
 node backend/.build/cli/main.js mcp "$PWD/.slideforge-demo-lecture"
 ```
 
@@ -57,7 +61,7 @@ change the checked-in demo.
 ```json
 {
   "mcpServers": {
-    "slideforge": {
+    "kernova-slides": {
       "command": "node",
       "args": ["/absolute/path/to/backend/.build/cli/main.js", "mcp", "/absolute/path/to/.slideforge-demo-lecture"],
       "env": {
@@ -73,7 +77,7 @@ Windows:
 ```json
 {
   "mcpServers": {
-    "slideforge": {
+    "kernova-slides": {
       "command": "node.exe",
       "args": ["C:\\slideforge\\backend\\.build\\cli\\main.js", "mcp", "C:\\slideforge\\.slideforge-demo-lecture"],
       "env": {
@@ -142,7 +146,7 @@ Copy the demo lecture as described above, then save this as
 ```json
 {
   "servers": {
-    "slideforge": {
+    "kernova-slides": {
       "type": "stdio",
       "command": "node",
       "args": [
@@ -177,8 +181,8 @@ Copy the demo lecture as described above, then save this as
 ## Working with `.pos` documents
 
 MCP uses the same unpacked working tree as the editor and builders. Run
-`slideforge pos unpack lecture.pos lecture-work`, start MCP on `lecture-work`,
-then use `slideforge pos pack lecture-work lecture-revised.pos` to save a
-new container. `slideforge pos inspect lecture.pos` validates the package
+`kernova-slides pos unpack lecture.pos lecture-work`, start MCP on `lecture-work`,
+then use `kernova-slides pos pack lecture-work lecture-revised.pos` to save a
+new container. `kernova-slides pos inspect lecture.pos` validates the package
 and prints its manifest without running project code. See the
 [format specification](../../docs/POS_FORMAT_SPEC.md).

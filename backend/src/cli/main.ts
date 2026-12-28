@@ -18,25 +18,25 @@ async function packageCommand(action?: string, source?: string, target?: string)
     process.stdout.write(`${JSON.stringify(manifest, null, 2)}\n`);
     return;
   }
-  throw new Error('Usage: slideforge pos pack <projectDirectory> <new.pos> | unpack <file.pos> <newDirectory> | inspect <file.pos>');
+  throw new Error('Usage: kernova-slides pos pack <projectDirectory> <new.pos> | unpack <file.pos> <newDirectory> | inspect <file.pos>');
 }
 
 async function main(args: string[]): Promise<void> {
   const [command, projectPath, ...rest] = args;
   if (command === 'pos') {
-    if (rest.length > 2) throw new Error('Unexpected argument to slideforge pos.');
+    if (rest.length > 2) throw new Error('Unexpected argument to kernova-slides pos.');
     await packageCommand(projectPath, rest[0], rest[1]);
     return;
   }
   if (!projectPath || rest.length > 0 || (command !== 'serve' && command !== 'mcp')) {
-    throw new Error('Usage: slideforge serve|mcp <projectPath>');
+    throw new Error('Usage: kernova-slides serve|mcp <projectPath>');
   }
   if (command === 'mcp') {
     if (isPosPath(projectPath)) {
-      throw new Error('Unpack the .pos with "slideforge pos unpack" before starting MCP for the working directory.');
+      throw new Error('Unpack the .pos with "kernova-slides pos unpack" before starting MCP for the working directory.');
     }
-    const { createSlideForgeMcp } = await import('../mcp/server.js');
-    const context = await createSlideForgeMcp(projectPath);
+    const { createKernovaMcp } = await import('../mcp/server.js');
+    const context = await createKernovaMcp(projectPath);
     const shutdown = (): void => {
       void context.close().catch((error: unknown) => {
         const message = error instanceof Error ? error.message : 'MCP shutdown failed.';
@@ -59,7 +59,7 @@ async function main(args: string[]): Promise<void> {
     await app.close();
     throw error;
   });
-  process.stderr.write(`SlideForge backend listening at ${address}\n`);
+  process.stderr.write(`Kernova Slides backend listening at ${address}\n`);
   process.send?.({ type: 'paper-os-backend-ready' });
 
   const close = async (): Promise<void> => {

@@ -1,4 +1,4 @@
-# Paper OS — Alpha
+# Kernova Slides — Alpha
 
 **Version: 0.3.0-alpha.1.** Experimental software for trusted local projects,
 not a production-ready or sandboxed document editor. Apple silicon validation
@@ -6,7 +6,7 @@ is deferred. The full implementation history, agent contributions, cleanup
 decisions, and remaining limitations are recorded in
 [AGENT_WORKLOG.md](./AGENT_WORKLOG.md).
 
-Paper OS is a local-first, source-based slide workspace for STEM lectures.
+Kernova Slides is a local-first, source-based slide workspace for STEM lectures.
 Each deck uses one slide engine, Beamer (LaTeX) or Typst (Touying), chosen
 when the deck is created. It includes a React/Vite app, a local Node backend, a starter project,
 and an MCP server for presentation-aware coding agents.
@@ -141,7 +141,7 @@ npm run desktop:build
 ```
 
 The artifact is written to
-`dist/desktop/Paper OS-0.3.0-alpha.1-x86_64.AppImage`.
+`dist/desktop/Kernova Slides-0.3.0-alpha.1-x86_64.AppImage`.
 The AppImage currently uses clearly labelled mock builds by design. It does
 not bundle the large Python/Manim/TeX toolchain because redistribution still
 requires licensing and source-offer review. Install that toolchain separately
@@ -158,7 +158,7 @@ npm run desktop:dev
 
 Desktop development requires Node.js 22.12 or newer; browser development keeps
 the Node.js 20.19 minimum above.
-It opens Paper OS in a context-isolated, sandboxed Electron window and keeps
+It opens Kernova Slides in a context-isolated, sandboxed Electron window and keeps
 editable copies of the induction and Maxwell demos under
 `%USERPROFILE%\.paper-os\desktop-dev\`.
 The desktop backend defaults to mock builds; set
@@ -207,6 +207,18 @@ storage, builds, REST/SSE, and MCP. `desktop/` is the Electron shell.
 `contract/` defines the API and project formats; `fixtures/` contains maintained
 demo projects. `scripts/` and `toolchain/` provision and verify build tools.
 `my-lecture/` is a standalone example project, not application code.
+
+## Compatibility
+
+The product and npm workspace namespace are Kernova Slides (`kernova-slides`
+and `@kernova-slides/*`). Existing `slideforge.json` files, `.pos` packages,
+their MIME type, `SLIDEFORGE_*` environment variables, including
+`PAPER_OS_DESKTOP_URL`, storage keys, desktop preload bridge, and legacy
+application ID remain supported. The MCP name and primary CLI are
+`kernova-slides`; `slideforge` remains a CLI alias. Existing toolchains in the former
+`SlideForge` data directory are detected. These names are retained only where
+needed for project, installation, or integration compatibility.
+Brand assets are generated reproducibly with `npm run brand:generate`.
 
 The retired Present Studio application and superseded handoff files have been
 removed. Their history remains in Git and the existing `archive/*` tags.

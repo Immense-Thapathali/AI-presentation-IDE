@@ -1,6 +1,6 @@
 #!/usr/bin/env node
 // Installs the pinned Typst compiler and the hash-locked Typst packages used by
-// Paper Slides Typst decks into <toolchain>/typst. Idempotent: a verified install
+// Kernova Slides Typst decks into <toolchain>/typst. Idempotent: a verified install
 // is left untouched. Packages are vendored so builds never touch the network.
 import { createHash } from 'node:crypto';
 import { createReadStream, createWriteStream } from 'node:fs';
@@ -103,8 +103,25 @@ function safeJoin(base, ...parts) {
 }
 
 async function download(url, destination, expected, name, quiet = false) {
-  const response = await fetch(url, { redirect: 'follow' });
-  if (!response.ok || !response.body) throw new Error(`Could not download ${name} (${response.status}).`);
+  const retryable = new Set([408, 429, 500, 502, 503, 504]);
+  let response;
+  for (let attempt = 0; attempt < 5; attempt++) {
+    response = undefined;
+    try {
+      response = await fetch(url, { redirect: 'follow' });
+    } catch (error) {
+      if (attempt === 4) throw error;
+    }
+    if (response?.ok && response.body) break;
+    if (response && (!retryable.has(response.status) || attempt === 4)) {
+      throw new Error(`Could not download ${name} (${response.status}).`);
+    }
+    await response?.body?.cancel();
+    await new Promise((resolve) => setTimeout(resolve, 500 * 2 ** attempt));
+  }
+  if (!response?.ok || !response.body) {
+    throw new Error(`Could not download ${name} (${response?.status ?? 'network error'}).`);
+  }
   const part = `${destination}.part`;
   await pipeline(Readable.fromWeb(response.body), createWriteStream(part));
   const actual = await hashFile(part);

@@ -1,6 +1,6 @@
 {
 	"mcpServers": {
-		"slideforge": {
+		"kernova-slides": {
 			"type": "stdio",
 			"command": "node",
 			"args": [

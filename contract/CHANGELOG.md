@@ -65,7 +65,7 @@
   (previously `501`). Errors: `EXPORT_EMPTY` (422), `EXPORT_NOT_FOUND` (404).
 - MCP adds `create_deck` and `export_pdf`.
 
-## 1.0.8 — native Paper Slides documents
+## 1.0.8 — native Kernova Slides documents
 
 - `POST /api/project/open` accepts `.pos` files as well as project directories.
 - `GET /api/project/package` reports the active document attachment and dirty state.
