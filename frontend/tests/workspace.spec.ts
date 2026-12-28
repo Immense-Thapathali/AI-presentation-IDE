@@ -344,9 +344,18 @@ test('drops a video into the navigator and creates an imported video slide', asy
   const video = page.locator('.presenter-stage video')
   await expect(video).toBeVisible()
   await expect(video).toHaveJSProperty('controls', true)
-  await expect
-    .poll(() => video.evaluate((element) => element.paused))
-    .toBe(false)
+  const automaticallyPlaying = await video.evaluate(
+    (element) => !element.paused,
+  )
+  if (!automaticallyPlaying) {
+    await expect(
+      page.getByText(/Automatic playback was blocked by the browser/),
+    ).toBeVisible()
+    await page.getByRole('button', { name: 'Play', exact: true }).click()
+    await expect
+      .poll(() => video.evaluate((element) => element.paused))
+      .toBe(false)
+  }
   const handle = await video.elementHandle()
   await page.getByRole('button', { name: 'Previous step' }).click()
   await expect
