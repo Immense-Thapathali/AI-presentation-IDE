@@ -116,6 +116,7 @@ describe('MockApiClient', () => {
       mediaPath: mediaAsset.path,
       posterPath: posterAsset.path,
     })
+
     expect(slide).toMatchObject({
       videoSource: 'imported',
       verified: null,
@@ -137,6 +138,49 @@ describe('MockApiClient', () => {
       'content',
       expect.stringContaining('"media": "assets/experiment.mp4"'),
     )
+  })
+
+  it('creates and reorders sections without losing slide content', async () => {
+    const first = await client.createSection('Fundamentals')
+    const second = await client.createSection('Examples')
+    await client.updateSection(first.id, { collapsed: true })
+    await client.reorderSlides(
+      ['002-magnetic-flux', '003-faradays-law', '001-title'],
+      [
+        { id: first.id, slides: ['002-magnetic-flux', '003-faradays-law'] },
+        { id: second.id, slides: ['001-title'] },
+      ],
+    )
+    let project = await client.project()
+    expect(project.manifest.sections).toMatchObject([
+      {
+        id: first.id,
+        title: 'Fundamentals',
+        collapsed: true,
+        slides: ['002-magnetic-flux', '003-faradays-law'],
+      },
+      { id: second.id, slides: ['001-title'] },
+    ])
+    expect(project.manifest.slides).toEqual([
+      '002-magnetic-flux',
+      '003-faradays-law',
+      '001-title',
+    ])
+    await client.reorderSections([second.id, first.id])
+    project = await client.project()
+    expect(project.manifest.slides).toEqual([
+      '001-title',
+      '002-magnetic-flux',
+      '003-faradays-law',
+    ])
+    await client.reorderSlides(project.manifest.slides, [
+      { id: second.id, slides: [] },
+      { id: first.id, slides: project.manifest.slides },
+    ])
+    await expect(client.deleteSection(second.id)).resolves.toBeUndefined()
+    await expect(client.deleteSection(first.id)).rejects.toMatchObject({
+      code: 'SECTION_NOT_EMPTY',
+    })
   })
 
   it('keeps project edits isolated and cancels pending jobs on project switch', async () => {

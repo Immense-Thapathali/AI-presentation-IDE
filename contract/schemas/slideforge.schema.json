@@ -34,6 +34,34 @@
         "$ref": "#/$defs/slideId"
       }
     },
+    "sections": {
+      "description": "Optional ordered organisational groups. Absent means every slide is unsectioned.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["id", "title", "collapsed", "slides"],
+        "properties": {
+          "id": {
+            "type": "string",
+            "maxLength": 64,
+            "pattern": "^section-[0-9]{3,}$"
+          },
+          "title": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 120
+          },
+          "collapsed": { "type": "boolean" },
+          "slides": {
+            "type": "array",
+            "uniqueItems": true,
+            "items": { "$ref": "#/$defs/slideId" }
+          }
+        }
+      },
+      "uniqueItems": true
+    },
     "settings": {
       "type": "object",
       "additionalProperties": false,

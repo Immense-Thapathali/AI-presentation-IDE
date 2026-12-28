@@ -118,6 +118,62 @@
 .source-slides li[data-dragging='true'] {
   opacity: 0.4;
 }
+.source-slides > .source-slide-group {
+  margin: 0 0 var(--space-2) var(--space-2);
+  padding: 0;
+  border-color: var(--border-hairline);
+  background: color-mix(in srgb, var(--bg-elevated) 82%, transparent);
+}
+.source-slides > .source-slide-group[data-over='true'] {
+  border-color: var(--accent);
+}
+.source-slide-group > ol {
+  margin: 0;
+  padding: 0 0 var(--space-1);
+  list-style: none;
+}
+.source-section-heading {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 3px;
+  padding: 4px 5px;
+  border-bottom: 1px solid var(--border-hairline);
+  color: var(--text-1);
+  font-size: var(--font-size-xs);
+  font-weight: 650;
+}
+.source-section-heading > span {
+  min-width: 0;
+  flex: 1;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.source-section-heading > .source-section-drag-handle {
+  display: inline-flex;
+  flex: 0 0 auto;
+  cursor: grab;
+  color: var(--text-3);
+}
+.source-section-heading > small {
+  color: var(--text-3);
+  font-weight: 500;
+}
+.source-section-heading .icon-button {
+  width: 22px;
+  min-width: 22px;
+  height: 22px;
+  min-height: 22px;
+  padding: 0;
+  border-color: transparent;
+}
+.source-section-empty {
+  padding: var(--space-3) var(--space-2);
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+  text-align: center;
+}
 .source-slide {
   display: flex;
   width: 100%;

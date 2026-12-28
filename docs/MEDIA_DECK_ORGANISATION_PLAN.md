@@ -52,3 +52,12 @@ video into both the navigator and source editor. The server integration test
 covers validation, range streaming, `.pos` save/reopen, restored ready status,
 and PDF placeholder export. Windows, macOS, physical desktop packaging and real
 managed Typst/Manim runs remain unverified in this local phase.
+
+## Phase 2 verification
+
+Sections are implemented on `feat/deck-sections`, targeting the phase-1 PR.
+The manifest keeps `slides` as the authoritative flattened order while optional
+section metadata stores membership and collapse state. Backend coverage uses a
+Typst project to move a Manim slide, persist `.pos`, and reject deletion of a
+non-empty section. Browser coverage runs section creation, collapse, rename,
+section reorder and cross-section slide moves for both Beamer and Typst.

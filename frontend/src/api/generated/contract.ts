@@ -21,6 +21,60 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/sections": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /** Create an empty section at the end of the deck */
+        post: operations["createSection"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sections/order": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        /** Replace section order without changing slide membership */
+        put: operations["reorderSections"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/sections/{id}": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SectionId"];
+            };
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        /** Delete an empty section */
+        delete: operations["deleteSection"];
+        options?: never;
+        head?: never;
+        /** Rename or collapse a section */
+        patch: operations["updateSection"];
+        trace?: never;
+    };
     "/api/project": {
         parameters: {
             query?: never;
@@ -619,6 +673,13 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SectionId: string;
+        DeckSection: {
+            id: components["schemas"]["SectionId"];
+            title: string;
+            collapsed: boolean;
+            slides: components["schemas"]["SlideId"][];
+        };
         AiStatus: {
             configured: boolean;
         };
@@ -885,6 +946,13 @@ export interface components {
              */
             latexCompiler?: "pdflatex" | "xelatex" | "lualatex";
             slides: components["schemas"]["slideId"][];
+            /** @description Optional ordered organisational groups. Absent means every slide is unsectioned. */
+            sections?: {
+                id: string;
+                title: string;
+                collapsed: boolean;
+                slides: components["schemas"]["slideId"][];
+            }[];
             settings: {
                 /** @constant */
                 aspectRatio: "16:9";
@@ -920,6 +988,7 @@ export interface components {
     };
     parameters: {
         SlideId: components["schemas"]["SlideId"];
+        SectionId: components["schemas"]["SectionId"];
         JobId: string;
     };
     requestBodies: never;
@@ -987,6 +1056,112 @@ export interface operations {
                      *     }
                      */
                     "application/json": components["schemas"]["Health"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    createSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title: string;
+                };
+            };
+        };
+        responses: {
+            /** @description Created section */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckSection"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    reorderSections: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    ids: components["schemas"]["SectionId"][];
+                };
+            };
+        };
+        responses: {
+            /** @description Reordered section ids */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SectionId"][];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    deleteSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Empty section deleted */
+            204: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content?: never;
+            };
+            409: components["responses"]["Error"];
+            default: components["responses"]["Error"];
+        };
+    };
+    updateSection: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SectionId"];
+            };
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    title?: string;
+                    collapsed?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated section */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["DeckSection"];
                 };
             };
             default: components["responses"]["Error"];
@@ -1327,6 +1502,7 @@ export interface operations {
                     mediaPath?: string;
                     /** @description PNG poster asset path; required with mediaPath. */
                     posterPath?: string;
+                    sectionId?: components["schemas"]["SectionId"];
                 };
             };
         };
@@ -1533,6 +1709,11 @@ export interface operations {
                  */
                 "application/json": {
                     ids: components["schemas"]["SlideId"][];
+                    /** @description Optional atomic section membership and per-section order. Omit to preserve memberships. */
+                    sections?: {
+                        id: components["schemas"]["SectionId"];
+                        slides: components["schemas"]["SlideId"][];
+                    }[];
                 };
             };
         };

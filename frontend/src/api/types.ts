@@ -8,6 +8,12 @@ export type DeckEngine = Schemas['DeckEngine']
 export type LatexCompiler = Schemas['LatexCompiler']
 export type SlideStatus = Schemas['SlideStatus']
 export type SlideSummary = Schemas['SlideSummary']
+export type DeckSection = Schemas['DeckSection']
+export type SectionId = Schemas['SectionId']
+export type SectionMembership = {
+  id: SectionId
+  slides: SlideId[]
+}
 export type BuildMetadata = Schemas['BuildMetadata']
 export type Health = Schemas['Health']
 export type Job = Schemas['Job']
@@ -53,6 +59,10 @@ export type AiStreamOptions = {
 }
 export type CreateSlideRequest =
   operations['createSlide']['requestBody']['content']['application/json']
+export type CreateSectionRequest =
+  operations['createSection']['requestBody']['content']['application/json']
+export type UpdateSectionRequest =
+  operations['updateSection']['requestBody']['content']['application/json']
 
 export type ApiEvent =
   | { name: 'job.created' | 'job.updated'; data: Schemas['JobEventData'] }

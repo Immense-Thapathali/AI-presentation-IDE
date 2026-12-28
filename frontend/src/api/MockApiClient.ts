@@ -36,6 +36,7 @@ import type {
   BuildMetadata,
   CreateSlideRequest,
   DeckEngine,
+  DeckSection,
   FileContent,
   FileNode,
   FileSearchOptions,
@@ -50,6 +51,8 @@ import type {
   Project,
   ProjectCreateRequest,
   ProjectOpenRequest,
+  SectionId,
+  SectionMembership,
   SlideId,
   SlideSummary,
   VideoQuality,
@@ -179,6 +182,7 @@ let projectCompiler: LatexCompiler = 'pdflatex'
 let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
 let assets = new Map<string, File>()
+let sections: DeckSection[] = []
 const projects = new Map<
   string,
   {
@@ -186,6 +190,7 @@ const projects = new Map<
     engine: DeckEngine
     latexCompiler: LatexCompiler
     slides: SlideSummary[]
+    sections: DeckSection[]
     files: Record<string, string>
     assets: Map<string, File>
     jobs: Job[]
@@ -263,6 +268,7 @@ function saveProject() {
     engine: projectEngine,
     latexCompiler: projectCompiler,
     slides,
+    sections,
     files,
     assets,
     jobs,
@@ -280,6 +286,14 @@ const snapshot = (): Project => ({
       ? { latexCompiler: projectCompiler }
       : { engine: projectEngine }),
     slides: slides.map((slide) => slide.id),
+    ...(sections.length
+      ? {
+          sections: sections.map((section) => ({
+            ...section,
+            slides: [...section.slides],
+          })),
+        }
+      : {}),
     settings: {
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
@@ -312,6 +326,20 @@ const nextId = (title: string) => {
     0,
   )
   return `${String(highest + 1).padStart(3, '0')}-${slugify(title)}`
+}
+const nextSectionId = () => {
+  const highest = sections.reduce((max, section) => {
+    const number = Number(section.id.match(/^section-(\d+)$/)?.[1])
+    return Number.isInteger(number) ? Math.max(max, number) : max
+  }, 0)
+  return `section-${String(highest + 1).padStart(3, '0')}`
+}
+const canonicalSlideOrder = () => {
+  const sectioned = new Set(sections.flatMap((section) => section.slides))
+  return [
+    ...slides.filter((slide) => !sectioned.has(slide.id)),
+    ...sections.flatMap((section) => section.slides.map((id) => find(id))),
+  ]
 }
 
 function scan(slide: SlideSummary): Diagnostic[] {
@@ -457,6 +485,7 @@ export class MockApiClient implements ApiClient {
     projectEngine = saved?.engine ?? 'beamer'
     projectCompiler = saved?.latexCompiler ?? 'pdflatex'
     slides = saved?.slides ?? initialSlides()
+    sections = saved?.sections ?? []
     files = saved?.files ?? demoFiles()
     assets = saved?.assets ?? new Map()
     jobs = saved?.jobs ?? []
@@ -494,6 +523,7 @@ export class MockApiClient implements ApiClient {
         verified: null,
       },
     ]
+    sections = []
     files = {
       [ENGINES[projectEngine].templatePath]: templates[projectEngine],
       'slides/001-title/slide.json': metadata(slides[0]),
@@ -506,6 +536,7 @@ export class MockApiClient implements ApiClient {
     assets = new Map()
     diagnostics = {}
     qualities = new Map()
+    sections = []
     exportUrl = null
     return snapshot()
   }
@@ -629,6 +660,7 @@ export class MockApiClient implements ApiClient {
     layout,
     mediaPath,
     posterPath,
+    sectionId,
   }: CreateSlideRequest): Promise<SlideSummary> {
     const clean = title.trim()
     if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
@@ -664,8 +696,31 @@ export class MockApiClient implements ApiClient {
           ? { videoSource: 'manim' as const }
           : {}),
     }
+    const section = sectionId
+      ? sections.find((candidate) => candidate.id === sectionId)
+      : afterId
+        ? sections.find((candidate) => candidate.slides.includes(afterId))
+        : undefined
+    if (sectionId && !section) {
+      throw apiError('SECTION_NOT_FOUND', `No section with id ${sectionId}.`)
+    }
+    if (sectionId && afterId && !section?.slides.includes(afterId)) {
+      throw apiError(
+        'INVALID_SECTION',
+        `Slide ${afterId} does not belong to section ${sectionId}.`,
+      )
+    }
     const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
     slides.splice(at, 0, slide)
+    if (section) {
+      const sectionAt = afterId
+        ? section.slides.indexOf(afterId)
+        : section.slides.length - 1
+      section.slides.splice(sectionAt + 1, 0, slide.id)
+      slides = canonicalSlideOrder()
+    } else if (!afterId && sections.length) {
+      slides = canonicalSlideOrder()
+    }
     if (mediaPath === undefined) {
       files[sourcePath(slide)] = isSlideLayout(layout)
         ? layoutSource(projectEngine, layout, clean)
@@ -733,6 +788,10 @@ export class MockApiClient implements ApiClient {
   async deleteSlide(id: SlideId): Promise<void> {
     find(id)
     slides = slides.filter((item) => item.id !== id)
+    sections = sections.map((section) => ({
+      ...section,
+      slides: section.slides.filter((slideId) => slideId !== id),
+    }))
     for (const path of Object.keys(files)) {
       if (path.startsWith(directory(id))) delete files[path]
     }
@@ -741,7 +800,10 @@ export class MockApiClient implements ApiClient {
     reloaded()
   }
 
-  async reorderSlides(ids: SlideId[]): Promise<void> {
+  async reorderSlides(
+    ids: SlideId[],
+    memberships?: SectionMembership[],
+  ): Promise<void> {
     if (
       ids.length !== slides.length ||
       new Set(ids).size !== ids.length ||
@@ -752,8 +814,105 @@ export class MockApiClient implements ApiClient {
         'Slide order must contain every slide exactly once.',
       )
     }
+    if (memberships) {
+      if (
+        memberships.length !== sections.length ||
+        new Set(memberships.map(({ id }) => id)).size !== sections.length
+      ) {
+        throw apiError(
+          'INVALID_SECTION',
+          'Section membership must include every section.',
+        )
+      }
+      sections = sections.map((section) => {
+        const next = memberships.find(({ id }) => id === section.id)
+        if (!next) throw apiError('INVALID_SECTION', 'Unknown section.')
+        return {
+          ...section,
+          slides: ids.filter((id) => next.slides.includes(id)),
+        }
+      })
+    } else {
+      sections = sections.map((section) => ({
+        ...section,
+        slides: ids.filter((id) => section.slides.includes(id)),
+      }))
+    }
     slides = ids.map((id) => find(id))
+    slides = canonicalSlideOrder()
     reloaded()
+  }
+
+  async createSection(title: string): Promise<DeckSection> {
+    const clean = title.trim()
+    if (!clean || clean.length > 120) {
+      throw apiError(
+        'INVALID_SECTION',
+        'Section title must be 1-120 characters.',
+      )
+    }
+    const section = {
+      id: nextSectionId(),
+      title: clean,
+      collapsed: false,
+      slides: [],
+    }
+    sections.push(section)
+    reloaded()
+    return { ...section, slides: [] }
+  }
+
+  async updateSection(
+    id: SectionId,
+    patch: { title?: string; collapsed?: boolean },
+  ): Promise<DeckSection> {
+    const section = sections.find((candidate) => candidate.id === id)
+    if (!section)
+      throw apiError('SECTION_NOT_FOUND', `No section with id ${id}.`)
+    if (patch.title !== undefined) {
+      const title = patch.title.trim()
+      if (!title || title.length > 120) {
+        throw apiError(
+          'INVALID_SECTION',
+          'Section title must be 1-120 characters.',
+        )
+      }
+      section.title = title
+    }
+    if (patch.collapsed !== undefined) section.collapsed = patch.collapsed
+    reloaded()
+    return { ...section, slides: [...section.slides] }
+  }
+
+  async deleteSection(id: SectionId): Promise<void> {
+    const section = sections.find((candidate) => candidate.id === id)
+    if (!section)
+      throw apiError('SECTION_NOT_FOUND', `No section with id ${id}.`)
+    if (section.slides.length) {
+      throw apiError(
+        'SECTION_NOT_EMPTY',
+        'Move every slide out of a section before deleting it.',
+      )
+    }
+    sections = sections.filter((candidate) => candidate.id !== id)
+    reloaded()
+  }
+
+  async reorderSections(ids: SectionId[]): Promise<SectionId[]> {
+    if (
+      ids.length !== sections.length ||
+      new Set(ids).size !== sections.length ||
+      ids.some((id) => !sections.some((section) => section.id === id))
+    ) {
+      throw apiError(
+        'INVALID_SECTION',
+        'Section order must contain every section exactly once.',
+      )
+    }
+    sections = ids.map((id) => sections.find((section) => section.id === id)!)
+    slides = canonicalSlideOrder()
+    reloaded()
+    return [...ids]
   }
 
   async readFile(path: string): Promise<{ path: string; content: string }> {

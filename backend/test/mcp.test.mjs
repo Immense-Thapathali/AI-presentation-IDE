@@ -103,7 +103,7 @@ test('registered MCP tools match the contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 28);
+  assert.equal(names.length, 32);
   const create = listed.tools.find((tool) => tool.name === 'create_slide').inputSchema;
   assert.deepEqual(create.required, contract.inputSchemas.create_slide.required);
   assert.deepEqual(create.properties, contract.inputSchemas.create_slide.properties);
@@ -125,6 +125,39 @@ test('MCP create_slide seeds a layout only for text slides', async (t) => {
   });
   assert.equal(rejected.isError, true);
   assert.equal(rejected.structuredContent.error.code, 'INVALID_SLIDE');
+});
+
+test('MCP section tools move slides without deleting their content', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const section = await client.callTool({
+    name: 'create_section',
+    arguments: { title: 'Examples' },
+  });
+  assert.equal(section.isError, false);
+  const sectionId = section.structuredContent.section.id;
+  const created = await client.callTool({
+    name: 'create_slide',
+    arguments: { type: 'text', title: 'Moved slide' },
+  });
+  const slideId = created.structuredContent.slide.id;
+  const existingIds = JSON.parse(
+    await readFile(path.join(fixture, 'slideforge.json'), 'utf8'),
+  ).slides.filter((id) => id !== slideId);
+  const moved = await client.callTool({
+    name: 'reorder_slides',
+    arguments: {
+      ids: [...existingIds, slideId],
+      sections: [{ id: sectionId, slides: [slideId] }],
+    },
+  });
+  assert.equal(moved.isError, false, JSON.stringify(moved.structuredContent));
+  const refused = await client.callTool({
+    name: 'delete_section',
+    arguments: { sectionId, confirm: true },
+  });
+  assert.equal(refused.isError, true);
+  assert.equal(refused.content[0].text.includes('SECTION_NOT_EMPTY'), true);
 });
 
 test('render_preview returns a text page and bounded video frames as MCP images', async (t) => {
@@ -400,7 +433,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   t.after(async () => client.close());
   assert.equal(client.getServerVersion()?.name, 'kernova-slides');
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 28);
+  assert.equal(listed.tools.length, 32);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

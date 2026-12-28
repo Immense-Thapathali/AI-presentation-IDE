@@ -11,13 +11,21 @@ import {
   Film,
   Folder,
   FolderOpen,
+  FolderPlus,
   GripVertical,
   History,
   LoaderCircle,
   Plus,
+  Pencil,
   Trash2,
 } from 'lucide-react'
-import type { FileNode, SlideId, SlideSummary, SlideType } from '../../api'
+import type {
+  DeckSection,
+  FileNode,
+  SlideId,
+  SlideSummary,
+  SlideType,
+} from '../../api'
 import { Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
 import { useWorkspaceStore } from '../../store/workspace'
 import { fileKind } from './fileIcon'
@@ -282,11 +290,15 @@ export function SourceExplorer({
 }: SourceExplorerProps) {
   const ws = useSourceWorkspace()
   const jobs = useWorkspaceStore((state) => state.jobs)
-  const { slides, selectedId } = ws
+  const { slides, sections, selectedId } = ws
   const [tab, setTab] = useState(defaultTab)
   const [title, setTitle] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
+  const [dragSectionId, setDragSectionId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
+  const [sectionTitle, setSectionTitle] = useState('')
+  const [creatingSection, setCreatingSection] = useState(false)
+  const [editingSection, setEditingSection] = useState<DeckSection | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(['slides']),
   )
@@ -325,25 +337,99 @@ export function SourceExplorer({
     }
   }
 
-  const drop = (targetId: string) => {
-    const from = dragId
+  const canonicalOrder = (
+    orderedIds: SlideId[],
+    memberships: DeckSection[],
+  ) => {
+    const sectioned = new Set(memberships.flatMap((section) => section.slides))
+    return [
+      ...orderedIds.filter((id) => !sectioned.has(id)),
+      ...memberships.flatMap((section) => section.slides),
+    ]
+  }
+
+  const drop = (
+    targetId: SlideId,
+    targetSectionId: string | null,
+    transferred?: string,
+  ) => {
+    const from = transferred || dragId
     setDragId(null)
     setOverId(null)
     if (!from || from === targetId) return
-    const ids = slides.map((slide) => slide.id)
-    ids.splice(ids.indexOf(from), 1)
+    const memberships = sections.map((section) => ({
+      ...section,
+      slides: section.slides.filter((id) => id !== from),
+    }))
+    const targetSection = memberships.find(
+      (section) => section.id === targetSectionId,
+    )
+    if (targetSection) {
+      targetSection.slides.splice(
+        targetSection.slides.indexOf(targetId),
+        0,
+        from,
+      )
+    }
+    const ids = slides.map((slide) => slide.id).filter((id) => id !== from)
     ids.splice(ids.indexOf(targetId), 0, from)
-    void ws.reorderSlides(ids)
+    void ws.reorderSlides(
+      canonicalOrder(ids, memberships),
+      memberships.length
+        ? memberships.map(({ id: sectionId, slides: sectionSlides }) => ({
+            id: sectionId,
+            slides: sectionSlides,
+          }))
+        : undefined,
+    )
   }
 
-  const importDroppedVideos = async (files: File[], afterId?: SlideId) => {
+  const dropIntoSection = (sectionId: string | null, transferred?: string) => {
+    const from = transferred || dragId
+    if (!from) return
+    const memberships = sections.map((section) => ({
+      ...section,
+      slides: section.slides.filter((id) => id !== from),
+    }))
+    memberships.find((section) => section.id === sectionId)?.slides.push(from)
+    const ids = slides.map((slide) => slide.id).filter((id) => id !== from)
+    ids.push(from)
+    setDragId(null)
+    setOverId(null)
+    void ws.reorderSlides(
+      canonicalOrder(ids, memberships),
+      memberships.length
+        ? memberships.map(({ id: sectionId, slides: sectionSlides }) => ({
+            id: sectionId,
+            slides: sectionSlides,
+          }))
+        : undefined,
+    )
+  }
+
+  const dropSection = (targetId: string, transferred?: string) => {
+    const from = transferred || dragSectionId
+    setDragSectionId(null)
+    setOverId(null)
+    if (!from || from === targetId) return
+    const ids = sections.map((section) => section.id)
+    ids.splice(ids.indexOf(from), 1)
+    ids.splice(ids.indexOf(targetId), 0, from)
+    void ws.reorderSections(ids)
+  }
+
+  const importDroppedVideos = async (
+    files: File[],
+    afterId?: SlideId,
+    sectionId?: string,
+  ) => {
     const videos = files.filter(isVideoFile)
     if (!videos.length) {
       ws.setMessage('Drop an MP4 or WebM video into the slide navigator.')
       return
     }
     for (const file of videos) {
-      const slide = await ws.importVideo(file, afterId)
+      const slide = await ws.importVideo(file, afterId, sectionId)
       if (!slide) break
       afterId = slide.id
     }
@@ -378,6 +464,110 @@ export function SourceExplorer({
         )
       next?.focus()
     })
+  }
+
+  const submitSection = async () => {
+    const clean = sectionTitle.trim()
+    if (!clean) return
+    if (editingSection) {
+      await ws.updateSection(editingSection.id, { title: clean })
+      setEditingSection(null)
+    } else {
+      await ws.createSection(clean)
+      setCreatingSection(false)
+    }
+    setSectionTitle('')
+  }
+
+  const sectionFor = (slideId: SlideId) =>
+    sections.find((section) => section.slides.includes(slideId)) ?? null
+  const renderSlide = (slide: SlideSummary) => {
+    const index = slides.findIndex((candidate) => candidate.id === slide.id)
+    const buildId = jobs.find(
+      (job) =>
+        job.status === 'succeeded' &&
+        (job.slideId === slide.id || job.kind === 'build-all'),
+    )?.id
+    return (
+      <li
+        key={slide.id}
+        className="source-slide-row"
+        data-active={slide.id === selectedId}
+        data-over={overId === slide.id && dragId !== slide.id}
+        data-dragging={dragId === slide.id}
+        draggable
+        onDragStart={(event) => {
+          setDragId(slide.id)
+          event.dataTransfer.effectAllowed = 'move'
+          event.dataTransfer.setData('text/plain', slide.id)
+        }}
+        onDragOver={(event) => {
+          if (!dragId) return
+          event.preventDefault()
+          setOverId(slide.id)
+        }}
+        onDrop={(event) => {
+          event.preventDefault()
+          event.stopPropagation()
+          if (event.dataTransfer.files.length) {
+            void importDroppedVideos(
+              Array.from(event.dataTransfer.files),
+              slide.id,
+              sectionFor(slide.id)?.id,
+            )
+          } else {
+            drop(
+              slide.id,
+              sectionFor(slide.id)?.id ?? null,
+              event.dataTransfer.getData('text/plain'),
+            )
+          }
+        }}
+        onDragEnd={() => {
+          setDragId(null)
+          setOverId(null)
+        }}
+      >
+        <button
+          type="button"
+          className="source-slide"
+          ref={(element) => {
+            if (element) rows.current.set(slide.id, element)
+            else rows.current.delete(slide.id)
+          }}
+          aria-current={slide.id === selectedId ? 'true' : undefined}
+          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
+          onClick={() => ws.selectSlide(slide.id)}
+          onKeyDown={(event) => onRowKey(event, slide, index)}
+        >
+          <span className="source-slide-index">{index + 1}</span>
+          <span className="source-card">
+            <SlideThumbnail
+              key={buildId ?? slide.id}
+              slide={slide}
+              buildId={buildId}
+            />
+            <span className="source-slide-heading">
+              {slide.type === 'video' ? (
+                <Film size={13} aria-label="Video slide" />
+              ) : (
+                <FileText size={13} aria-label="Text slide" />
+              )}
+              <span className="source-slide-title" title={slide.title}>
+                {slide.title}
+              </span>
+            </span>
+            <span className="source-slide-meta">
+              <SlideStatusChip status={slide.status} />
+              {slide.depth !== 'core' && (
+                <span className="source-depth">{slide.depth}</span>
+              )}
+            </span>
+          </span>
+        </button>
+        <GripVertical size={12} className="source-grip" aria-hidden="true" />
+      </li>
+    )
   }
 
   return (
@@ -432,6 +622,16 @@ export function SourceExplorer({
               >
                 <Plus size={12} aria-hidden="true" /> Video
               </Button>
+              <Button
+                size="small"
+                title="New section"
+                onClick={() => {
+                  setSectionTitle('')
+                  setCreatingSection(true)
+                }}
+              >
+                <FolderPlus size={12} aria-hidden="true" /> Section
+              </Button>
               <span className="source-toolbar-spacer" />
               <IconButton
                 label="Duplicate slide"
@@ -462,105 +662,205 @@ export function SourceExplorer({
                 <Trash2 size={14} aria-hidden="true" />
               </IconButton>
             </div>
-            {slides.length === 0 ? (
+            {slides.length === 0 && sections.length === 0 ? (
               <EmptyState
                 title="No slides"
                 detail="Create a text or video slide to begin."
               />
             ) : (
               <ol className="source-slides" aria-label="Slides">
-                {slides.map((slide, index) => {
-                  const buildId = jobs.find(
-                    (job) =>
-                      job.status === 'succeeded' &&
-                      (job.slideId === slide.id || job.kind === 'build-all'),
-                  )?.id
-                  return (
+                {sections.length ? (
+                  <>
                     <li
-                      key={slide.id}
-                      data-active={slide.id === selectedId}
-                      data-over={overId === slide.id && dragId !== slide.id}
-                      data-dragging={dragId === slide.id}
-                      draggable
-                      onDragStart={(e) => {
-                        setDragId(slide.id)
-                        e.dataTransfer.effectAllowed = 'move'
-                        e.dataTransfer.setData('text/plain', slide.id)
-                      }}
-                      onDragOver={(e) => {
+                      className="source-slide-group source-unsectioned"
+                      data-over={overId === '__unsectioned'}
+                      onDragOver={(event) => {
                         if (!dragId) return
-                        e.preventDefault()
-                        setOverId(slide.id)
+                        event.preventDefault()
+                        setOverId('__unsectioned')
                       }}
-                      onDrop={(e) => {
-                        e.preventDefault()
-                        e.stopPropagation()
-                        if (e.dataTransfer.files.length) {
+                      onDrop={(event) => {
+                        event.preventDefault()
+                        event.stopPropagation()
+                        if (event.dataTransfer.files.length) {
                           void importDroppedVideos(
-                            Array.from(e.dataTransfer.files),
-                            slide.id,
+                            Array.from(event.dataTransfer.files),
                           )
                         } else {
-                          drop(slide.id)
+                          dropIntoSection(
+                            null,
+                            event.dataTransfer.getData('text/plain'),
+                          )
                         }
-                      }}
-                      onDragEnd={() => {
-                        setDragId(null)
-                        setOverId(null)
                       }}
                     >
-                      <button
-                        type="button"
-                        className="source-slide"
-                        ref={(el) => {
-                          if (el) rows.current.set(slide.id, el)
-                          else rows.current.delete(slide.id)
-                        }}
-                        aria-current={
-                          slide.id === selectedId ? 'true' : undefined
-                        }
-                        aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-                        onClick={() => ws.selectSlide(slide.id)}
-                        onKeyDown={(e) => onRowKey(e, slide, index)}
-                      >
-                        <span className="source-slide-index">{index + 1}</span>
-                        <span className="source-card">
-                          <SlideThumbnail
-                            key={buildId ?? slide.id}
-                            slide={slide}
-                            buildId={buildId}
-                          />
-                          <span className="source-slide-heading">
-                            {slide.type === 'video' ? (
-                              <Film size={13} aria-label="Video slide" />
-                            ) : (
-                              <FileText size={13} aria-label="Text slide" />
-                            )}
-                            <span
-                              className="source-slide-title"
-                              title={slide.title}
-                            >
-                              {slide.title}
-                            </span>
-                          </span>
-                          <span className="source-slide-meta">
-                            <SlideStatusChip status={slide.status} />
-                            {slide.depth !== 'core' && (
-                              <span className="source-depth">
-                                {slide.depth}
-                              </span>
-                            )}
-                          </span>
-                        </span>
-                      </button>
-                      <GripVertical
-                        size={12}
-                        className="source-grip"
-                        aria-hidden="true"
-                      />
+                      <div className="source-section-heading">
+                        <span>Unsectioned</span>
+                        <small>
+                          {
+                            slides.filter((slide) => !sectionFor(slide.id))
+                              .length
+                          }
+                        </small>
+                      </div>
+                      <ol aria-label="Unsectioned slides">
+                        {slides
+                          .filter((slide) => !sectionFor(slide.id))
+                          .map(renderSlide)}
+                      </ol>
                     </li>
-                  )
-                })}
+                    {sections.map((section, sectionIndex) => (
+                      <li
+                        className="source-slide-group source-section"
+                        key={section.id}
+                        data-dragging={dragSectionId === section.id}
+                        data-over={overId === section.id}
+                        onDragOver={(event) => {
+                          if (!dragId && !dragSectionId) return
+                          event.preventDefault()
+                          setOverId(section.id)
+                        }}
+                        onDrop={(event) => {
+                          event.preventDefault()
+                          event.stopPropagation()
+                          if (event.dataTransfer.files.length) {
+                            void importDroppedVideos(
+                              Array.from(event.dataTransfer.files),
+                              section.slides.at(-1),
+                              section.id,
+                            )
+                          } else if (
+                            sections.some(
+                              (candidate) =>
+                                candidate.id ===
+                                event.dataTransfer.getData('text/plain'),
+                            )
+                          ) {
+                            dropSection(
+                              section.id,
+                              event.dataTransfer.getData('text/plain'),
+                            )
+                          } else {
+                            dropIntoSection(
+                              section.id,
+                              event.dataTransfer.getData('text/plain'),
+                            )
+                          }
+                        }}
+                        onDragEnd={() => {
+                          setDragSectionId(null)
+                          setOverId(null)
+                        }}
+                      >
+                        <div className="source-section-heading">
+                          <span
+                            className="source-section-drag-handle"
+                            draggable
+                            title={`Drag ${section.title}`}
+                            aria-label={`Drag section ${section.title}`}
+                            onDragStart={(event) => {
+                              setDragSectionId(section.id)
+                              event.dataTransfer.effectAllowed = 'move'
+                              event.dataTransfer.setData(
+                                'text/plain',
+                                section.id,
+                              )
+                            }}
+                          >
+                            <GripVertical size={12} aria-hidden="true" />
+                          </span>
+                          <IconButton
+                            label={`${section.collapsed ? 'Expand' : 'Collapse'} section ${section.title}`}
+                            onClick={() =>
+                              void ws.updateSection(section.id, {
+                                collapsed: !section.collapsed,
+                              })
+                            }
+                          >
+                            {section.collapsed ? (
+                              <ChevronRight size={13} />
+                            ) : (
+                              <ChevronDown size={13} />
+                            )}
+                          </IconButton>
+                          <span title={section.title}>{section.title}</span>
+                          <small>{section.slides.length}</small>
+                          <IconButton
+                            label={`Rename section ${section.title}`}
+                            onClick={() => {
+                              setSectionTitle(section.title)
+                              setEditingSection(section)
+                            }}
+                          >
+                            <Pencil size={12} />
+                          </IconButton>
+                          <IconButton
+                            label={`Delete section ${section.title}`}
+                            title={
+                              section.slides.length
+                                ? 'Move every slide out of the section before deleting it.'
+                                : undefined
+                            }
+                            disabled={section.slides.length > 0}
+                            onClick={() => void ws.deleteSection(section.id)}
+                          >
+                            <Trash2 size={12} />
+                          </IconButton>
+                          <IconButton
+                            label={`Move section ${section.title} up`}
+                            disabled={sectionIndex === 0}
+                            onClick={() => {
+                              const ids = sections.map((item) => item.id)
+                              ids.splice(
+                                sectionIndex - 1,
+                                0,
+                                ids.splice(sectionIndex, 1)[0]!,
+                              )
+                              void ws.reorderSections(ids)
+                            }}
+                          >
+                            <ChevronUp size={12} />
+                          </IconButton>
+                          <IconButton
+                            label={`Move section ${section.title} down`}
+                            disabled={sectionIndex === sections.length - 1}
+                            onClick={() => {
+                              const ids = sections.map((item) => item.id)
+                              ids.splice(
+                                sectionIndex + 1,
+                                0,
+                                ids.splice(sectionIndex, 1)[0]!,
+                              )
+                              void ws.reorderSections(ids)
+                            }}
+                          >
+                            <ChevronDown size={12} />
+                          </IconButton>
+                        </div>
+                        {!section.collapsed && (
+                          <ol aria-label={`Slides in ${section.title}`}>
+                            {section.slides
+                              .map((id) =>
+                                slides.find((slide) => slide.id === id),
+                              )
+                              .filter(
+                                (slide): slide is SlideSummary =>
+                                  slide !== undefined,
+                              )
+                              .map(renderSlide)}
+                            {!section.slides.length && (
+                              <li className="source-section-empty">
+                                Drop slides or videos here.
+                              </li>
+                            )}
+                          </ol>
+                        )}
+                      </li>
+                    ))}
+                  </>
+                ) : (
+                  slides.map(renderSlide)
+                )}
               </ol>
             )}
           </>
@@ -618,6 +918,35 @@ export function SourceExplorer({
           {creating === 'text' && <SlideLayoutSelect blank />}
           <Button tone="primary" type="submit" disabled={!title.trim()}>
             Create
+          </Button>
+        </form>
+      </Dialog>
+      <Dialog
+        open={creatingSection || editingSection !== null}
+        title={editingSection ? 'Rename section' : 'New section'}
+        onClose={() => {
+          setCreatingSection(false)
+          setEditingSection(null)
+        }}
+      >
+        <form
+          className="source-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            void submitSection()
+          }}
+        >
+          <label>
+            Title
+            <input
+              data-dialog-initial-focus
+              value={sectionTitle}
+              onChange={(event) => setSectionTitle(event.target.value)}
+              maxLength={120}
+            />
+          </label>
+          <Button tone="primary" type="submit" disabled={!sectionTitle.trim()}>
+            {editingSection ? 'Save' : 'Create'}
           </Button>
         </form>
       </Dialog>

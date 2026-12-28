@@ -10,6 +10,7 @@ export const slideCreateSchema = z.object({
   layout: z.enum(SLIDE_LAYOUTS).describe('Optional starter source for text slides only. Omit for a blank slide.').optional(),
   mediaPath: z.string().optional(),
   posterPath: z.string().optional(),
+  sectionId: z.string().optional(),
 });
 export const slideUpdateSchema = z.object({
   slideId: z.string().min(1),
@@ -19,7 +20,24 @@ export const slideUpdateSchema = z.object({
   caption: z.string().optional(),
   sceneClass: z.string().optional(),
 });
-export const reorderSchema = z.object({ ids: z.array(z.string().min(1)) });
+export const reorderSchema = z.object({
+  ids: z.array(z.string().min(1)),
+  sections: z.array(z.object({
+    id: z.string().min(1),
+    slides: z.array(z.string().min(1)),
+  })).optional(),
+});
+export const sectionCreateSchema = z.object({ title: z.string().min(1).max(120) });
+export const sectionUpdateSchema = z.object({
+  sectionId: z.string().min(1),
+  title: z.string().min(1).max(120).optional(),
+  collapsed: z.boolean().optional(),
+});
+export const sectionOrderSchema = z.object({ ids: z.array(z.string().min(1)) });
+export const sectionDeleteSchema = z.object({
+  sectionId: z.string().min(1),
+  confirm: z.boolean(),
+});
 export const deleteSchema = z.object({ slideId: z.string().min(1), confirm: z.boolean() });
 export const markVerifiedSchema = z.object({
   slideId: z.string().min(1),

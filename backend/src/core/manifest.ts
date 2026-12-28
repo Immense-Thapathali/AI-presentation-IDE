@@ -1,6 +1,13 @@
 import { ProjectError } from './errors.js';
-import { LATEX_COMPILERS } from './model.js';
-import type { DeckEngine, LatexCompiler, ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
+import { canonicalSlideOrder, LATEX_COMPILERS } from './model.js';
+import type {
+  DeckEngine,
+  DeckSection,
+  LatexCompiler,
+  ProjectManifest,
+  SlideDepth,
+  SlideMetadata,
+} from './model.js';
 import {
   normalizeProjectPath,
   validateSlideFilename,
@@ -45,7 +52,7 @@ function checkLatexCompiler(value: unknown, engine: unknown): asserts value is L
 export function parseManifest(contents: string): ProjectManifest {
   const value = parseJsonObject(contents, 'slideforge.json');
   if (
-    !hasOnlyKeys(value, ['version', 'title', 'author', 'engine', 'latexCompiler', 'slides', 'settings']) ||
+    !hasOnlyKeys(value, ['version', 'title', 'author', 'engine', 'latexCompiler', 'slides', 'sections', 'settings']) ||
     value.version !== 1 ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
@@ -74,6 +81,16 @@ export function parseManifest(contents: string): ProjectManifest {
   if (new Set(ids).size !== ids.length) {
     throw new ProjectError('INVALID_PROJECT', 'Project slide ids must be unique.');
   }
+  const sections = parseSections(value.sections, ids);
+  if (
+    sections.length &&
+    canonicalSlideOrder(ids, sections).some((id, index) => ids[index] !== id)
+  ) {
+    throw new ProjectError(
+      'INVALID_PROJECT',
+      'Project slides must list unsectioned slides first and then each section in order.',
+    );
+  }
 
   const settings = value.settings;
   if (
@@ -92,12 +109,60 @@ export function parseManifest(contents: string): ProjectManifest {
     ...(value.engine === undefined ? {} : { engine: value.engine }),
     ...(compiler === undefined ? {} : { latexCompiler: compiler }),
     slides: ids,
+    ...(value.sections === undefined ? {} : { sections }),
     settings: {
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
     },
   };
+}
+
+function parseSections(value: unknown, slideIds: string[]): DeckSection[] {
+  if (value === undefined) return [];
+  if (!Array.isArray(value)) {
+    throw new ProjectError('INVALID_PROJECT', 'Project sections must be an array.');
+  }
+  const seenIds = new Set<string>();
+  const seenSlides = new Set<string>();
+  return value.map((entry) => {
+    if (
+      !isRecord(entry) ||
+      !hasOnlyKeys(entry, ['id', 'title', 'collapsed', 'slides']) ||
+      typeof entry.id !== 'string' ||
+      !/^section-[0-9]{3,}$/.test(entry.id) ||
+      entry.id.length > 64 ||
+      seenIds.has(entry.id) ||
+      typeof entry.title !== 'string' ||
+      !entry.title.trim() ||
+      entry.title.length > 120 ||
+      typeof entry.collapsed !== 'boolean' ||
+      !Array.isArray(entry.slides)
+    ) {
+      throw new ProjectError('INVALID_PROJECT', 'Project section metadata is invalid.');
+    }
+    seenIds.add(entry.id);
+    const slides = entry.slides.map((id) => {
+      if (
+        typeof id !== 'string' ||
+        !slideIds.includes(id) ||
+        seenSlides.has(id)
+      ) {
+        throw new ProjectError(
+          'INVALID_PROJECT',
+          'Section slides must exist and appear in exactly one section.',
+        );
+      }
+      seenSlides.add(id);
+      return validateSlideId(id);
+    });
+    return {
+      id: entry.id,
+      title: entry.title,
+      collapsed: entry.collapsed,
+      slides,
+    };
+  });
 }
 
 export function parseSlideMetadata(contents: string, expectedId: string): SlideMetadata {

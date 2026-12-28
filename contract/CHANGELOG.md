@@ -1,5 +1,19 @@
 # Contract changelog
 
+## 1.9.0 — deck sections
+
+- Version-1 `slideforge.json` accepts an optional ordered `sections` array.
+  Existing manifests omit it and remain wholly unsectioned. Each section has a
+  stable id, title, collapsed state and ordered slide id list.
+- Added section create, patch, delete and reorder REST/MCP operations. Deleting
+  a non-empty section fails with `SECTION_NOT_EMPTY`; slides are never deleted
+  with their section.
+- `PUT /api/slides/order` optionally accepts section memberships so a slide can
+  move between sections in the same atomic operation. Omitting memberships is
+  backward compatible and preserves current section membership.
+- `POST /api/slides` and MCP `create_slide` accept `sectionId` to create
+  directly in an existing section, including when that section is empty.
+
 ## 1.8.0 — imported video assets
 
 - Extend `POST /api/assets` to bounded MP4/WebM imports. Video requires a

@@ -1,5 +1,5 @@
 {
-  "version": 2,
+  "version": 3,
   "tools": [
     "project_health",
     "toolchain_doctor",
@@ -13,6 +13,10 @@
     "search_files",
     "list_checkpoints",
     "restore_checkpoint",
+    "create_section",
+    "update_section",
+    "delete_section",
+    "reorder_sections",
     "create_slide",
     "update_slide",
     "duplicate_slide",
@@ -34,6 +38,37 @@
     "terminal_run"
   ],
   "inputSchemas": {
+    "create_section": {
+      "type": "object",
+      "required": ["title"],
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 }
+      }
+    },
+    "update_section": {
+      "type": "object",
+      "required": ["sectionId"],
+      "properties": {
+        "sectionId": { "type": "string" },
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "collapsed": { "type": "boolean" }
+      }
+    },
+    "delete_section": {
+      "type": "object",
+      "required": ["sectionId", "confirm"],
+      "properties": {
+        "sectionId": { "type": "string" },
+        "confirm": { "type": "boolean" }
+      }
+    },
+    "reorder_sections": {
+      "type": "object",
+      "required": ["ids"],
+      "properties": {
+        "ids": { "type": "array", "items": { "type": "string" } }
+      }
+    },
     "create_slide": {
       "type": "object",
       "required": ["type", "title"],
@@ -43,6 +78,7 @@
         "afterId": { "type": "string" },
         "mediaPath": { "type": "string" },
         "posterPath": { "type": "string" },
+        "sectionId": { "type": "string" },
         "layout": {
           "type": "string",
           "description": "Optional starter source for text slides only. Omit for a blank slide.",

@@ -8,6 +8,18 @@ export interface ProjectSettings {
   finalVideoQuality: 'high';
 }
 
+export interface DeckSection {
+  id: string;
+  title: string;
+  collapsed: boolean;
+  slides: string[];
+}
+
+export interface SectionMembership {
+  id: string;
+  slides: string[];
+}
+
 export type DeckEngine = 'beamer' | 'typst';
 export const DECK_ENGINES: readonly DeckEngine[] = ['beamer', 'typst'];
 
@@ -28,7 +40,20 @@ export interface ProjectManifest {
   /** Beamer decks only. Absent means pdflatex. */
   latexCompiler?: LatexCompiler;
   slides: string[];
+  /** Absent in older projects; all slides are unsectioned. */
+  sections?: DeckSection[];
   settings: ProjectSettings;
+}
+
+export function canonicalSlideOrder(
+  slideOrder: string[],
+  sections: readonly DeckSection[],
+): string[] {
+  const sectioned = new Set(sections.flatMap((section) => section.slides));
+  return [
+    ...slideOrder.filter((id) => !sectioned.has(id)),
+    ...sections.flatMap((section) => section.slides),
+  ];
 }
 
 interface SlideBase {

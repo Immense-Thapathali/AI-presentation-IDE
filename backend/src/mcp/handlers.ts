@@ -601,6 +601,7 @@ export async function createMcpContext(
       args.afterId,
       args.layout,
       imported,
+      args.sectionId,
     );
     return { slide, summary: `Created slide ${slide.id}.` };
   });
@@ -619,11 +620,36 @@ export async function createMcpContext(
     return { slide, summary: `Duplicated slide as ${slide.id}.` };
   });
 
-  register('reorder_slides', 'Replace slide order with an exact list of every existing slide id. Use to reorder without dragging. Errors: INVALID_ORDER.', schemas.reorderSchema, async ({ ids }) => {
-    await context.slides.prepareReorder(ids);
+  register('reorder_slides', 'Replace slide order with an exact list of every existing slide id. Optional section memberships atomically move slides between sections. Errors: INVALID_ORDER or INVALID_SECTION.', schemas.reorderSchema, async ({ ids, sections }) => {
+    await context.slides.prepareReorder(ids, sections);
     await checkpoints.create('reorder_slides', ['slideforge.json']);
-    const slides = await context.slides.reorder(ids);
+    const slides = await context.slides.reorder(ids, sections);
     return { ids: slides, summary: `Reordered ${slides.length} slides.` };
+  });
+
+  register('create_section', 'Create an empty presentation section. It is appended after existing sections and never creates another deck.', schemas.sectionCreateSchema, async ({ title }) => {
+    const checkpoint = await checkpoints.create('create_section', ['slideforge.json']);
+    const section = await context.slides.createSection(title);
+    return { section, checkpointId: checkpoint.id, summary: `Created section ${section.title}.` };
+  });
+
+  register('update_section', 'Rename a section or update its collapsed navigator state.', schemas.sectionUpdateSchema, async ({ sectionId, ...patch }) => {
+    const checkpoint = await checkpoints.create('update_section', ['slideforge.json']);
+    const section = await context.slides.updateSection(sectionId, patch);
+    return { section, checkpointId: checkpoint.id, summary: `Updated section ${section.title}.` };
+  });
+
+  register('delete_section', 'Delete an empty section. Non-empty sections are rejected so slides are never deleted accidentally.', schemas.sectionDeleteSchema, async ({ sectionId, confirm }) => {
+    if (!confirm) throw new ProjectError('INVALID_SECTION', 'confirm must be true to delete a section.');
+    const checkpoint = await checkpoints.create('delete_section', ['slideforge.json']);
+    await context.slides.deleteSection(sectionId);
+    return { checkpointId: checkpoint.id, summary: `Deleted section ${sectionId}.` };
+  });
+
+  register('reorder_sections', 'Replace section order with each existing section id exactly once.', schemas.sectionOrderSchema, async ({ ids }) => {
+    const checkpoint = await checkpoints.create('reorder_sections', ['slideforge.json']);
+    const ordered = await context.slides.reorderSections(ids);
+    return { ids: ordered, checkpointId: checkpoint.id, summary: `Reordered ${ids.length} sections.` };
   });
 
   register('delete_slide', 'Delete a slide only when confirm is true. Use for explicit destructive removal. Returns deleted=true. Errors: INVALID_REQUEST or SLIDE_NOT_FOUND.', schemas.deleteSchema, async ({ slideId, confirm }) => {
