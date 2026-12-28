@@ -9,6 +9,13 @@ import { NodeProjectStore } from '../core/node-project-store.mjs';
 import { ProjectError } from '../core/errors.js';
 import { BuildService, type ExportOptions } from '../core/build-service.js';
 import { requireRealBuilderTools, type RealBuilderTools } from '../builders/real-builder.js';
+import {
+  directoryTrustKey,
+  isNewOrEmptyDirectory,
+  isProjectTrusted,
+  packageTrustKey,
+  trustProject,
+} from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
@@ -84,6 +91,8 @@ function projectErrorStatus(error: ProjectError): number {
     case 'EXPORT_NOT_FOUND':
     case 'CHECKPOINT_NOT_FOUND':
       return 404;
+    case 'PROJECT_UNTRUSTED':
+      return 403;
     case 'EXPORT_EMPTY':
       return 422;
     case 'SLIDE_ALREADY_EXISTS':
@@ -214,6 +223,12 @@ function emit(events: EventHub, event: EventName, data: unknown): void {
   events.emit(event, data);
 }
 
+async function documentTrustKey(document: DocumentState): Promise<string> {
+  return document.package
+    ? packageTrustKey(document.package.archiveHash)
+    : directoryTrustKey(document.workspace);
+}
+
 async function createContext(
   rootPath: string,
   queue: JobQueue,
@@ -238,6 +253,7 @@ async function createContext(
     builderMode,
     (event, data) => emit(events, event, data),
     getRealBuilderTools,
+    document && (async () => isProjectTrusted(await documentTrustKey(document))),
   );
   return {
     rootPath: absolutePath,
@@ -409,7 +425,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     if (path !== undefined && (typeof path !== 'string' || !path.trim())) {
       requestError('Package path must be a non-empty string.');
     }
-    return reply.send(await documents.serialize(() => documents.save(requireProject().document, path)));
+    return reply.send(await documents.serialize(async () => {
+      const { document } = requireProject();
+      // Saving rewrites the package, so an approved document stays approved.
+      const trusted = document.package !== null && await isProjectTrusted(await documentTrustKey(document));
+      const status = await documents.save(document, path);
+      if (trusted) await trustProject(await documentTrustKey(document));
+      return status;
+    }));
   });
 
   app.post('/api/project/create', async (request, reply) => {
@@ -434,6 +457,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }
     if (isPosPath(path)) requestError('Create a project directory first, then use Save As to create a .pos package.');
     const snapshot = await documents.serialize(async () => {
+      const fresh = await isNewOrEmptyDirectory(resolve(path));
       const opened = await createContext(
         path,
         queue,
@@ -443,6 +467,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         getRealBuilderTools,
       );
       await opened.project.create(title, '', engine, compiler);
+      if (fresh) await trustProject(await directoryTrustKey(opened.rootPath));
       const project = await opened.builds.projectSnapshot();
       context = opened;
       emit(events, 'project.reloaded', { project });

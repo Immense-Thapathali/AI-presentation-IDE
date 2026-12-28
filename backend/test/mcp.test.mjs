@@ -18,6 +18,7 @@ import { createMcpContext } from '../.build/mcp/handlers.js';
 import { renderPreviewSchema } from '../.build/mcp/schemas.js';
 import { hashInputs } from '../.build/core/hash-service.js';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
+process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const require = createRequire(import.meta.url);

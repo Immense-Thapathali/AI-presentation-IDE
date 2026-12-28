@@ -24,6 +24,8 @@ import { getEngine } from '../.build/engines/index.js';
 import { SLIDE_LAYOUTS } from '../.build/engines/layouts.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+// These tests build projects they create themselves.
+process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
 // XeLaTeX/LuaLaTeX are optional, so only the single-tool entries must be ready.
 const notReady = (tools) =>

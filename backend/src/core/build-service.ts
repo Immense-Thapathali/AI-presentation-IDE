@@ -2,6 +2,7 @@ import { createHash } from 'node:crypto';
 import { locateSource, type SourceLocation, type SourceQuery } from './source-location.js';
 import { hashInputs } from './hash-service.js';
 import { ProjectError } from './errors.js';
+import { directoryTrustKey, isProjectTrusted } from './project-trust.js';
 import type { DiagnosticStore } from './diagnostic-store.js';
 import { createDiagnostic } from './diagnostic-store.js';
 import type { JobExecutionContext, JobQueue } from './job-queue.js';
@@ -63,6 +64,8 @@ export class BuildService {
     private readonly builderMode: BuilderMode,
     private readonly publish: EventPublisher,
     private readonly getRealBuilderTools?: () => Promise<RealBuilderTools>,
+    private readonly isTrusted: () => Promise<boolean> = async () =>
+      isProjectTrusted(await directoryTrustKey(scopeId)),
   ) {
     this.diagnostics.replaceProject(builderMode === 'mock'
       ? [createDiagnostic(
@@ -74,11 +77,21 @@ export class BuildService {
   }
 
   async buildSlide(slideId: string, force = false): Promise<Job> {
+    await this.requireTrust();
     const slide = await this.project.readSlide(slideId);
     return this.enqueueSlide(slide, force);
   }
 
+  private async requireTrust(): Promise<void> {
+    if (this.builderMode !== 'real' || await this.isTrusted()) return;
+    throw new ProjectError(
+      'PROJECT_UNTRUSTED',
+      'Real builds run this project\'s code with your user permissions. If you trust its source, run "kernova-slides trust <project folder or .pos file>" and build again.',
+    );
+  }
+
   async buildAll(force = false): Promise<Job> {
+    await this.requireTrust();
     const manifest = await this.project.readManifest();
     const slides = await Promise.all(manifest.slides.map((id) => this.project.readSlide(id)));
     return this.queue.enqueue({
@@ -113,6 +126,7 @@ export class BuildService {
     ) {
       throw new ProjectError('INVALID_REQUEST', 'Export options are invalid.');
     }
+    await this.requireTrust();
     const manifest = await this.project.readManifest();
     const all = await Promise.all(manifest.slides.map((id) => this.project.readSlide(id)));
     const slides = all.filter((slide) =>
@@ -200,6 +214,7 @@ export class BuildService {
   }
 
   async renderVideo(slideId: string, quality: JobQuality): Promise<Job> {
+    await this.requireTrust();
     const slide = await this.project.readSlide(slideId);
     if (slide.type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');

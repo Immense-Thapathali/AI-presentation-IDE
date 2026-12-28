@@ -200,6 +200,20 @@ for scope, versions, verification, and redistribution cautions.
 - `SLIDEFORGE_BUILDER=real` (or the PowerShell environment variable above) —
   explicitly opt into real builds; `auto` remains mock.
 
+### Trusting a project for real builds
+
+Real builds are **not sandboxed**: project Python, Manim and LaTeX run with your
+user permissions. A project you did not create here is refused until you approve it:
+
+```sh
+npm run build --workspace backend
+node backend/.build/cli/main.js trust path/to/project-or-file.pos
+```
+
+Review its code first. A folder approval covers later changes to that folder; a
+`.pos` approval covers that exact file and saves made from it. The server only
+listens on this computer.
+
 ## Repository layout
 
 `frontend/` is the active React workspace; `backend/` implements local project

@@ -9,6 +9,7 @@ import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
 import { BuildService } from '../core/build-service.js';
 import { requireRealBuilderTools } from '../builders/real-builder.js';
+import { directoryTrustKey, isNewOrEmptyDirectory, trustProject } from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { deckEngine, latexCompiler } from '../core/model.js';
@@ -613,7 +614,9 @@ export async function createMcpContext(
   });
 
   register('create_deck', 'Create a new deck in the fixed, empty MCP project root with a deck-wide template and starter files for the chosen engine (beamer or typst). The engine is permanent: decks never mix engines and are never converted. Beamer decks may set latexCompiler (pdflatex, the default, xelatex or lualatex). Then use create_slide, write_file/edit_file, build_slide, render_preview, get_diagnostics and export_pdf. Errors: INVALID_PROJECT when the root already contains a project, ENGINE_UNSUPPORTED.', schemas.createDeckSchema, async ({ title, engine, latexCompiler: compiler, author = '' }) => {
+    const fresh = await isNewOrEmptyDirectory(context.rootRealPath);
     const snapshot = await context.project.create(title, author, engine, compiler);
+    if (fresh) await trustProject(await directoryTrustKey(context.rootRealPath));
     const templateFiles = Object.keys(getEngine(engine).templateFiles);
     return {
       manifest: snapshot.manifest,

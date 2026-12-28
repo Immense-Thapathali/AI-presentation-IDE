@@ -15,6 +15,7 @@ import { createServer } from '../.build/server/app.js';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
 import { locateSource, refineFrameLine } from '../.build/core/source-location.js';
 import { decodeSyncTex, findSyncTexHit, parseSyncTex, relativizeSyncTex } from '../.build/core/synctex.js';
+process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
 const fixtureUrl = new URL('./fixtures/beamer-frame.synctex', import.meta.url);
 const fixture = await readFile(fixtureUrl, 'utf8');
