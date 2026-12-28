@@ -26,6 +26,9 @@ import type {
   ProjectCreateRequest,
   ProjectOpenRequest,
   SlideId,
+  SectionId,
+  SectionMembership,
+  DeckSection,
   SlideSummary,
   VideoQuality,
 } from './types'
@@ -48,7 +51,14 @@ export interface ApiClient {
   createSlide(request: CreateSlideRequest): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>
-  reorderSlides(ids: SlideId[]): Promise<void>
+  reorderSlides(ids: SlideId[], sections?: SectionMembership[]): Promise<void>
+  createSection(title: string): Promise<DeckSection>
+  updateSection(
+    id: SectionId,
+    patch: { title?: string; collapsed?: boolean },
+  ): Promise<DeckSection>
+  deleteSection(id: SectionId): Promise<void>
+  reorderSections(ids: SectionId[]): Promise<SectionId[]>
   buildSlide(id: SlideId): Promise<Job>
   buildAll(): Promise<Job>
   renderVideo(id: SlideId, quality: VideoQuality): Promise<Job>

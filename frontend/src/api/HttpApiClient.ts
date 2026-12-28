@@ -25,6 +25,9 @@ import type {
   ProjectCreateRequest,
   ProjectOpenRequest,
   SlideId,
+  SectionId,
+  SectionMembership,
+  DeckSection,
   SlideSummary,
   SourceLocation,
   PagePoint,
@@ -183,8 +186,37 @@ export class HttpApiClient implements ApiClient {
       method: 'DELETE',
     })
   }
-  async reorderSlides(ids: SlideId[]): Promise<void> {
+  async reorderSlides(
+    ids: SlideId[],
+    sections?: SectionMembership[],
+  ): Promise<void> {
     await this.request('/api/slides/order', {
+      method: 'PUT',
+      body: JSON.stringify({ ids, ...(sections ? { sections } : {}) }),
+    })
+  }
+  createSection(title: string): Promise<DeckSection> {
+    return this.request('/api/sections', {
+      method: 'POST',
+      body: JSON.stringify({ title }),
+    })
+  }
+  updateSection(
+    id: SectionId,
+    patch: { title?: string; collapsed?: boolean },
+  ): Promise<DeckSection> {
+    return this.request(`/api/sections/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(patch),
+    })
+  }
+  async deleteSection(id: SectionId): Promise<void> {
+    await this.request(`/api/sections/${encodeURIComponent(id)}`, {
+      method: 'DELETE',
+    })
+  }
+  reorderSections(ids: SectionId[]): Promise<SectionId[]> {
+    return this.request('/api/sections/order', {
       method: 'PUT',
       body: JSON.stringify({ ids }),
     })

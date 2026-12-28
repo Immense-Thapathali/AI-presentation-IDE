@@ -24,6 +24,7 @@ import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
 import { isImportedVideoSlide, LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
+import type { SectionMembership } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
 import {
   importAsset,
@@ -94,6 +95,7 @@ function projectErrorStatus(error: ProjectError): number {
     case 'SLIDE_NOT_FOUND':
     case 'EXPORT_NOT_FOUND':
     case 'CHECKPOINT_NOT_FOUND':
+    case 'SECTION_NOT_FOUND':
       return 404;
     case 'PROJECT_UNTRUSTED':
       return 403;
@@ -102,6 +104,7 @@ function projectErrorStatus(error: ProjectError): number {
     case 'SLIDE_ALREADY_EXISTS':
     case 'ASSET_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
+    case 'SECTION_NOT_EMPTY':
       return 409;
     case 'ASSET_TOO_LARGE':
       return 413;
@@ -647,7 +650,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const opened = requireProject();
     const body = recordBody(
       request.body,
-      ['type', 'title', 'afterId', 'layout', 'mediaPath', 'posterPath'],
+      ['type', 'title', 'afterId', 'layout', 'mediaPath', 'posterPath', 'sectionId'],
       ['type', 'title'],
     );
     if (
@@ -656,6 +659,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       (body.afterId !== undefined && body.afterId !== null && typeof body.afterId !== 'string') ||
       (body.mediaPath !== undefined && typeof body.mediaPath !== 'string') ||
       (body.posterPath !== undefined && typeof body.posterPath !== 'string') ||
+      (body.sectionId !== undefined && typeof body.sectionId !== 'string') ||
       ((body.mediaPath === undefined) !== (body.posterPath === undefined))
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
@@ -669,6 +673,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       body.afterId ?? undefined,
       body.layout,
       imported,
+      body.sectionId,
     );
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
@@ -756,15 +761,73 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.put('/api/slides/order', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['ids'], ['ids']);
+    const body = recordBody(request.body, ['ids', 'sections'], ['ids']);
     if (!Array.isArray(body.ids) || body.ids.some((id) => typeof id !== 'string')) {
       requestError('Slide order must be an array of slide ids.');
     }
+    if (
+      body.sections !== undefined &&
+      (!Array.isArray(body.sections) ||
+        body.sections.some(
+          (section) =>
+            typeof section !== 'object' ||
+            section === null ||
+            Array.isArray(section) ||
+            Object.keys(section).some((key) => key !== 'id' && key !== 'slides') ||
+            typeof (section as Record<string, unknown>).id !== 'string' ||
+            !Array.isArray((section as Record<string, unknown>).slides) ||
+            ((section as Record<string, unknown>).slides as unknown[]).some(
+              (slideId) => typeof slideId !== 'string',
+            ),
+        ))
+    ) {
+      requestError('Section memberships must contain section ids and slide ids.');
+    }
     const ids = body.ids as string[];
-    await opened.slides.reorder(ids);
+    await opened.slides.reorder(
+      ids,
+      body.sections as SectionMembership[] | undefined,
+    );
     const project = await opened.builds.projectSnapshot();
     emit(events, 'project.reloaded', { project });
     return reply.send({ slides: project.slides });
+  });
+
+  app.post('/api/sections', async (request, reply) => {
+    const opened = requireProject();
+    const body = recordBody(request.body, ['title'], ['title']);
+    const section = await opened.slides.createSection(body.title);
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.code(201).send(section);
+  });
+
+  app.put('/api/sections/order', async (request, reply) => {
+    const opened = requireProject();
+    const body = recordBody(request.body, ['ids'], ['ids']);
+    if (
+      !Array.isArray(body.ids) ||
+      body.ids.some((id) => typeof id !== 'string')
+    ) {
+      requestError('Section order must contain section ids.');
+    }
+    const ids = await opened.slides.reorderSections(body.ids as string[]);
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.send(ids);
+  });
+
+  app.patch<{ Params: { id: string } }>('/api/sections/:id', async (request, reply) => {
+    const opened = requireProject();
+    const body = recordBody(request.body, ['title', 'collapsed'], []);
+    const section = await opened.slides.updateSection(request.params.id, body);
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.send(section);
+  });
+
+  app.delete<{ Params: { id: string } }>('/api/sections/:id', async (request, reply) => {
+    const opened = requireProject();
+    await opened.slides.deleteSection(request.params.id);
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.code(204).send();
   });
 
   app.get<{ Params: { id: string }; Querystring: Record<string, unknown> }>(

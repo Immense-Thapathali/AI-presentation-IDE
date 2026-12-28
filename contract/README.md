@@ -23,6 +23,12 @@ must reject traversal, absolute paths, and symlinks that resolve outside the
 project root. Generated files live under each slide's `build/` directory and
 must not replace authoring sources.
 
+The optional version-1 `sections` array groups slide IDs without replacing the
+manifest's authoritative `slides` order. Existing manifests without `sections`
+are entirely unsectioned. A manifest with sections lists unsectioned slides
+first, followed by each section's slides in section order. Section and slide
+membership are validated atomically; deleting a non-empty section is rejected.
+
 Text slides compile a Beamer wrapper around `template/preamble.tex`, optional
 `override.tex`, and the `slide.tex` frame body. Overlays can produce multiple
 PDF pages. Figures are separate source files in `figures/` and their generated
@@ -97,6 +103,7 @@ they must not provide arbitrary filesystem access.
 - `search_files` (bounded literal search of project text)
 - `list_checkpoints`
 - `restore_checkpoint` (explicit confirmation; writes a safety checkpoint first)
+- `create_section`, `update_section`, `delete_section`, `reorder_sections`
 - `create_slide`
 - `reorder_slides`
 - `delete_slide`

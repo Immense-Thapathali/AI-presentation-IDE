@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add persistent deck sections to the slide navigator. Create, rename, collapse,
+  reorder, and delete empty sections; move any slide type between them without
+  duplicating or creating another presentation. Section membership is preserved
+  in `.pos` files and exposed through REST and MCP.
 - Import MP4/WebM assets by dropping them on the slide navigator or editor.
   Kernova Slides validates container signatures and MIME types, generates a PNG
   poster, creates an ordinary video slide, preserves media in `.pos` files, and

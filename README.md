@@ -52,6 +52,16 @@ shows it in the navigator, and uses the normal presenter video player. Imported
 videos and posters are included when you save a `.pos` document. PDF export uses
 the poster as a placeholder; it does not promise embedded video playback.
 
+### Organise slides into sections
+
+Use **Section** in the slide navigator to create an organisational group inside
+the current presentation. Sections can be renamed, collapsed, reordered and
+removed when empty. Drag text, imported video and Manim slides into a section,
+reorder them there, or drag them back to the unsectioned area. A section never
+creates a second deck and never deletes its slides. Before deleting a non-empty
+section, move its slides somewhere else. Section membership and ordering travel
+with `.pos` documents in both Beamer and Typst projects.
+
 ### Editor help
 
 - In the source editor, press **Ctrl+F** (**⌘F** on macOS) to find and replace

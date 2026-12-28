@@ -8,6 +8,9 @@ import type {
   SlideLayout,
   SlideSummary,
   SlideType,
+  DeckSection,
+  SectionId,
+  SectionMembership,
 } from '../../api'
 import { createVideoPoster } from '../../api/videoAsset'
 import { useWorkspaceStore } from '../../store/workspace'
@@ -490,6 +493,7 @@ export function useSourceWorkspace() {
   const run = useWorkspaceStore((s) => s.run)
   const source = useSourceStore()
   const slides = project?.slides ?? []
+  const sections = project?.manifest.sections ?? []
 
   const refresh = useCallback(async () => {
     const next = await api.project()
@@ -521,9 +525,16 @@ export function useSourceWorkspace() {
       title: string,
       afterId?: SlideId | null,
       layout?: SlideLayout,
+      sectionId?: SectionId,
     ) => {
       const slide = await run(async () => {
-        const created = await api.createSlide({ type, title, afterId, layout })
+        const created = await api.createSlide({
+          type,
+          title,
+          afterId,
+          layout,
+          sectionId,
+        })
         await refresh()
         return created
       })
@@ -534,7 +545,7 @@ export function useSourceWorkspace() {
   )
 
   const importVideo = useCallback(
-    async (file: File, afterId?: SlideId | null) => {
+    async (file: File, afterId?: SlideId | null, sectionId?: SectionId) => {
       return run(async () => {
         const media = await api.uploadAsset(file)
         const poster = await createVideoPoster(file)
@@ -546,6 +557,7 @@ export function useSourceWorkspace() {
           afterId,
           mediaPath: media.path,
           posterPath: posterAsset.path,
+          sectionId,
         })
         await refresh()
         selectSlide(slide.id)
@@ -590,19 +602,30 @@ export function useSourceWorkspace() {
   )
 
   const reorderSlides = useCallback(
-    async (ids: SlideId[]) => {
+    async (ids: SlideId[], memberships?: SectionMembership[]) => {
       const previous = useWorkspaceStore.getState().project
       if (previous) {
         const byId = new Map(previous.slides.map((slide) => [slide.id, slide]))
+        const nextSections = memberships
+          ? previous.manifest.sections?.map((section) => ({
+              ...section,
+              slides:
+                memberships.find(({ id }) => id === section.id)?.slides ?? [],
+            }))
+          : previous.manifest.sections
         useWorkspaceStore.setState({
           project: {
             ...previous,
             slides: ids.flatMap((id) => byId.get(id) ?? []),
+            manifest: {
+              ...previous.manifest,
+              ...(nextSections === undefined ? {} : { sections: nextSections }),
+            },
           },
         })
       }
       const ok = await run(async () => {
-        await api.reorderSlides(ids)
+        await api.reorderSlides(ids, memberships)
         return true
       })
       if (!ok) useWorkspaceStore.setState({ project: previous })
@@ -624,9 +647,85 @@ export function useSourceWorkspace() {
     [reorderSlides],
   )
 
+  const createSection = useCallback(
+    async (title: string) => {
+      const section = await run(async () => api.createSection(title))
+      if (section) await refresh()
+      return section
+    },
+    [refresh, run],
+  )
+
+  const updateSection = useCallback(
+    async (id: SectionId, patch: { title?: string; collapsed?: boolean }) => {
+      const section = await run(async () => api.updateSection(id, patch))
+      if (section) await refresh()
+      return section
+    },
+    [refresh, run],
+  )
+
+  const deleteSection = useCallback(
+    async (id: SectionId) => {
+      const ok = await run(async () => {
+        await api.deleteSection(id)
+        return true
+      })
+      if (ok) await refresh()
+      return Boolean(ok)
+    },
+    [refresh, run],
+  )
+
+  const reorderSections = useCallback(
+    async (ids: SectionId[]) => {
+      const previous = useWorkspaceStore.getState().project
+      if (previous?.manifest.sections) {
+        const byId = new Map(
+          previous.manifest.sections.map((section) => [section.id, section]),
+        )
+        const nextSections = ids.flatMap((id): DeckSection[] =>
+          byId.has(id) ? [byId.get(id)!] : [],
+        )
+        const sectioned = new Set(
+          nextSections.flatMap((section) => section.slides),
+        )
+        const slideById = new Map(
+          previous.slides.map((slide) => [slide.id, slide]),
+        )
+        const slideIds = [
+          ...previous.slides
+            .filter((slide) => !sectioned.has(slide.id))
+            .map((slide) => slide.id),
+          ...nextSections.flatMap((section) => section.slides),
+        ]
+        useWorkspaceStore.setState({
+          project: {
+            ...previous,
+            manifest: {
+              ...previous.manifest,
+              sections: nextSections,
+              slides: slideIds,
+            },
+            slides: slideIds.flatMap((id) =>
+              slideById.has(id) ? [slideById.get(id)!] : [],
+            ),
+          },
+        })
+      }
+      const ok = await run(async () => {
+        await api.reorderSections(ids)
+        return true
+      })
+      if (!ok) useWorkspaceStore.setState({ project: previous })
+    },
+    [run],
+  )
+
   return {
     ...source,
     slides,
+    sections,
     selectedId,
     diagnostics,
     selectSlide,
@@ -636,6 +735,10 @@ export function useSourceWorkspace() {
     deleteSlide,
     moveSlide,
     reorderSlides,
+    createSection,
+    updateSection,
+    deleteSection,
+    reorderSections,
     jumpTo: source.openFile,
   }
 }

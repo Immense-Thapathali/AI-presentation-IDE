@@ -2,11 +2,14 @@ import { getEngine } from '../engines/index.js';
 import { isSlideLayout, layoutSource } from '../engines/layouts.js';
 import type { SlideEngine } from '../engines/types.js';
 import { deckEngine, isImportedVideoSlide } from './model.js';
+import { canonicalSlideOrder } from './model.js';
 import { ProjectError } from './errors.js';
 import type {
   ProjectManifest,
   SlideDepth,
   SlideMetadata,
+  DeckSection,
+  SectionMembership,
   SlidePatch,
   SlideSummary,
   SlideType,
@@ -102,6 +105,28 @@ function serialize(slide: SlideMetadata): string {
   return JSON.stringify(slide, null, 2);
 }
 
+function cleanSectionTitle(title: unknown): string {
+  if (typeof title !== 'string') {
+    throw new ProjectError('INVALID_SECTION', 'Section title must be text.');
+  }
+  const clean = title.trim();
+  if (!clean || clean.length > 120) {
+    throw new ProjectError(
+      'INVALID_SECTION',
+      'Section title must contain 1 to 120 characters.',
+    );
+  }
+  return clean;
+}
+
+function nextSectionId(sections: readonly DeckSection[]): string {
+  const highest = sections.reduce((max, section) => {
+    const value = Number(section.id.match(/^section-([0-9]+)$/)?.[1]);
+    return Number.isInteger(value) ? Math.max(max, value) : max;
+  }, 0);
+  return `section-${String(highest + 1).padStart(3, '0')}`;
+}
+
 export class SlideService {
   constructor(
     private readonly project: ProjectService,
@@ -114,6 +139,7 @@ export class SlideService {
     afterId?: string,
     layout?: unknown,
     imported?: { mediaPath: string; posterPath: string },
+    sectionId?: string,
   ): Promise<SlideSummary> {
     if (type !== 'text' && type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Slide type must be text or video.');
@@ -143,7 +169,6 @@ export class SlideService {
       }
     }
     const manifest = await this.project.readManifest();
-    const index = this.insertIndex(manifest.slides, afterId);
     const id = makeId(manifest, cleanTitle);
     const engine = getEngine(deckEngine(manifest));
     const metadata = createMetadata(id, cleanTitle, type, engine, imported);
@@ -151,6 +176,47 @@ export class SlideService {
     if (await this.store.exists(directory)) {
       throw new ProjectError('SLIDE_ALREADY_EXISTS', `Slide directory already exists: ${id}`);
     }
+    const sections = manifest.sections?.map((section) => ({
+      ...section,
+      slides: [...section.slides],
+    })) ?? [];
+    const membership = sectionId
+      ? sections.find((section) => section.id === sectionId)
+      : afterId
+        ? sections.find((section) => section.slides.includes(validateSlideId(afterId)))
+        : undefined;
+    if (sectionId && !membership) {
+      throw new ProjectError(
+        'SECTION_NOT_FOUND',
+        `Section ${sectionId} does not exist.`,
+      );
+    }
+    const slides = [...manifest.slides];
+    if (membership) {
+      const index = afterId ? membership.slides.indexOf(afterId) : membership.slides.length - 1;
+      if (afterId && index < 0) {
+        throw new ProjectError(
+          'INVALID_SECTION',
+          `Slide ${afterId} does not belong to section ${membership.id}.`,
+        );
+      }
+      membership.slides.splice(index + 1, 0, id);
+    } else if (afterId) {
+      const index = slides.indexOf(validateSlideId(afterId));
+      if (index < 0) {
+        throw new ProjectError('SLIDE_NOT_FOUND', `Slide ${afterId} does not exist.`);
+      }
+      slides.splice(index + 1, 0, id);
+    } else {
+      const sectioned = new Set(sections.flatMap((section) => section.slides));
+      const unsectionedCount = slides.filter((slideId) => !sectioned.has(slideId)).length;
+      slides.splice(unsectionedCount, 0, id);
+    }
+    const nextManifest: ProjectManifest = {
+      ...manifest,
+      slides: canonicalSlideOrder(slides, sections),
+      ...(manifest.sections === undefined ? {} : { sections }),
+    };
 
     try {
       await this.store.writeTextAtomic(`${directory}/slide.json`, serialize(metadata));
@@ -162,9 +228,7 @@ export class SlideService {
             : type === 'text' ? engine.starterSlide(cleanTitle) : '',
         );
       }
-      const slides = [...manifest.slides];
-      slides.splice(index, 0, id);
-      await this.project.saveManifest({ ...manifest, slides });
+      await this.project.saveManifest(nextManifest);
       return summary(metadata);
     } catch (error) {
       throw new ProjectError(
@@ -203,7 +267,21 @@ export class SlideService {
       }
       const slides = [...manifest.slides];
       slides.splice(slides.indexOf(source.id) + 1, 0, newId);
-      await this.project.saveManifest({ ...manifest, slides });
+      const sections = manifest.sections?.map((section) => ({
+        ...section,
+        slides: section.slides.includes(source.id)
+          ? [
+              ...section.slides.slice(0, section.slides.indexOf(source.id) + 1),
+              newId,
+              ...section.slides.slice(section.slides.indexOf(source.id) + 1),
+            ]
+          : [...section.slides],
+      }));
+      await this.project.saveManifest({
+        ...manifest,
+        slides: sections ? canonicalSlideOrder(slides, sections) : slides,
+        ...(sections === undefined ? {} : { sections }),
+      });
       return summary(metadata);
     } catch (error) {
       throw new ProjectError(
@@ -311,7 +389,18 @@ export class SlideService {
     if (!manifest.slides.includes(safeId)) {
       throw new ProjectError('SLIDE_NOT_FOUND', `Slide ${safeId} does not exist.`);
     }
-    const next = { ...manifest, slides: manifest.slides.filter((entry) => entry !== safeId) };
+    const sections = manifest.sections?.map((section) => ({
+      ...section,
+      slides: section.slides.filter((entry) => entry !== safeId),
+    }));
+    const slides = manifest.slides.filter((entry) => entry !== safeId);
+    const next: ProjectManifest = manifest.sections === undefined
+      ? { ...manifest, slides }
+      : {
+        ...manifest,
+        slides: sections?.length ? canonicalSlideOrder(slides, sections) : slides,
+        sections: sections ?? [],
+      };
     await this.project.saveManifest(next);
     try {
       await this.store.removeDirectory(`slides/${safeId}`);
@@ -328,15 +417,24 @@ export class SlideService {
     }
   }
 
-  async reorder(ids: string[]): Promise<string[]> {
-    const manifest = await this.prepareReorder(ids);
+  async reorder(
+    ids: string[],
+    sectionMembership?: SectionMembership[],
+  ): Promise<string[]> {
+    const manifest = await this.prepareReorder(ids, sectionMembership);
     await this.project.saveManifest(manifest);
-    return [...ids];
+    return [...manifest.slides];
   }
 
   /** Validates a new order and returns the resulting manifest without writing it. */
-  async prepareReorder(ids: string[]): Promise<ProjectManifest> {
+  async prepareReorder(
+    ids: string[],
+    sectionMembership?: SectionMembership[],
+  ): Promise<ProjectManifest> {
     const manifest = await this.project.readManifest();
+    if (sectionMembership?.length === 0 && !manifest.sections?.length) {
+      sectionMembership = undefined;
+    }
     if (
       !Array.isArray(ids) ||
       ids.length !== manifest.slides.length ||
@@ -345,13 +443,132 @@ export class SlideService {
     ) {
       throw new ProjectError('INVALID_ORDER', 'Slide order must contain each existing slide exactly once.');
     }
-    return { ...manifest, slides: [...ids] };
+    const existing = manifest.sections;
+    if (!existing?.length && sectionMembership?.length) {
+      throw new ProjectError('INVALID_SECTION', 'The project has no matching sections.');
+    }
+    if (sectionMembership !== undefined) {
+      if (
+        !existing ||
+        sectionMembership.length !== existing.length ||
+        new Set(sectionMembership.map((section) => section.id)).size !== existing.length ||
+        sectionMembership.some(
+          (section) =>
+            !existing.some((candidate) => candidate.id === section.id) ||
+            !Array.isArray(section.slides) ||
+            section.slides.some((id) => !manifest.slides.includes(validateSlideId(id))),
+        )
+      ) {
+        throw new ProjectError(
+          'INVALID_SECTION',
+          'Section membership must include every existing section and only existing slides.',
+        );
+      }
+    }
+    const sections = existing?.map((section) => {
+      const update = sectionMembership?.find((candidate) => candidate.id === section.id);
+      const members = update?.slides ?? section.slides;
+      const ordered = ids.filter((id) => members.includes(id));
+      return { ...section, slides: ordered };
+    });
+    const assigned = new Set(sections?.flatMap((section) => section.slides) ?? []);
+    if ((sections?.reduce((count, section) => count + section.slides.length, 0) ?? 0) !== assigned.size) {
+      throw new ProjectError(
+        'INVALID_SECTION',
+        'A slide can belong to only one section.',
+      );
+    }
+    const slides = sections?.length ? canonicalSlideOrder(ids, sections) : [...ids];
+    if (sectionMembership !== undefined && slides.some((id, index) => ids[index] !== id)) {
+      throw new ProjectError(
+        'INVALID_ORDER',
+        'Slide order must list unsectioned slides first and then each section in order.',
+      );
+    }
+    return {
+      ...manifest,
+      slides,
+      ...(sections === undefined ? {} : { sections }),
+    };
   }
 
-  private insertIndex(ids: string[], afterId?: string): number {
-    if (afterId === undefined) return ids.length;
-    const index = ids.indexOf(validateSlideId(afterId));
-    if (index < 0) throw new ProjectError('SLIDE_NOT_FOUND', `Slide ${afterId} does not exist.`);
-    return index + 1;
+  async createSection(title: unknown): Promise<DeckSection> {
+    const manifest = await this.project.readManifest();
+    const sections = manifest.sections ?? [];
+    const section = {
+      id: nextSectionId(sections),
+      title: cleanSectionTitle(title),
+      collapsed: false,
+      slides: [],
+    };
+    await this.project.saveManifest({ ...manifest, sections: [...sections, section] });
+    return { ...section, slides: [] };
+  }
+
+  async updateSection(
+    id: string,
+    patch: { title?: unknown; collapsed?: unknown },
+  ): Promise<DeckSection> {
+    const manifest = await this.project.readManifest();
+    const sections = manifest.sections ?? [];
+    const index = sections.findIndex((section) => section.id === id);
+    if (index < 0) {
+      throw new ProjectError('SECTION_NOT_FOUND', `Section ${id} does not exist.`);
+    }
+    if (
+      !patch ||
+      Object.keys(patch).some((key) => key !== 'title' && key !== 'collapsed') ||
+      (patch.title === undefined && patch.collapsed === undefined) ||
+      (patch.collapsed !== undefined && typeof patch.collapsed !== 'boolean')
+    ) {
+      throw new ProjectError('INVALID_SECTION', 'Section update is invalid.');
+    }
+    const next = {
+      ...sections[index]!,
+      ...(patch.title === undefined ? {} : { title: cleanSectionTitle(patch.title) }),
+      ...(patch.collapsed === undefined ? {} : { collapsed: patch.collapsed }),
+    };
+    sections[index] = next;
+    await this.project.saveManifest({ ...manifest, sections });
+    return { ...next, slides: [...next.slides] };
+  }
+
+  async deleteSection(id: string): Promise<void> {
+    const manifest = await this.project.readManifest();
+    const section = manifest.sections?.find((candidate) => candidate.id === id);
+    if (!section) {
+      throw new ProjectError('SECTION_NOT_FOUND', `Section ${id} does not exist.`);
+    }
+    if (section.slides.length) {
+      throw new ProjectError(
+        'SECTION_NOT_EMPTY',
+        'Move every slide out of a section before deleting it.',
+      );
+    }
+    const sections = manifest.sections!.filter((candidate) => candidate.id !== id);
+    await this.project.saveManifest({ ...manifest, sections });
+  }
+
+  async reorderSections(ids: string[]): Promise<string[]> {
+    const manifest = await this.project.readManifest();
+    const sections = manifest.sections ?? [];
+    if (
+      !Array.isArray(ids) ||
+      ids.length !== sections.length ||
+      new Set(ids).size !== ids.length ||
+      ids.some((id) => !sections.some((section) => section.id === id))
+    ) {
+      throw new ProjectError(
+        'INVALID_SECTION',
+        'Section order must contain each existing section exactly once.',
+      );
+    }
+    const next = ids.map((id) => sections.find((section) => section.id === id)!);
+    await this.project.saveManifest({
+      ...manifest,
+      sections: next,
+      slides: canonicalSlideOrder(manifest.slides, next),
+    });
+    return [...ids];
   }
 }

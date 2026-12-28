@@ -138,11 +138,11 @@ async function makeApp(t, options = {}) {
   return app;
 }
 
-async function createProject(app, directory) {
+async function createProject(app, directory, engine) {
   const response = await app.inject({
     method: 'POST',
     url: '/api/project/create',
-    payload: { path: directory, title: 'API test lecture' },
+    payload: { path: directory, title: 'API test lecture', ...(engine ? { engine } : {}) },
   });
   assert.equal(response.statusCode, 201, response.body);
   return response.json();
@@ -416,6 +416,147 @@ test('imports an MP4 with a poster as a ready video slide and streams ranges', a
   const pdf = await app.inject('/api/export/latest.pdf');
   assert.equal(pdf.headers['content-type'], 'application/pdf');
   assert.ok(pdf.rawPayload.length > 500);
+});
+
+test('organises, moves, reorders and persists deck sections without deleting slides', async (t) => {
+  const root = await temporaryDirectory(t);
+  const directory = path.join(root, 'typst-sections');
+  const app = await makeApp(t);
+  await createProject(app, directory, 'typst');
+  const createSlide = async (type, title) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/slides',
+      payload: { type, title },
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    return response.json().id;
+  };
+  const first = await createSlide('text', 'Opening');
+  const animation = await createSlide('video', 'Animation');
+  const final = await createSlide('text', 'Conclusion');
+  const legacyMembership = await app.inject({
+    method: 'PUT',
+    url: '/api/slides/order',
+    payload: { ids: [animation, first, final], sections: [] },
+  });
+  assert.equal(legacyMembership.statusCode, 200, legacyMembership.body);
+  assert.deepEqual(legacyMembership.json().slides.map((slide) => slide.id), [
+    animation,
+    first,
+    final,
+  ]);
+  const createSection = async (title) => {
+    const response = await app.inject({
+      method: 'POST',
+      url: '/api/sections',
+      payload: { title },
+    });
+    assert.equal(response.statusCode, 201, response.body);
+    return response.json();
+  };
+  const opening = await createSection('Opening');
+  const results = await createSection('Results');
+  assert.match(opening.id, /^section-\d{3,}$/);
+
+  const rename = await app.inject({
+    method: 'PATCH',
+    url: `/api/sections/${opening.id}`,
+    payload: { title: ' Foundations ', collapsed: true },
+  });
+  assert.equal(rename.json().title, 'Foundations');
+  assert.equal(rename.json().collapsed, true);
+
+  const organised = await app.inject({
+    method: 'PUT',
+    url: '/api/slides/order',
+    payload: {
+      ids: [first, animation, final],
+      sections: [
+        { id: opening.id, slides: [first, animation] },
+        { id: results.id, slides: [final] },
+      ],
+    },
+  });
+  assert.equal(organised.statusCode, 200, organised.body);
+  let project = (await app.inject('/api/project')).json();
+  assert.deepEqual(project.manifest.slides, [first, animation, final]);
+  assert.deepEqual(project.manifest.sections.map((section) => section.slides), [
+    [first, animation],
+    [final],
+  ]);
+
+  const inserted = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: { type: 'text', title: 'Details', afterId: animation },
+  });
+  assert.equal(inserted.statusCode, 201, inserted.body);
+  project = (await app.inject('/api/project')).json();
+  assert.deepEqual(project.manifest.sections[0].slides, [
+    first,
+    animation,
+    inserted.json().id,
+  ]);
+
+  const reorderedSections = await app.inject({
+    method: 'PUT',
+    url: '/api/sections/order',
+    payload: { ids: [results.id, opening.id] },
+  });
+  assert.equal(reorderedSections.statusCode, 200);
+  project = (await app.inject('/api/project')).json();
+  assert.deepEqual(project.manifest.slides, [
+    final,
+    first,
+    animation,
+    inserted.json().id,
+  ]);
+
+  const deleteFull = await app.inject({
+    method: 'DELETE',
+    url: `/api/sections/${results.id}`,
+  });
+  assert.equal(deleteFull.statusCode, 409);
+  assert.equal(deleteFull.json().error.code, 'SECTION_NOT_EMPTY');
+
+  const moved = await app.inject({
+    method: 'PUT',
+    url: '/api/slides/order',
+    payload: {
+      ids: [final, first, animation, inserted.json().id],
+      sections: [
+        { id: results.id, slides: [] },
+        { id: opening.id, slides: [final, first, animation, inserted.json().id] },
+      ],
+    },
+  });
+  assert.equal(moved.statusCode, 200, moved.body);
+  assert.equal(
+    (await app.inject({ method: 'DELETE', url: `/api/sections/${results.id}` })).statusCode,
+    204,
+  );
+
+  const packaged = path.join(root, 'sections.pos');
+  assert.equal((await app.inject({
+    method: 'POST',
+    url: '/api/project/package',
+    payload: { path: packaged },
+  })).statusCode, 200);
+  const reopened = await app.inject({
+    method: 'POST',
+    url: '/api/project/open',
+    payload: { path: packaged },
+  });
+  assert.equal(reopened.statusCode, 200, reopened.body);
+  assert.equal(reopened.json().manifest.sections.length, 1);
+  assert.equal(reopened.json().manifest.sections[0].title, 'Foundations');
+  assert.deepEqual(reopened.json().manifest.sections[0].slides, [
+    final,
+    first,
+    animation,
+    inserted.json().id,
+  ]);
 });
 
 async function waitForJob(app, id) {

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kernova Slides API
-  version: 1.7.0
+  version: 1.9.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -15,6 +15,7 @@ tags:
   - name: Files
   - name: AI
   - name: Slides
+  - name: Sections
   - name: Builds
   - name: Videos
   - name: Jobs
@@ -44,6 +45,99 @@ paths:
                   manim: { found: false, state: missing, version: null, path: null, error: null }
                   ffmpeg: { found: true, state: ready, version: 'FFmpeg 6.1.1', path: ffmpeg-static, error: null }
                   typst: { found: false, state: missing, version: null, path: null, error: null }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/sections:
+    post:
+      tags: [Sections]
+      operationId: createSection
+      summary: Create an empty section at the end of the deck
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [title]
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+      responses:
+        '201':
+          description: Created section
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckSection'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/sections/order:
+    put:
+      tags: [Sections]
+      operationId: reorderSections
+      summary: Replace section order without changing slide membership
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              required: [ids]
+              properties:
+                ids:
+                  type: array
+                  uniqueItems: true
+                  items: { $ref: '#/components/schemas/SectionId' }
+      responses:
+        '200':
+          description: Reordered section ids
+          content:
+            application/json:
+              schema:
+                type: array
+                items: { $ref: '#/components/schemas/SectionId' }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/sections/{id}:
+    parameters:
+      - $ref: '#/components/parameters/SectionId'
+    patch:
+      tags: [Sections]
+      operationId: updateSection
+      summary: Rename or collapse a section
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                title: { type: string, minLength: 1, maxLength: 120 }
+                collapsed: { type: boolean }
+      responses:
+        '200':
+          description: Updated section
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/DeckSection'
+        default:
+          $ref: '#/components/responses/Error'
+    delete:
+      tags: [Sections]
+      operationId: deleteSection
+      summary: Delete an empty section
+      responses:
+        '204':
+          description: Empty section deleted
+        '409':
+          $ref: '#/components/responses/Error'
         default:
           $ref: '#/components/responses/Error'
 
@@ -366,6 +460,8 @@ paths:
                 posterPath:
                   type: string
                   description: PNG poster asset path; required with mediaPath.
+                sectionId:
+                  $ref: '#/components/schemas/SectionId'
             example:
               type: text
               title: New concept
@@ -548,6 +644,18 @@ paths:
                   uniqueItems: true
                   items:
                     $ref: '#/components/schemas/SlideId'
+                sections:
+                  type: array
+                  description: Optional atomic section membership and per-section order. Omit to preserve memberships.
+                  items:
+                    type: object
+                    additionalProperties: false
+                    required: [id, slides]
+                    properties:
+                      id: { $ref: '#/components/schemas/SectionId' }
+                      slides:
+                        type: array
+                        items: { $ref: '#/components/schemas/SlideId' }
             example:
               ids: [001-title, 002-magnetic-flux]
       responses:
@@ -1037,6 +1145,12 @@ components:
       required: true
       schema:
         $ref: '#/components/schemas/SlideId'
+    SectionId:
+      name: id
+      in: path
+      required: true
+      schema:
+        $ref: '#/components/schemas/SectionId'
     JobId:
       name: id
       in: path
@@ -1057,6 +1171,22 @@ components:
               message: No project is currently open.
               details: {}
   schemas:
+    SectionId:
+      type: string
+      pattern: '^section-[0-9]{3,}$'
+      maxLength: 64
+    DeckSection:
+      type: object
+      additionalProperties: false
+      required: [id, title, collapsed, slides]
+      properties:
+        id: { $ref: '#/components/schemas/SectionId' }
+        title: { type: string, minLength: 1, maxLength: 120 }
+        collapsed: { type: boolean }
+        slides:
+          type: array
+          uniqueItems: true
+          items: { $ref: '#/components/schemas/SlideId' }
     AiStatus:
       type: object
       additionalProperties: false

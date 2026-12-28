@@ -1,4 +1,4 @@
-import { test, expect, type Page } from '@playwright/test'
+import { test, expect, type Locator, type Page } from '@playwright/test'
 import { readFile } from 'node:fs/promises'
 
 async function openWorkspace(page: Page) {
@@ -7,6 +7,13 @@ async function openWorkspace(page: Page) {
   await expect(
     page.getByRole('button', { name: /Magnetic Flux/ }),
   ).toBeVisible()
+}
+
+async function dragBetween(page: Page, source: Locator, target: Locator) {
+  const dataTransfer = await page.evaluateHandle(() => new DataTransfer())
+  await source.dispatchEvent('dragstart', { dataTransfer })
+  await target.dispatchEvent('dragover', { dataTransfer })
+  await target.dispatchEvent('drop', { dataTransfer })
 }
 
 test('opens a mock project search match at the correct line and column using the keyboard', async ({
@@ -290,29 +297,37 @@ test('drops a video into the navigator and creates an imported video slide', asy
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'Section', exact: true }).click()
+  const sectionDialog = page.getByRole('dialog', { name: 'New section' })
+  await sectionDialog.getByRole('textbox', { name: 'Title' }).fill('Clips')
+  await sectionDialog.getByRole('button', { name: 'Create' }).click()
   const bytes = await readFile('src/assets/mock/mock-slide.mp4')
-  await page
-    .getByRole('button', { name: /Magnetic Flux/ })
-    .evaluate((element, data) => {
-      const transfer = new DataTransfer()
-      transfer.items.add(
-        new File([new Uint8Array(data)], 'Experiment.mp4', {
-          type: 'video/mp4',
-        }),
-      )
-      element.dispatchEvent(
-        new DragEvent('drop', {
-          bubbles: true,
-          cancelable: true,
-          dataTransfer: transfer,
-        }),
-      )
-    }, Array.from(bytes))
+  await page.locator('.source-section').evaluate((element, data) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(
+      new File([new Uint8Array(data)], 'Experiment.mp4', {
+        type: 'video/mp4',
+      }),
+    )
+    element.dispatchEvent(
+      new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+      }),
+    )
+  }, Array.from(bytes))
   const imported = page.getByRole('button', { name: /Experiment/ })
   await expect(imported).toBeVisible()
   await expect(imported).toHaveAttribute('aria-current', 'true')
   await expect(imported.getByLabel('Video slide')).toBeVisible()
   await expect(imported.getByText('Ready')).toBeVisible()
+  await expect(
+    page
+      .locator('.source-section')
+      .filter({ hasText: 'Clips' })
+      .getByRole('button', { name: /Experiment/ }),
+  ).toBeVisible()
   await expect(page.getByTestId('preview-video-viewport')).toBeVisible()
   await expect(
     page.getByTestId('preview-video-viewport').locator('video'),
@@ -405,6 +420,103 @@ for (const engine of ['beamer', 'typst'] as const) {
       'after',
     ])
     await expect(editor).toBeFocused()
+  })
+
+  test(`organises ${engine} slides and Manim videos in persistent sections`, async ({
+    page,
+  }) => {
+    await page.goto('/')
+    await page.getByLabel('Title').fill(`${engine} sections`)
+    await page.getByLabel('New project path').fill(`./${engine}-sections`)
+    await page.getByLabel('Slide engine').selectOption(engine)
+    await page.getByRole('button', { name: 'Create project' }).click()
+
+    const createSection = async (title: string) => {
+      await page.getByRole('button', { name: 'Section', exact: true }).click()
+      const dialog = page.getByRole('dialog', { name: 'New section' })
+      await dialog.getByRole('textbox', { name: 'Title' }).fill(title)
+      await dialog.getByRole('button', { name: 'Create' }).click()
+    }
+    await createSection('Foundations')
+    await createSection('Examples')
+
+    const titleRow = page.locator('.source-slide-row').filter({
+      has: page.getByRole('button', { name: new RegExp(`${engine} sections`) }),
+    })
+    const foundations = page
+      .locator('.source-section')
+      .filter({ hasText: 'Foundations' })
+    await titleRow.dragTo(foundations)
+    await expect(
+      foundations.getByRole('button', {
+        name: new RegExp(`${engine} sections`),
+      }),
+    ).toBeVisible()
+    await foundations
+      .getByRole('button', { name: new RegExp(`${engine} sections`) })
+      .click()
+
+    await page.getByRole('button', { name: 'Video', exact: true }).click()
+    const videoDialog = page.getByRole('dialog', { name: 'New video slide' })
+    await videoDialog.getByRole('textbox', { name: 'Title' }).fill('Manim demo')
+    await videoDialog.getByRole('button', { name: 'Create' }).click()
+    await expect(
+      foundations.getByRole('button', { name: /Manim demo/ }),
+    ).toBeVisible()
+    const examples = page
+      .locator('.source-section')
+      .filter({ hasText: 'Examples' })
+    await dragBetween(
+      page,
+      foundations
+        .locator('.source-slide-row')
+        .filter({ hasText: 'Manim demo' }),
+      examples,
+    )
+    await expect(
+      examples.getByRole('button', { name: /Manim demo/ }),
+    ).toBeVisible()
+    await dragBetween(
+      page,
+      examples.locator('.source-slide-row').filter({ hasText: 'Manim demo' }),
+      foundations,
+    )
+    await expect(
+      foundations.getByRole('button', { name: /Manim demo/ }),
+    ).toBeVisible()
+
+    await foundations
+      .getByRole('button', { name: 'Collapse section Foundations' })
+      .click()
+    await expect(
+      foundations.getByRole('button', { name: /Manim demo/ }),
+    ).not.toBeVisible()
+    await foundations
+      .getByRole('button', { name: 'Expand section Foundations' })
+      .click()
+    await foundations
+      .getByRole('button', { name: 'Move section Foundations down' })
+      .click()
+    await expect(page.locator('.source-section').first()).toContainText(
+      'Examples',
+    )
+    await foundations
+      .getByRole('button', { name: 'Rename section Foundations' })
+      .click()
+    const rename = page.getByRole('dialog', { name: 'Rename section' })
+    await rename.getByRole('textbox', { name: 'Title' }).fill('Core concepts')
+    await rename.getByRole('button', { name: 'Save' }).click()
+    const core = page
+      .locator('.source-section')
+      .filter({ hasText: 'Core concepts' })
+
+    await examples
+      .getByRole('button', { name: 'Delete section Examples' })
+      .click()
+    await expect(examples).toHaveCount(0)
+    await expect(
+      core.getByRole('button', { name: 'Delete section Core concepts' }),
+    ).toBeDisabled()
   })
 }
 
