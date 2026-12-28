@@ -212,10 +212,10 @@ demo projects. `scripts/` and `toolchain/` provision and verify build tools.
 
 The product and npm workspace namespace are Kernova Slides (`kernova-slides`
 and `@kernova-slides/*`). Existing `slideforge.json` files, `.pos` packages,
-their MIME type, the `slideforge` MCP/CLI name (also available through the
-`kernova-slides` CLI alias), `SLIDEFORGE_*` environment variables, including
+their MIME type, `SLIDEFORGE_*` environment variables, including
 `PAPER_OS_DESKTOP_URL`, storage keys, desktop preload bridge, and legacy
-application ID remain supported. Existing toolchains in the former
+application ID remain supported. The MCP name and primary CLI are
+`kernova-slides`; `slideforge` remains a CLI alias. Existing toolchains in the former
 `SlideForge` data directory are detected. These names are retained only where
 needed for project, installation, or integration compatibility.
 Brand assets are generated reproducibly with `npm run brand:generate`.

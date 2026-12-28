@@ -8,7 +8,7 @@ export async function createKernovaMcp(projectPath: string): Promise<{
   close(): Promise<void>;
 }> {
   const server = new McpServer({
-    name: 'slideforge',
+    name: 'kernova-slides',
     version: '1.0.5',
     title: 'Kernova Slides',
     description: 'Kernova Slides project tools for source-based STEM presentations.',

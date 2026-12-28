@@ -98,7 +98,7 @@ try {
       '',
       'class ToolchainSmoke(Scene):',
       '    def construct(self):',
-      '              title = Text("Kernova Slides smoke", font_size=42)',
+      '        title = Text("Kernova Slides smoke", font_size=42)',
       '        formula = MathTex(r"E=mc^2", font_size=48)',
       '        content = VGroup(title, formula).arrange(direction=DOWN)',
       '        self.play(Write(content), run_time=0.5)',
