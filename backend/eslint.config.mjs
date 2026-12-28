@@ -14,7 +14,7 @@ export default tseslint.config(
   },
   {
     files: ['src/**/*.ts'],
-    ignores: ['src/core/node-file-system.ts', 'src/documents/pos.ts', 'src/documents/session.ts'],
+    ignores: ['src/core/node-file-system.ts', 'src/core/project-trust.ts', 'src/documents/pos.ts', 'src/documents/session.ts'],
     rules: {
       'no-restricted-imports': ['error', {
         patterns: [{

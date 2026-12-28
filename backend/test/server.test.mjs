@@ -11,6 +11,8 @@ import addFormats from 'ajv-formats';
 import { parse as parseYaml } from 'yaml';
 import { createServer } from '../.build/server/app.js';
 import { EventHub } from '../.build/server/event-hub.js';
+import { savePos } from '../.build/documents/pos.js';
+import { projectTrustKey, trustProject } from '../.build/core/project-trust.js';
 
 const repositoryRoot = fileURLToPath(new URL('../../', import.meta.url));
 const openApi = parseYaml(await readFile(path.join(repositoryRoot, 'contract/openapi.yaml'), 'utf8'));
@@ -335,6 +337,41 @@ test('rejects foreign Host headers and cross-origin writes', async (t) => {
       assert.notEqual(await status(method, origin ? { origin } : {}), 403, `${method} ${origin}`);
     }
   }
+});
+
+test('real builds require approval for each project, and a saved approved package stays approved', async (t) => {
+  const temporary = await mkdtemp(path.join(os.tmpdir(), 'kernova-trust-'));
+  const previousTrustFile = process.env.KERNOVA_TRUST_FILE;
+  process.env.KERNOVA_TRUST_FILE = path.join(temporary, 'trusted.json');
+  const app = await createServer({ logger: false, builderMode: 'real', detectTools: async () => noTools });
+  t.after(async () => {
+    await app.close();
+    if (previousTrustFile === undefined) delete process.env.KERNOVA_TRUST_FILE;
+    else process.env.KERNOVA_TRUST_FILE = previousTrustFile;
+    await rm(temporary, { recursive: true, force: true });
+  });
+  const archive = path.join(temporary, 'received.pos');
+  await savePos(path.join(repositoryRoot, 'fixtures/demo-lecture'), archive);
+  const post = (url, payload) => app.inject({ method: 'POST', url, payload });
+  const build = () => post('/api/builds', { scope: 'all' });
+
+  assert.equal((await post('/api/project/open', { path: archive })).statusCode, 200);
+  const refused = await build();
+  assert.equal(refused.statusCode, 403);
+  assert.equal(refused.json().error.code, 'PROJECT_UNTRUSTED');
+
+  await trustProject(await projectTrustKey(archive));
+  assert.equal((await build()).statusCode, 202);
+  assert.equal((await post('/api/project/package', {})).statusCode, 200);
+  assert.equal((await build()).statusCode, 202);
+
+  const created = path.join(temporary, 'mine');
+  assert.equal((await post('/api/project/create', { path: created, title: 'Mine' })).statusCode, 201);
+  assert.equal((await build()).statusCode, 202);
+
+  const exported = path.join(temporary, 'mine.pos');
+  assert.equal((await post('/api/project/package', { path: exported })).statusCode, 200);
+  assert.equal((await build()).statusCode, 202);
 });
 
 test('health reports toolchain and selects mock mode when tools are missing', async (t) => {

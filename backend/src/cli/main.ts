@@ -1,5 +1,6 @@
 #!/usr/bin/env node
 import { resolve } from 'node:path';
+import { projectTrustKey, trustProject } from '../core/project-trust.js';
 import { createServer } from '../server/app.js';
 import { savePos } from '../documents/pos.js';
 import { inspectOrUnpackPos, isPosPath } from '../documents/session.js';
@@ -23,13 +24,18 @@ async function packageCommand(action?: string, source?: string, target?: string)
 
 async function main(args: string[]): Promise<void> {
   const [command, projectPath, ...rest] = args;
+  if (command === 'trust' && projectPath && rest.length === 0) {
+    await trustProject(await projectTrustKey(resolve(projectPath)));
+    process.stdout.write(`Trusted for real builds: ${resolve(projectPath)}\n`);
+    return;
+  }
   if (command === 'pos') {
     if (rest.length > 2) throw new Error('Unexpected argument to kernova-slides pos.');
     await packageCommand(projectPath, rest[0], rest[1]);
     return;
   }
   if (!projectPath || rest.length > 0 || (command !== 'serve' && command !== 'mcp')) {
-    throw new Error('Usage: kernova-slides serve|mcp <projectPath>');
+    throw new Error('Usage: kernova-slides serve|mcp|trust <projectPath>');
   }
   if (command === 'mcp') {
     if (isPosPath(projectPath)) {
@@ -54,6 +60,10 @@ async function main(args: string[]): Promise<void> {
     throw new Error('SLIDEFORGE_PORT must be an integer between 1 and 65535.');
   }
   const host = process.env.SLIDEFORGE_HOST ?? '127.0.0.1';
+  // The API has no authentication, so it must never be reachable from another machine.
+  if (!['127.0.0.1', '::1', 'localhost'].includes(host)) {
+    throw new Error('SLIDEFORGE_HOST must be 127.0.0.1, ::1 or localhost.');
+  }
   const app = await createServer({ projectPath: resolve(projectPath) });
   const address = await app.listen({ host, port }).catch(async (error: unknown) => {
     await app.close();

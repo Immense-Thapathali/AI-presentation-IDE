@@ -22,6 +22,30 @@ No new major features were started.
   path prefixes containing colons and resolves them against the project; a
   regression test covers extended-length Windows paths.
 
+- **Opened file replaced by slide 1:** the source editor loads lazily, and on
+  mounting it switched back to the selected slide, overriding a file already
+  opened (for example from project search). This is the likely cause of the
+  intermittent Windows browser failures. It now keeps the opened file.
+- **Unapproved project code (security):** real builds ran a project's
+  Python/Manim/LaTeX without consent. Real builds now require project approval.
+- **Unauthenticated network exposure (security):** the server could bind beyond
+  loopback without authentication. It is now loopback-only.
+- **Oversized inserted images:** images overflowed the slide. Inserted snippets
+  are now size-bounded in Beamer and Typst.
+- **Saved talk refused to build:** saving a trusted folder as `.pos` did not
+  carry its approval. It now does.
+- **Tests touched real user data:** backend tests wrote to the developer's trust
+  store. They now use a temporary file.
+
+## End-to-end workflow test
+
+Run on Linux, one slide per engine: create, edit, import an image, real build,
+preview, PDF export, save `.pos`, open another project, reopen, rebuild. Beamer
+was driven through the UI (including a server restart); Typst through the HTTP
+API. Both passed. An unapproved `.pos` was refused with a visible message. This
+used system TeX and a hand-assembled toolchain, not the managed download, and
+did not cover presenting, video slides or Windows/macOS.
+
 ## Branding changes
 
 - Updated the visible app name, welcome/workspace labels, errors, MCP
@@ -41,8 +65,8 @@ No new major features were started.
 ## Integration findings
 
 - **Real builds are not sandboxed.** Trusted project Python/LaTeX sources run
-  with the current user's permissions. Do not enable real builds for
-  untrusted decks.
+  with the current user's permissions. Approval is consent, not isolation; do
+  not approve untrusted decks.
 - **Mock output is not a real render.** The app labels mock builds; the
   packaged desktop app is intentionally mock-only and does not include the
   managed multi-gigabyte toolchain.

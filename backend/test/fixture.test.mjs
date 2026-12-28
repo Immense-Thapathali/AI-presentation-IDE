@@ -8,6 +8,7 @@ import { ProjectService } from '../.build/core/project-service.js';
 import { videoSceneSourceHash } from '../.build/core/video-verification.js';
 
 const root = fileURLToPath(new URL('../../fixtures/demo-lecture/', import.meta.url));
+process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
 test('demo lecture has six ordered slides with source files separated from build output', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'slideforge.json'), 'utf8'));

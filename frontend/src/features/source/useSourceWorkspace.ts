@@ -50,7 +50,9 @@ interface SourceState {
   tree: FileNode | null
   treeLoading: boolean
   message: string | null
+  followedSlideId: SlideId | null
   openFile: (target: SourceFileTarget) => Promise<void>
+  followSlide: (slide: SlideSummary) => void
   closeFile: (path: string) => void
   setActive: (path: string) => void
   setContent: (path: string, content: string) => void
@@ -95,6 +97,15 @@ export const useSourceStore = create<SourceState>((set, get) => ({
   tree: null,
   treeLoading: false,
   message: null,
+  followedSlideId: null,
+  followSlide(slide) {
+    const { activePath, followedSlideId, openPaths, openFile } = get()
+    set({ followedSlideId: slide.id })
+    // The editor loads lazily: a file opened before it mounted stays active.
+    if (activePath && (followedSlideId ?? slide.id) === slide.id) return
+    if (!openPaths.some((path) => path.startsWith(`slides/${slide.id}/`)))
+      void openFile({ path: primaryFile(slide) })
+  },
   async openFile({ path, line, column }) {
     const generation = projectGeneration
     const state = get()
@@ -420,6 +431,7 @@ useWorkspaceStore.subscribe((next, previous) => {
     tree: null,
     treeLoading: false,
     message: null,
+    followedSlideId: null,
   })
 })
 

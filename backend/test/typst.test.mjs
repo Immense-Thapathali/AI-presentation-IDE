@@ -21,6 +21,7 @@ import { TYPST_REQUIRED_PACKAGES, TYPST_VERSION } from '../.build/engines/typst-
 import { openPos, savePos } from '../.build/documents/pos.js';
 
 const root = fileURLToPath(new URL('../../', import.meta.url));
+process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 const missing = { found: false, state: 'missing', version: null, path: null, error: null };
 const noTools = { latex: missing, python: missing, manim: missing, ffmpeg: missing, typst: missing };
 
