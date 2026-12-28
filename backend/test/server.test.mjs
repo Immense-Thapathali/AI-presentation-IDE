@@ -341,11 +341,13 @@ test('rejects foreign Host headers and cross-origin writes', async (t) => {
 
 test('real builds require approval for each project, and a saved approved package stays approved', async (t) => {
   const temporary = await mkdtemp(path.join(os.tmpdir(), 'kernova-trust-'));
+  const previousTrustFile = process.env.KERNOVA_TRUST_FILE;
   process.env.KERNOVA_TRUST_FILE = path.join(temporary, 'trusted.json');
   const app = await createServer({ logger: false, builderMode: 'real', detectTools: async () => noTools });
   t.after(async () => {
     await app.close();
-    delete process.env.KERNOVA_TRUST_FILE;
+    if (previousTrustFile === undefined) delete process.env.KERNOVA_TRUST_FILE;
+    else process.env.KERNOVA_TRUST_FILE = previousTrustFile;
     await rm(temporary, { recursive: true, force: true });
   });
   const archive = path.join(temporary, 'received.pos');
@@ -365,6 +367,10 @@ test('real builds require approval for each project, and a saved approved packag
 
   const created = path.join(temporary, 'mine');
   assert.equal((await post('/api/project/create', { path: created, title: 'Mine' })).statusCode, 201);
+  assert.equal((await build()).statusCode, 202);
+
+  const exported = path.join(temporary, 'mine.pos');
+  assert.equal((await post('/api/project/package', { path: exported })).statusCode, 200);
   assert.equal((await build()).statusCode, 202);
 });
 

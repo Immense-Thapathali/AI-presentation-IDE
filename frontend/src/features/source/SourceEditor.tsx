@@ -184,8 +184,8 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
             }
             const insert =
               engine === 'beamer'
-                ? `\\includegraphics{${asset.path}}`
-                : `#image("/${asset.path}")`
+                ? `\\includegraphics[width=\\linewidth,height=0.5\\textheight,keepaspectratio]{${asset.path}}`
+                : `#image("/${asset.path}", width: 100%, height: 50%, fit: "contain")`
             const at = pending.at
             editor.dispatch({
               changes: { from: at, insert },

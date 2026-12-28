@@ -427,8 +427,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     }
     return reply.send(await documents.serialize(async () => {
       const { document } = requireProject();
-      // Saving rewrites the package, so an approved document stays approved.
-      const trusted = document.package !== null && await isProjectTrusted(await documentTrustKey(document));
+      // Saving writes this project's own contents, so approval carries over to the package.
+      const trusted = await isProjectTrusted(await documentTrustKey(document));
       const status = await documents.save(document, path);
       if (trusted) await trustProject(await documentTrustKey(document));
       return status;

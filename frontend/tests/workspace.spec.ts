@@ -211,8 +211,10 @@ test('drops and pastes images at the Beamer editor cursor without intercepting t
       new DragEvent('drop', { bubbles: true, cancelable: true, dataTransfer }),
     )
   })
+  const figure = (path: string) =>
+    `\\includegraphics[width=\\linewidth,height=0.5\\textheight,keepaspectratio]{${path}}`
   await expect(editor).toHaveText(
-    'before\\includegraphics{assets/dropped-plot.png} after',
+    `before${figure('assets/dropped-plot.png')} after`,
   )
 
   await editor.evaluate((element) => {
@@ -230,7 +232,7 @@ test('drops and pastes images at the Beamer editor cursor without intercepting t
     )
   })
   await expect(editor).toHaveText(
-    'before\\includegraphics{assets/dropped-plot.png}\\includegraphics{assets/pasted.png} after',
+    `before${figure('assets/dropped-plot.png')}${figure('assets/pasted.png')} after`,
   )
   await editor.evaluate((element) => {
     const clipboardData = new DataTransfer()
@@ -244,7 +246,7 @@ test('drops and pastes images at the Beamer editor cursor without intercepting t
     )
   })
   await expect(editor).toHaveText(
-    'before\\includegraphics{assets/dropped-plot.png}\\includegraphics{assets/pasted.png} pasted text after',
+    `before${figure('assets/dropped-plot.png')}${figure('assets/pasted.png')} pasted text after`,
   )
 })
 
@@ -272,7 +274,9 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-'),
   })
-  await expect(editor).toContainText('#image("/assets/picked-figure.pdf")')
+  await expect(editor).toContainText(
+    '#image("/assets/picked-figure.pdf", width: 100%, height: 50%, fit: "contain")',
+  )
   await page.getByRole('tab', { name: 'Files' }).click()
   await page.getByRole('button', { name: 'assets', exact: true }).click()
   await expect(
