@@ -39,10 +39,19 @@ PDFs except as an optional placeholder page.
 - `GET /api/files/search` searches saved project text with the same path guards
   and scan limits as MCP `search_files`. Results include a one-based line and
   UTF-16 column for each match.
-- Binary image import uses `POST /api/assets` with `application/octet-stream`
-  and a `filename` query parameter. The route has its own 8 MiB limit and
-  verifies PNG, JPEG and PDF signatures against the extension. A sanitized
-  name is created atomically under `assets/`; collisions are rejected.
+- Binary asset import uses `POST /api/assets` with
+  `application/octet-stream`, a `filename` query parameter and, for video,
+  `X-Asset-Mime-Type`. Images and PDFs are limited to 8 MiB; MP4/WebM videos
+  are limited to 64 MiB. Extension, declared MIME and file signature are
+  checked; sanitized names are created atomically under `assets/` and
+  collisions are rejected.
+- Imported videos are version-1 video slides with optional `media` and
+  `poster` project-relative asset paths. Existing video slides without those
+  fields remain Manim slides. `GET /api/slides/{id}/media` serves an imported
+  video with byte-range support; `GET /api/slides/{id}/poster` serves its
+  imported PNG poster.
+- The UTF-8 `/api/files` route rejects binary image, PDF and video asset paths
+  with `BINARY_FILE`.
 - Errors use `{ "error": { "code": "...", "message": "...", "details": {} } }`.
 - `GET /api/slides/{id}/source-location` maps a click on a real Beamer preview
   (PDF points from the top-left) to a project file and line using SyncTeX.
@@ -83,7 +92,8 @@ they must not provide arbitrary filesystem access.
 - `read_file`
 - `write_file`
 - `edit_file` (unique exact-text replacement guarded by required SHA-256)
-- `add_asset` (bounded image/diagram import with MIME, extension and content validation)
+- `add_asset` (bounded image/diagram/video import with MIME, extension and
+  content validation)
 - `search_files` (bounded literal search of project text)
 - `list_checkpoints`
 - `restore_checkpoint` (explicit confirmation; writes a safety checkpoint first)

@@ -67,8 +67,22 @@ export function buildDeck(
   slides: readonly SlideSummary[],
   outputs: ReadonlyMap<string, BuildCheck>,
   artifactUrl: ArtifactResolver,
+  importedUrl?: (id: string, kind: 'media' | 'poster') => string,
 ): BuiltSlide[] {
-  return slides.flatMap<BuiltSlide>(({ id, title }) => {
+  return slides.flatMap<BuiltSlide>(({ id, title, type, videoSource }) => {
+    if (type === 'video' && videoSource === 'imported') {
+      if (!importedUrl) return []
+      return [
+        {
+          id,
+          title,
+          type: 'video',
+          url: importedUrl(id, 'media'),
+          poster: importedUrl(id, 'poster'),
+          mock: false,
+        },
+      ]
+    }
     const output = outputs.get(id)
     if (!output || output === 'unavailable') return []
     const url = (file: string) =>

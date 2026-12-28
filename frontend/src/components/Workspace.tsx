@@ -332,6 +332,14 @@ export function Workspace() {
   const build = useCallback(
     (id: string | null) => {
       if (busy || buildUnavailable || actionPending.current || !project) return
+      if (
+        id &&
+        project.slides.find((slide) => slide.id === id)?.videoSource ===
+          'imported'
+      ) {
+        setNotice('Imported video slides are ready without a Manim build.')
+        return
+      }
       if (dirty) {
         setNotice('Save your changes before building.')
         return
@@ -478,6 +486,11 @@ export function Workspace() {
         busy={busy || buildUnavailable}
         diagnosticCount={selectedId ? diagnostics[selectedId]?.length : 0}
         resolveArtifact={(id, file) => api.artifactUrl(id, file)}
+        resolveImportedVideo={(id, kind) =>
+          kind === 'media'
+            ? api.importedVideoUrl(id)
+            : api.importedVideoPosterUrl(id)
+        }
         onShowDiagnostics={() => showConsole('problems')}
         onBuild={(id) => build(id)}
         onRenderVideo={renderVideo}
@@ -486,9 +499,10 @@ export function Workspace() {
         onLocateSource={(id, point) => void locateSource(id, point)}
         onNotice={setNotice}
       />
-      {output && output !== 'unavailable' && output.type === 'video' && (
+      {selected?.videoSource === 'imported' ||
+      (output && output !== 'unavailable' && output.type === 'video') ? (
         <VideoCaption key={selectedId} slide={selected} />
-      )}
+      ) : null}
     </div>
   )
   const openPresentation = () => setPreflight(true)
@@ -758,7 +772,12 @@ export function Workspace() {
               {(description) => (
                 <Button
                   className="build-slide"
-                  disabled={!selectedId || busy || buildUnavailable}
+                  disabled={
+                    !selectedId ||
+                    selected?.videoSource === 'imported' ||
+                    busy ||
+                    buildUnavailable
+                  }
                   onClick={() => build(selectedId)}
                   aria-label="Build slide"
                   {...description}

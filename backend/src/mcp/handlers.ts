@@ -12,7 +12,7 @@ import { requireRealBuilderTools } from '../builders/real-builder.js';
 import { directoryTrustKey, isNewOrEmptyDirectory, trustProject } from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
-import { deckEngine, latexCompiler } from '../core/model.js';
+import { deckEngine, isImportedVideoSlide, latexCompiler } from '../core/model.js';
 import type { DeckEngine, LatexCompiler } from '../core/model.js';
 import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import { getEngine } from '../engines/index.js';
@@ -135,6 +135,7 @@ class PathMutationQueue {
 }
 
 const MAX_ASSET_BYTES = 8 * 1024 * 1024;
+const MAX_VIDEO_ASSET_BYTES = 64 * 1024 * 1024;
 
 function validUtf8(bytes: Buffer): string | null {
   const text = bytes.toString('utf8');
@@ -149,12 +150,18 @@ function validateAsset(path: string, mimeType: string, content: Buffer): void {
     jpeg: 'image/jpeg',
     webp: 'image/webp',
     svg: 'image/svg+xml',
+    mp4: 'video/mp4',
+    webm: 'video/webm',
   }[extension];
   if (expected !== mimeType) {
     throw new ProjectError('ASSET_INVALID', 'The asset MIME type must match its file extension.');
   }
-  if (content.byteLength === 0 || content.byteLength > MAX_ASSET_BYTES) {
-    throw new ProjectError('ASSET_TOO_LARGE', 'Assets must be between 1 byte and 8 MB.');
+  const video = mimeType === 'video/mp4' || mimeType === 'video/webm';
+  if (content.byteLength === 0 || content.byteLength > (video ? MAX_VIDEO_ASSET_BYTES : MAX_ASSET_BYTES)) {
+    throw new ProjectError(
+      'ASSET_TOO_LARGE',
+      `Assets must be between 1 byte and ${video ? 64 : 8} MB.`,
+    );
   }
 
   if (mimeType === 'image/png') {
@@ -175,6 +182,21 @@ function validateAsset(path: string, mimeType: string, content: Buffer): void {
       content.toString('ascii', 8, 12) !== 'WEBP'
     ) {
       throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid WebP signature.');
+    }
+    return;
+  }
+  if (mimeType === 'video/mp4') {
+    if (
+      content.byteLength < 12 ||
+      content.toString('ascii', 4, 8) !== 'ftyp'
+    ) {
+      throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid MP4 container.');
+    }
+    return;
+  }
+  if (mimeType === 'video/webm') {
+    if (!content.subarray(0, 4).equals(Buffer.from([0x1a, 0x45, 0xdf, 0xa3]))) {
+      throw new ProjectError('ASSET_INVALID', 'The file does not contain a valid WebM container.');
     }
     return;
   }
@@ -264,7 +286,8 @@ export async function createMcpContext(
     validateSlideId(slideId);
     if (file === 'slide.json') {
       const slide = parseSlideMetadata(content, slideId);
-      if (slide.type === 'video' && slide.verifiedSourceHash !== null &&
+      if (slide.type === 'video' && !isImportedVideoSlide(slide) &&
+        slide.verifiedSourceHash !== null &&
         !(await context.store.exists(`slides/${slideId}/${slide.scene}`))) {
         throw new ProjectError('INVALID_SLIDE', `Slide ${slideId} source file is missing: ${slide.scene}`);
       }
@@ -272,7 +295,8 @@ export async function createMcpContext(
     }
     if (!(await context.store.exists(`slides/${slideId}/slide.json`))) return undefined;
     const slide = await context.project.readSlide(slideId);
-    return slide.type === 'video' && file === slide.scene ? slideId : undefined;
+    return slide.type === 'video' && !isImportedVideoSlide(slide) &&
+      file === slide.scene ? slideId : undefined;
   };
 
   const register = <Args extends z.ZodObject<z.ZodRawShape>>(
@@ -509,7 +533,7 @@ export async function createMcpContext(
     });
   });
 
-  register('add_asset', 'Import a new bounded PNG, JPEG, WebP or self-contained SVG asset into the project. Content must be base64, its MIME type must match the extension, and existing files are never overwritten. Maximum decoded size: 8 MB. Errors: ASSET_INVALID, ASSET_TOO_LARGE, ASSET_EXISTS or INVALID_PATH.', schemas.addAssetSchema, async ({ path, mimeType, contentBase64 }) => {
+  register('add_asset', 'Import a new bounded PNG, JPEG, WebP, self-contained SVG, MP4 or WebM asset into the project. Content must be base64, its MIME type must match the extension, and existing files are never overwritten. Maximum decoded size: 8 MB for images or 64 MB for video. Errors: ASSET_INVALID, ASSET_TOO_LARGE, ASSET_EXISTS or INVALID_PATH.', schemas.addAssetSchema, async ({ path, mimeType, contentBase64 }) => {
     const safe = normalizeProjectPath(path);
     if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be written through file tools.');
     const bytes = Buffer.from(contentBase64, 'base64');
@@ -561,8 +585,23 @@ export async function createMcpContext(
     };
   });
 
-  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Optionally seed a text slide with a layout for the deck engine. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
-    const slide = await context.slides.create(args.type, args.title, args.afterId, args.layout);
+  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Optionally seed a text slide with a layout, or create an imported video slide from existing mediaPath and posterPath assets. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
+    if ((args.mediaPath === undefined) !== (args.posterPath === undefined)) {
+      throw new ProjectError(
+        'INVALID_SLIDE',
+        'Imported videos require both mediaPath and posterPath.',
+      );
+    }
+    const imported = args.mediaPath && args.posterPath
+      ? { mediaPath: args.mediaPath, posterPath: args.posterPath }
+      : undefined;
+    const slide = await context.slides.create(
+      args.type,
+      args.title,
+      args.afterId,
+      args.layout,
+      imported,
+    );
     return { slide, summary: `Created slide ${slide.id}.` };
   });
 

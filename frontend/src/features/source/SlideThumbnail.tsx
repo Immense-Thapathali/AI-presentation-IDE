@@ -19,11 +19,16 @@ export function SlideThumbnail({
   const hasOutput =
     slide.type === 'text'
       ? Boolean(slide.pageCount)
-      : Boolean(buildId) || slide.status === 'ready'
+      : slide.videoSource === 'imported' ||
+        Boolean(buildId) ||
+        slide.status === 'ready'
   const file = slide.type === 'text' ? 'slide.pdf' : 'poster.png'
-  const url = hasOutput
-    ? withVersion(api.artifactUrl(slide.id, file), buildId)
-    : null
+  const url =
+    slide.videoSource === 'imported'
+      ? api.importedVideoPosterUrl(slide.id)
+      : hasOutput
+        ? withVersion(api.artifactUrl(slide.id, file), buildId)
+        : null
 
   const showOutput = hasOutput && !failed
 

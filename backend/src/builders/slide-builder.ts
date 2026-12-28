@@ -1,6 +1,6 @@
 import { parseBuildDiagnostics } from '../core/build-diagnostics.js';
 import { assembleDeck } from '../core/deck-assembler.js';
-import type { LatexCompiler } from '../core/model.js';
+import { isImportedVideoSlide, type LatexCompiler } from '../core/model.js';
 import type { ProjectStore } from '../core/project-store.js';
 import type { SlideBuilder, SlideEngine } from '../engines/types.js';
 import { MockBuilder } from './mock-builder.js';
@@ -27,6 +27,9 @@ export function createSlideBuilder(options: {
     engine,
     mode,
     async buildSlide(slide, quality, inputHash, context) {
+      if (isImportedVideoSlide(slide)) {
+        throw new Error('Imported video slides do not use a slide builder.');
+      }
       let metadata;
       if (mode === 'mock') {
         const mock = new MockBuilder(store);

@@ -22,10 +22,14 @@ import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import type { ProjectStore } from '../core/project-store.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
-import { LATEX_COMPILERS } from '../core/model.js';
+import { isImportedVideoSlide, LATEX_COMPILERS } from '../core/model.js';
 import type { DeckEngine, JobQuality, LatexCompiler, SlidePatch, SlideType } from '../core/model.js';
 import { normalizeProjectPath, validateSlideId } from '../core/path-safety.js';
-import { importAsset, isBinaryAssetPath, MAX_ASSET_BYTES } from '../core/asset-import.js';
+import {
+  importAsset,
+  isBinaryAssetPath,
+  MAX_ASSET_UPLOAD_BYTES,
+} from '../core/asset-import.js';
 import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
 import { EventHub, type EventName } from './event-hub.js';
 import { HttpError, recordBody, requestError } from './http-error.js';
@@ -99,6 +103,8 @@ function projectErrorStatus(error: ProjectError): number {
     case 'ASSET_EXISTS':
     case 'VIDEO_NOT_VERIFIED':
       return 409;
+    case 'ASSET_TOO_LARGE':
+      return 413;
     case 'NOT_RENDERED':
     case 'WRITE_FORBIDDEN':
     case 'BINARY_FILE':
@@ -186,6 +192,7 @@ function contentType(path: string): string {
     case '.json': return 'application/json; charset=utf-8';
     case '.png': return 'image/png';
     case '.mp4': return 'video/mp4';
+    case '.webm': return 'video/webm';
     default: return 'application/octet-stream';
   }
 }
@@ -213,6 +220,7 @@ function parseByteRange(value: string, length: number): [number, number] | null 
     start = Number(match[1]);
     end = match[2] ? Number(match[2]) : length - 1;
     if (!Number.isSafeInteger(start) || !Number.isSafeInteger(end) || start >= length) return null;
+    if (end < start) return null;
     end = Math.min(end, length - 1);
   }
 
@@ -554,9 +562,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       const metadata = parseSlideMetadata(content, id);
       const sourceFiles = metadata.type === 'text'
         ? [metadata.source, metadata.override].filter((source) => source !== null)
-        : [metadata.scene];
+        : isImportedVideoSlide(metadata) ? [metadata.media, metadata.poster] : [metadata.scene];
       for (const source of sourceFiles) {
-        if (!(await opened.store.exists(`slides/${id}/${source}`))) {
+        const path = isImportedVideoSlide(metadata) ? source : `slides/${id}/${source}`;
+        if (!(await opened.store.exists(path))) {
           throw new ProjectError('INVALID_SLIDE', `Slide ${id} source file is missing: ${source}`);
         }
       }
@@ -569,6 +578,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       const slide = await opened.project.readSlide(slideFileMatch[1] ?? '');
       if (
         slide.type === 'video' &&
+        !isImportedVideoSlide(slide) &&
         (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
       ) {
         await opened.slides.resetVerification(slide.id);
@@ -616,13 +626,17 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       done(null, body);
     });
     assets.post<{ Querystring: { filename?: string } }>('/api/assets', {
-      bodyLimit: MAX_ASSET_BYTES,
+      bodyLimit: MAX_ASSET_UPLOAD_BYTES,
     }, async (request, reply) => {
       const opened = requireProject();
       if (typeof request.query.filename !== 'string' || !Buffer.isBuffer(request.body)) {
         requestError('An upload requires a filename and an application/octet-stream body.');
       }
-      const asset = await importAsset(opened.store, request.query.filename, request.body);
+      const mimeType = request.headers['x-asset-mime-type'];
+      if (mimeType !== undefined && typeof mimeType !== 'string') {
+        requestError('X-Asset-Mime-Type must be a single MIME type.');
+      }
+      const asset = await importAsset(opened.store, request.query.filename, request.body, mimeType);
       emit(events, 'file.changed', { path: asset.path, origin: 'app' });
       await opened.builds.refreshStatuses();
       return reply.code(201).send(asset);
@@ -631,15 +645,31 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.post('/api/slides', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['type', 'title', 'afterId', 'layout'], ['type', 'title']);
+    const body = recordBody(
+      request.body,
+      ['type', 'title', 'afterId', 'layout', 'mediaPath', 'posterPath'],
+      ['type', 'title'],
+    );
     if (
       (body.type !== 'text' && body.type !== 'video') ||
       typeof body.title !== 'string' ||
-      (body.afterId !== undefined && body.afterId !== null && typeof body.afterId !== 'string')
+      (body.afterId !== undefined && body.afterId !== null && typeof body.afterId !== 'string') ||
+      (body.mediaPath !== undefined && typeof body.mediaPath !== 'string') ||
+      (body.posterPath !== undefined && typeof body.posterPath !== 'string') ||
+      ((body.mediaPath === undefined) !== (body.posterPath === undefined))
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
     }
-    const slide = await opened.slides.create(body.type as SlideType, body.title, body.afterId ?? undefined, body.layout);
+    const imported = typeof body.mediaPath === 'string' && typeof body.posterPath === 'string'
+      ? { mediaPath: body.mediaPath, posterPath: body.posterPath }
+      : undefined;
+    const slide = await opened.slides.create(
+      body.type as SlideType,
+      body.title,
+      body.afterId ?? undefined,
+      body.layout,
+      imported,
+    );
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
@@ -650,6 +680,55 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const slide = await opened.slides.duplicate(request.params.id);
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
     return reply.code(201).send(slide);
+  });
+
+  app.get<{ Params: { id: string } }>('/api/slides/:id/media', async (request, reply) => {
+    const opened = requireProject();
+    const slide = await opened.project.readSlide(validateSlideId(request.params.id));
+    if (!isImportedVideoSlide(slide)) {
+      throw new ProjectError('OUTPUT_MISSING', 'This slide has no imported video asset.');
+    }
+    const bytes = Buffer.from(await opened.store.readBinary(slide.media));
+    const type = contentType(slide.media);
+    const etag = `"${createHash('sha256').update(bytes).digest('hex')}"`;
+    const range = request.headers.range;
+    reply
+      .type(type)
+      .header('Accept-Ranges', 'bytes')
+      .header('Cache-Control', 'private, no-cache')
+      .header('ETag', etag)
+      .header('X-Content-Type-Options', 'nosniff');
+    if (range === undefined && matchesIfNoneMatch(request.headers['if-none-match'], etag)) {
+      return reply.code(304).send();
+    }
+    if (range !== undefined) {
+      const bounds = parseByteRange(range, bytes.length);
+      if (!bounds) {
+        return reply.code(416).header('Content-Range', `bytes */${bytes.length}`).send();
+      }
+      const [start, end] = bounds;
+      const body = bytes.subarray(start, end + 1);
+      return reply
+        .code(206)
+        .header('Content-Range', `bytes ${start}-${end}/${bytes.length}`)
+        .header('Content-Length', body.length)
+        .send(body);
+    }
+    return reply.header('Content-Length', bytes.length).send(bytes);
+  });
+
+  app.get<{ Params: { id: string } }>('/api/slides/:id/poster', async (request, reply) => {
+    const opened = requireProject();
+    const slide = await opened.project.readSlide(validateSlideId(request.params.id));
+    if (!isImportedVideoSlide(slide)) {
+      throw new ProjectError('OUTPUT_MISSING', 'This slide has no imported video poster.');
+    }
+    const bytes = Buffer.from(await opened.store.readBinary(slide.poster));
+    return reply
+      .type('image/png')
+      .header('Cache-Control', 'private, no-cache')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(bytes);
   });
 
   app.patch<{ Params: { id: string } }>('/api/slides/:id', async (request, reply) => {

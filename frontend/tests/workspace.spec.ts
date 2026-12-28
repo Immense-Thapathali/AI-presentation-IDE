@@ -1,4 +1,5 @@
 import { test, expect, type Page } from '@playwright/test'
+import { readFile } from 'node:fs/promises'
 
 async function openWorkspace(page: Page) {
   await page.goto('/workspace')
@@ -274,6 +275,7 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
     mimeType: 'application/pdf',
     buffer: Buffer.from('%PDF-'),
   })
+
   await expect(editor).toContainText(
     '#image("/assets/picked-figure.pdf", width: 100%, height: 50%, fit: "contain")',
   )
@@ -282,6 +284,75 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
   await expect(
     page.getByRole('button', { name: 'picked-figure.pdf' }),
   ).toBeVisible()
+})
+
+test('drops a video into the navigator and creates an imported video slide', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const bytes = await readFile('src/assets/mock/mock-slide.mp4')
+  await page
+    .getByRole('button', { name: /Magnetic Flux/ })
+    .evaluate((element, data) => {
+      const transfer = new DataTransfer()
+      transfer.items.add(
+        new File([new Uint8Array(data)], 'Experiment.mp4', {
+          type: 'video/mp4',
+        }),
+      )
+      element.dispatchEvent(
+        new DragEvent('drop', {
+          bubbles: true,
+          cancelable: true,
+          dataTransfer: transfer,
+        }),
+      )
+    }, Array.from(bytes))
+  const imported = page.getByRole('button', { name: /Experiment/ })
+  await expect(imported).toBeVisible()
+  await expect(imported).toHaveAttribute('aria-current', 'true')
+  await expect(imported.getByLabel('Video slide')).toBeVisible()
+  await expect(imported.getByText('Ready')).toBeVisible()
+  await expect(page.getByTestId('preview-video-viewport')).toBeVisible()
+  await expect(
+    page.getByTestId('preview-video-viewport').locator('video'),
+  ).toBeVisible()
+  await expect(page.getByRole('button', { name: 'Build slide' })).toBeDisabled()
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Start in fullscreen' }).uncheck()
+  await page.getByRole('button', { name: /start presentation/i }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await expect(page.locator('.presenter-stage video')).toBeVisible()
+  await expect(page.locator('.presenter-stage video')).toHaveJSProperty(
+    'controls',
+    true,
+  )
+})
+
+test('drops a video into the editor and offers a following video slide', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const bytes = await readFile('src/assets/mock/mock-slide.mp4')
+  await page.locator('.cm-content').evaluate((element, data) => {
+    const transfer = new DataTransfer()
+    transfer.items.add(
+      new File([new Uint8Array(data)], 'Editor Clip.mp4', {
+        type: 'video/mp4',
+      }),
+    )
+    element.dispatchEvent(
+      new DragEvent('drop', {
+        bubbles: true,
+        cancelable: true,
+        dataTransfer: transfer,
+      }),
+    )
+  }, Array.from(bytes))
+  await expect(
+    page.getByRole('button', { name: /Editor Clip/ }),
+  ).toHaveAttribute('aria-current', 'true')
 })
 
 for (const engine of ['beamer', 'typst'] as const) {

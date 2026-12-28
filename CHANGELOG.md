@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Import MP4/WebM assets by dropping them on the slide navigator or editor.
+  Kernova Slides validates container signatures and MIME types, generates a PNG
+  poster, creates an ordinary video slide, preserves media in `.pos` files, and
+  uses the existing presenter player and PDF poster-placeholder export.
 - Rebrand the user-facing product as Kernova Slides, add the supplied geometric
   logo and application icons, and update web, desktop, export and documentation
   labels and npm workspace names. Preserve legacy project, MIME, MCP,

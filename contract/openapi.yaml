@@ -292,11 +292,12 @@ paths:
     post:
       tags: [Files]
       operationId: uploadAsset
-      summary: Import a slide image into the opened project
+      summary: Import a slide image or video asset into the opened project
       description: |
-        PNG, JPEG and PDF only. The filename extension must match the byte
-        signature. The server sanitizes a single basename and writes it below
-        assets/. An existing destination is never overwritten.
+        PNG, JPEG and PDF are limited to 8 MiB. MP4 and WebM are limited to
+        64 MiB and require a matching X-Asset-Mime-Type header. Extension,
+        declared MIME and file signature/container are validated. The server
+        sanitizes a single basename under assets/ and never overwrites.
       parameters:
         - name: filename
           in: query
@@ -305,6 +306,13 @@ paths:
             type: string
             minLength: 1
             maxLength: 255
+        - name: X-Asset-Mime-Type
+          in: header
+          required: false
+          description: Required for video; must match extension and container.
+          schema:
+            type: string
+            enum: [image/png, image/jpeg, application/pdf, video/mp4, video/webm]
       requestBody:
         required: true
         content:
@@ -312,7 +320,7 @@ paths:
             schema:
               type: string
               format: binary
-            description: Raw file bytes, at most 8 MiB (8388608 bytes).
+            description: Raw file bytes. Images/PDF max 8 MiB; video max 64 MiB.
       responses:
         '201':
           description: Imported asset
@@ -352,6 +360,12 @@ paths:
                   type: [string, 'null']
                 layout:
                   $ref: '#/components/schemas/SlideLayout'
+                mediaPath:
+                  type: string
+                  description: Imported video asset path; only valid for a video slide.
+                posterPath:
+                  type: string
+                  description: PNG poster asset path; required with mediaPath.
             example:
               type: text
               title: New concept
@@ -381,6 +395,50 @@ paths:
             application/json:
               schema:
                 $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/media:
+    get:
+      tags: [Slides]
+      operationId: getImportedVideo
+      summary: Stream the imported video for a video slide
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      responses:
+        '200':
+          description: MP4 or WebM asset
+          headers:
+            Accept-Ranges:
+              schema: { type: string, enum: [bytes] }
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+            video/webm:
+              schema: { type: string, format: binary }
+        '206':
+          description: Requested media byte range
+          content:
+            video/mp4:
+              schema: { type: string, format: binary }
+            video/webm:
+              schema: { type: string, format: binary }
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/slides/{id}/poster:
+    get:
+      tags: [Slides]
+      operationId: getImportedVideoPoster
+      summary: Get the imported video poster
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      responses:
+        '200':
+          description: PNG poster asset
+          content:
+            image/png:
+              schema: { type: string, format: binary }
         default:
           $ref: '#/components/responses/Error'
 
@@ -1182,6 +1240,10 @@ components:
           minimum: 0
         verified:
           type: [boolean, 'null']
+        videoSource:
+          type: string
+          enum: [manim, imported]
+          description: Present only for video slides; absent defaults to legacy Manim.
     PackageState:
       type: object
       additionalProperties: false

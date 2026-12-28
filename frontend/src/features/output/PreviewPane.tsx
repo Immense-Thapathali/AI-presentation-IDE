@@ -12,6 +12,7 @@ import {
 import type {
   DeckEngine,
   PagePoint,
+  SlideId,
   SlideSummary,
   VideoQuality,
 } from '../../api'
@@ -31,6 +32,7 @@ export interface PreviewPaneProps {
   output: BuildCheck
   checkingOutput?: boolean
   resolveArtifact?: ArtifactResolver
+  resolveImportedVideo?: (slideId: SlideId, kind: 'media' | 'poster') => string
   page?: number
   onPageChange?: (page: number) => void
   caption?: string
@@ -111,6 +113,7 @@ export function PreviewPane({
   output,
   checkingOutput = false,
   resolveArtifact = defaultArtifactUrl,
+  resolveImportedVideo,
   page,
   onPageChange,
   caption,
@@ -128,7 +131,18 @@ export function PreviewPane({
   const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
     null,
   )
-  const savedOutput = output === 'unavailable' ? null : output
+  const imported = slide?.videoSource === 'imported'
+  const savedOutput = imported
+    ? {
+        type: 'video' as const,
+        file: 'scene.low.mp4' as const,
+        quality: 'low' as const,
+        mock: false,
+        version: 'imported',
+      }
+    : output === 'unavailable'
+      ? null
+      : output
   const key = `${slide?.id}|${savedOutput?.version}|${slide?.status}`
   const loadError = failure?.key === key ? failure.error : null
 
@@ -226,10 +240,18 @@ export function PreviewPane({
   let poster: string | undefined
   let resolveError: Error | null = null
   try {
-    const url = (f: string) =>
-      withVersion(resolveArtifact(slide.id, f), savedOutput.version)
-    mediaUrl = url(savedOutput.file)
-    if (savedOutput.type === 'video') poster = url('poster.png')
+    if (imported) {
+      if (!resolveImportedVideo) {
+        throw new Error('Imported video URLs are unavailable.')
+      }
+      mediaUrl = resolveImportedVideo(slide.id, 'media')
+      poster = resolveImportedVideo(slide.id, 'poster')
+    } else {
+      const url = (f: string) =>
+        withVersion(resolveArtifact(slide.id, f), savedOutput.version)
+      mediaUrl = url(savedOutput.file)
+      if (savedOutput.type === 'video') poster = url('poster.png')
+    }
   } catch (e) {
     resolveError = e instanceof Error ? e : new Error(String(e))
   }
@@ -295,21 +317,27 @@ export function PreviewPane({
         </div>
         {caption ? <p className="output-caption">{caption}</p> : null}
         <div className="output-video-actions">
-          <Badge tone={quality === 'high' ? 'complete' : 'muted'}>
-            {quality === 'high' ? 'High quality' : 'Low quality'}
+          <Badge tone={imported || quality === 'high' ? 'complete' : 'muted'}>
+            {imported
+              ? 'Imported video'
+              : quality === 'high'
+                ? 'High quality'
+                : 'Low quality'}
           </Badge>
           {slide.status === 'ready' && slide.verified ? (
             <Badge tone="verified">Verified</Badge>
           ) : null}
           <span className="output-spacer" />
-          <Button
-            size="small"
-            disabled={busy || !onVerifyVideo || slide.status !== 'ready'}
-            onClick={() => onVerifyVideo?.(slide.id, !slide.verified)}
-          >
-            {slide.verified ? 'Unverify' : 'Mark verified'}
-          </Button>
-          {quality !== 'high' && (
+          {!imported && (
+            <Button
+              size="small"
+              disabled={busy || !onVerifyVideo || slide.status !== 'ready'}
+              onClick={() => onVerifyVideo?.(slide.id, !slide.verified)}
+            >
+              {slide.verified ? 'Unverify' : 'Mark verified'}
+            </Button>
+          )}
+          {!imported && quality !== 'high' && (
             <Button
               size="small"
               tone="primary"

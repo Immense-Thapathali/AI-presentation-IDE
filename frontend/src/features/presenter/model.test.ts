@@ -33,6 +33,34 @@ function built(
 }
 
 describe('presenter deck', () => {
+  it('uses imported video and poster endpoints without a build output', () => {
+    const resolve = vi.fn((id, kind) => `${id}/${kind}`)
+    const slides = buildDeck(
+      [
+        summary('imported', {
+          type: 'video',
+          videoSource: 'imported',
+          status: 'ready',
+          pageCount: null,
+          verified: null,
+        }),
+      ],
+      new Map(),
+      vi.fn(),
+      resolve,
+    )
+    expect(slides).toEqual([
+      {
+        id: 'imported',
+        title: 'imported',
+        type: 'video',
+        url: 'imported/media',
+        poster: 'imported/poster',
+        mock: false,
+      },
+    ])
+  })
+
   it('applies depth before selecting available outputs, retaining a previous PDF', () => {
     const summaries = [
       summary('core'),

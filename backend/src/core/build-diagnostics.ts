@@ -1,6 +1,7 @@
 import type { Diagnostic, DiagnosticSource, SlideMetadata } from './model.js';
 import type { ProjectStore } from './project-store.js';
 import { createDiagnostic } from './diagnostic-store.js';
+import { isImportedVideoSlide } from './model.js';
 
 const MAX_MESSAGE_LENGTH = 500;
 const MAX_SNIPPET_LENGTH = 240;
@@ -12,7 +13,11 @@ export async function parseBuildDiagnostics(
   textSource: 'latex' | 'typst' = 'latex',
 ): Promise<Diagnostic[]> {
   const source: DiagnosticSource = slide.type === 'text' ? textSource : 'manim';
-  const defaultFile = `slides/${slide.id}/${slide.type === 'text' ? slide.source : slide.scene}`;
+  const defaultFile = `slides/${slide.id}/${
+    slide.type === 'text'
+      ? slide.source
+      : isImportedVideoSlide(slide) ? 'slide.json' : slide.scene
+  }`;
   const lines = log.split(/\r?\n/);
   const diagnostics: Diagnostic[] = [];
   const seen = new Set<string>();

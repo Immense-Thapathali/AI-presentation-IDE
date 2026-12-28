@@ -8,6 +8,8 @@ export const slideCreateSchema = z.object({
   title: z.string().min(1),
   afterId: z.string().optional(),
   layout: z.enum(SLIDE_LAYOUTS).describe('Optional starter source for text slides only. Omit for a blank slide.').optional(),
+  mediaPath: z.string().optional(),
+  posterPath: z.string().optional(),
 });
 export const slideUpdateSchema = z.object({
   slideId: z.string().min(1),

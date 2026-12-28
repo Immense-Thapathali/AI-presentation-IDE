@@ -10,6 +10,7 @@ import * as yauzl from 'yauzl';
 import * as yazl from 'yazl';
 import { z } from 'zod';
 import { getEngine } from '../engines/index.js';
+import { isImportedVideoSlide } from '../core/model.js';
 import { deckEngine, latexCompiler } from '../core/model.js';
 import { TYPST_VERSION } from '../engines/typst-pins.js';
 import { managedToolchainVersion } from '../server/toolchain.js';
@@ -236,11 +237,20 @@ async function validateProject(workspace: string, parts: Part[]) {
     for (const id of project.slides) {
       const path = `slides/${id}`;
       const slide = parseSlideMetadata(await textFile(workspace, `${path}/slide.json`, files, MAX_MANIFEST), id);
-      if (slide.type === 'video') {
-        sources.add(`${path}/${slide.scene}`);
-      } else {
+      if (slide.type === 'text') {
         sources.add(`${path}/${slide.source}`);
         if (slide.override) sources.add(`${path}/${slide.override}`);
+      } else if (!isImportedVideoSlide(slide)) {
+        sources.add(`${path}/${slide.scene}`);
+      } else {
+        for (const asset of [slide.media, slide.poster]) {
+          if (!files.has(asset)) {
+            throw new PosError(
+              'POS_INVALID',
+              `Imported video asset is missing: ${asset}`,
+            );
+          }
+        }
       }
     }
     for (const { path } of parts) {

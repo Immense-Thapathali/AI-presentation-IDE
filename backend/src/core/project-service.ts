@@ -6,6 +6,7 @@ import type { ProjectStore } from './project-store.js';
 import { videoSceneSourceHash } from './video-verification.js';
 import { getEngine } from '../engines/index.js';
 import type { DeckEngine, LatexCompiler } from './model.js';
+import { isImportedVideoSlide } from './model.js';
 
 const manifestPath = 'slideforge.json';
 
@@ -26,7 +27,12 @@ export class ProjectService {
         depth: metadata.depth,
         status: 'never-built',
         pageCount: null,
-        verified: metadata.type === 'video' ? metadata.verified : null,
+        verified: metadata.type === 'video' && !isImportedVideoSlide(metadata)
+          ? metadata.verified
+          : null,
+        ...(metadata.type === 'video'
+          ? { videoSource: isImportedVideoSlide(metadata) ? 'imported' as const : 'manim' as const }
+          : {}),
       });
     }
     return { manifest, slides };
@@ -53,13 +59,16 @@ export class ProjectService {
       );
       const filenames = metadata.type === 'text'
         ? [metadata.source, metadata.override].filter((name) => name !== null)
-        : [metadata.scene];
+        : isImportedVideoSlide(metadata)
+          ? [metadata.media, metadata.poster]
+          : [metadata.scene];
       for (const filename of filenames) {
-        if (!(await this.store.exists(`slides/${safeId}/${filename}`))) {
+        const path = isImportedVideoSlide(metadata) ? filename : `slides/${safeId}/${filename}`;
+        if (!(await this.store.exists(path))) {
           throw new ProjectError('INVALID_SLIDE', `Slide ${safeId} source file is missing: ${filename}`);
         }
       }
-      if (metadata.type === 'video' && metadata.verified) {
+      if (metadata.type === 'video' && !isImportedVideoSlide(metadata) && metadata.verified) {
         if (metadata.verifiedSourceHash === null) {
           return { ...metadata, verified: false };
         }

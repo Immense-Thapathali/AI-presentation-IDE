@@ -56,7 +56,14 @@ export interface VideoSlide extends SlideBase {
   verifiedSourceHash: string | null;
 }
 
-export type SlideMetadata = TextSlide | VideoSlide;
+export interface ImportedVideoSlide extends SlideBase {
+  type: 'video';
+  media: string;
+  poster: string;
+  caption: string;
+}
+
+export type SlideMetadata = TextSlide | VideoSlide | ImportedVideoSlide;
 
 export interface SlideSummary {
   id: string;
@@ -66,6 +73,13 @@ export interface SlideSummary {
   status: SlideStatus;
   pageCount: number | null;
   verified: boolean | null;
+  videoSource?: 'manim' | 'imported';
+}
+
+export function isImportedVideoSlide(
+  slide: SlideMetadata,
+): slide is ImportedVideoSlide {
+  return slide.type === 'video' && 'media' in slide;
 }
 
 export interface ProjectSnapshot {

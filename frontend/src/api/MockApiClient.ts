@@ -627,6 +627,8 @@ export class MockApiClient implements ApiClient {
     title,
     afterId,
     layout,
+    mediaPath,
+    posterPath,
   }: CreateSlideRequest): Promise<SlideSummary> {
     const clean = title.trim()
     if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
@@ -634,6 +636,18 @@ export class MockApiClient implements ApiClient {
       throw apiError(
         'INVALID_SLIDE',
         'Choose a supported layout for a text slide.',
+      )
+    }
+    if (
+      (mediaPath === undefined) !== (posterPath === undefined) ||
+      (mediaPath !== undefined &&
+        (type !== 'video' ||
+          !assets.has(mediaPath) ||
+          !assets.has(posterPath ?? '')))
+    ) {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Imported video and poster must be existing project assets.',
       )
     }
     const slide: SlideSummary = {
@@ -644,25 +658,55 @@ export class MockApiClient implements ApiClient {
       status: 'never-built',
       pageCount: null,
       verified: type === 'video' ? false : null,
+      ...(mediaPath !== undefined
+        ? { videoSource: 'imported' as const, verified: null }
+        : type === 'video'
+          ? { videoSource: 'manim' as const }
+          : {}),
     }
     const at = afterId ? slides.indexOf(find(afterId)) + 1 : slides.length
     slides.splice(at, 0, slide)
-    files[sourcePath(slide)] = isSlideLayout(layout)
-      ? layoutSource(projectEngine, layout, clean)
-      : type === 'video'
-        ? videoStub
-        : textStarter(clean)
+    if (mediaPath === undefined) {
+      files[sourcePath(slide)] = isSlideLayout(layout)
+        ? layoutSource(projectEngine, layout, clean)
+        : type === 'video'
+          ? videoStub
+          : textStarter(clean)
+    }
     files[`${directory(slide.id)}slide.json`] = metadata(slide)
+    if (mediaPath && posterPath) {
+      const parsed = JSON.parse(files[`${directory(slide.id)}slide.json`])
+      delete parsed.scene
+      delete parsed.sceneClass
+      delete parsed.verified
+      delete parsed.verifiedSourceHash
+      files[`${directory(slide.id)}slide.json`] = JSON.stringify(
+        { ...parsed, media: mediaPath, poster: posterPath, caption: '' },
+        null,
+        2,
+      )
+      slide.status = 'ready'
+    }
     reloaded()
     return { ...slide }
   }
 
   async duplicateSlide(id: SlideId): Promise<SlideSummary> {
     const source = find(id)
+    const sourceMetadata = JSON.parse(files[`${directory(id)}slide.json`]) as {
+      media?: string
+      poster?: string
+    }
     const copy = await this.createSlide({
       type: source.type,
       title: `${source.title} copy`,
       afterId: id,
+      ...(sourceMetadata.media && sourceMetadata.poster
+        ? {
+            mediaPath: sourceMetadata.media,
+            posterPath: sourceMetadata.poster,
+          }
+        : {}),
     })
     for (const [path, content] of Object.entries(files)) {
       if (!path.startsWith(directory(id))) continue
@@ -683,7 +727,7 @@ export class MockApiClient implements ApiClient {
       }
     }
     reloaded()
-    return copy
+    return find(copy.id)
   }
 
   async deleteSlide(id: SlideId): Promise<void> {
@@ -856,6 +900,24 @@ export class MockApiClient implements ApiClient {
     if (file === 'scene.low.mp4' || file === 'scene.high.mp4') return mockVideo
     if (file === 'poster.png') return mockPoster
     throw apiError('ARTIFACT_NOT_FOUND', `No mock fixture for ${file}.`)
+  }
+  importedVideoUrl(id: SlideId) {
+    const metadata = JSON.parse(files[`${directory(id)}slide.json`]) as {
+      media?: string
+    }
+    const file = metadata.media ? assets.get(metadata.media) : undefined
+    if (!file)
+      throw apiError('OUTPUT_MISSING', 'Imported video is unavailable.')
+    return URL.createObjectURL(file)
+  }
+  importedVideoPosterUrl(id: SlideId) {
+    const metadata = JSON.parse(files[`${directory(id)}slide.json`]) as {
+      poster?: string
+    }
+    const file = metadata.poster ? assets.get(metadata.poster) : undefined
+    if (!file)
+      throw apiError('OUTPUT_MISSING', 'Imported poster is unavailable.')
+    return URL.createObjectURL(file)
   }
 
   async buildMetadata(id: SlideId): Promise<BuildMetadata | null> {
