@@ -1,7 +1,8 @@
 #!/usr/bin/env python3
 """Kernova Slides brand kit generator.
 
-Usage:    python3 generate_brand.py [output_dir]     (default: brand/)
+Usage:    python3 scripts/generate-kernova-brand-assets.py [output_dir]
+          (default: brand/; pass frontend/public to refresh application assets)
 Requires: Python 3.9+, Pillow (pip install pillow), rsvg-convert
           (apt install librsvg2-bin | brew install librsvg)
 The logo is the surface z = C(x^2 + y^2). Lettering is Inter Display (SIL OFL),

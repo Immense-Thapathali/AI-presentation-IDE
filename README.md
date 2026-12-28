@@ -14,6 +14,11 @@ Each deck uses one slide engine, Beamer (LaTeX) or Typst (Touying), chosen
 when the deck is created. It includes a React/Vite app, a local Node backend, a starter project,
 and an MCP server for presentation-aware coding agents.
 
+The generated brand kit is in `frontend/public/logo`, `icons`, `favicon`,
+`social`, and `splash`. Refresh the application assets with
+`npm run brand:generate`; the generator requires Python Pillow and
+`rsvg-convert` (librsvg).
+
 ## Slide engines
 
 Pick **Beamer** or **Typst** when you create a deck; the choice is stored in
@@ -132,11 +137,11 @@ The **AI assistant** panel proposes edits to the selected text slide (Beamer or
 Typst). It is optional and uses OpenAI. Set these variables for the backend
 before starting it:
 
-| Variable | Purpose |
-| --- | --- |
-| `OPENAI_API_KEY` | Required for the assistant. Read by the backend only. |
-| `SLIDEFORGE_OPENAI_MODEL` | Optional model name (default `gpt-5-mini`). |
-| `SLIDEFORGE_AI_PROVIDER` | `fake` selects an offline test provider. Leave unset otherwise. |
+| Variable                  | Purpose                                                         |
+| ------------------------- | --------------------------------------------------------------- |
+| `OPENAI_API_KEY`          | Required for the assistant. Read by the backend only.           |
+| `SLIDEFORGE_OPENAI_MODEL` | Optional model name (default `gpt-5-mini`).                     |
+| `SLIDEFORGE_AI_PROVIDER`  | `fake` selects an offline test provider. Leave unset otherwise. |
 
 ```bash
 OPENAI_API_KEY=... npm run dev
