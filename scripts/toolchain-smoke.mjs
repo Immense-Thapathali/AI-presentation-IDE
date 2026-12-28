@@ -21,7 +21,7 @@ for (const name of ['python', 'manim', 'pdflatex', 'latex', 'dvisvgm', 'ffmpeg']
   await access(paths[name]);
 }
 if (paths.ffmpeg !== ffmpegPath) {
-  throw new Error('The FFmpeg executable in the manifest does not match this SlideForge installation.');
+  throw new Error('The FFmpeg executable in the manifest does not match this Kernova Slides installation.');
 }
 
 const childEnv = {
@@ -32,22 +32,22 @@ const childEnv = {
   openin_any: 'p',
   openout_any: 'p',
 };
-const workRoot = await mkdtemp(path.join(os.tmpdir(), 'SlideForge smoke é '));
+const workRoot = await mkdtemp(path.join(os.tmpdir(), 'Kernova Slides smoke é '));
 const manimRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-manim-smoke-'));
 let succeeded = false;
 
 try {
   const pdfRoot = path.join(workRoot, 'pdf output');
   await mkdir(pdfRoot);
-  const texPath = path.join(pdfRoot, 'SlideForge-smoke.tex');
-  const pdfPath = path.join(pdfRoot, 'SlideForge-smoke.pdf');
+  const texPath = path.join(pdfRoot, 'Kernova-Slides-smoke.tex');
+  const pdfPath = path.join(pdfRoot, 'Kernova-Slides-smoke.pdf');
   await writeFile(
     texPath,
     [
       '\\documentclass{article}',
       '\\usepackage{amsmath}',
       '\\begin{document}',
-      'SlideForge smoke test: $E=mc^2$.',
+      'Kernova Slides smoke test: $E=mc^2$.',
       '\\end{document}',
       '',
     ].join('\n'),
@@ -67,7 +67,7 @@ try {
     pdfPath,
   ], { cwd: workRoot, env: childEnv });
   const pdfContent = JSON.parse(extracted.stdout.trim());
-  if (!pdfContent.text.includes('SlideForge smoke test') || !pdfContent.text.includes('E=mc')) {
+  if (!pdfContent.text.includes('Kernova Slides smoke test') || !pdfContent.text.includes('E=mc')) {
     throw new Error(`Extracted PDF text did not contain the expected content:\n${pdfContent.text}`);
   }
   if (pdfContent.pages !== 1) throw new Error(`Expected a one-page PDF, found ${pdfContent.pages} pages.`);
@@ -98,7 +98,7 @@ try {
       '',
       'class ToolchainSmoke(Scene):',
       '    def construct(self):',
-      '        title = Text("SlideForge smoke", font_size=42)',
+      '              title = Text("Kernova Slides smoke", font_size=42)',
       '        formula = MathTex(r"E=mc^2", font_size=48)',
       '        content = VGroup(title, formula).arrange(direction=DOWN)',
       '        self.play(Write(content), run_time=0.5)',

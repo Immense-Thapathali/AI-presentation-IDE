@@ -27,9 +27,9 @@ No new major features were started.
   touch icon and desktop application icon. `scripts/generate-kernova-brand-assets.py`
   regenerates the visual assets.
 - Updated exported handout filenames and desktop product metadata.
-- Kept compatibility-sensitive technical identifiers: `@slideforge` workspace
-  packages, `slideforge.json`, `.pos`, the existing MIME type and app ID,
-  MCP/CLI IDs and tool names, `SLIDEFORGE_*` and `PAPER_OS_DESKTOP_URL`
+- Renamed the internal npm namespace to `@kernova-slides/*`, while preserving
+  `slideforge.json`, `.pos`, the existing MIME type and desktop app ID, MCP
+  IDs, the `slideforge` CLI alias, `SLIDEFORGE_*` and `PAPER_OS_DESKTOP_URL`
   environment variables, and existing browser storage keys.
 - Historical changelog/worklog content and retired-application history were
   not rewritten.

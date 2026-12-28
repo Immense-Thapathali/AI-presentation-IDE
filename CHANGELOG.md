@@ -4,8 +4,8 @@
 
 - Rebrand the user-facing product as Kernova Slides, add the supplied geometric
   logo and application icons, and update web, desktop, export and documentation
-  labels. Preserve legacy project, package, MIME, MCP, environment and storage
-  identifiers for compatibility.
+  labels and npm workspace names. Preserve legacy project, MIME, MCP,
+  environment, storage, and desktop app identifiers for compatibility.
 - Fix `.pos` conflict detection on Windows: `realpath` canonicalizes valid paths,
   so package replacement now relies on regular-file and descriptor identity
   checks instead.

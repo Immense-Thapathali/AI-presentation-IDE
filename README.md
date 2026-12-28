@@ -210,13 +210,14 @@ demo projects. `scripts/` and `toolchain/` provision and verify build tools.
 
 ## Compatibility
 
-The product name changed to Kernova Slides without changing project or
-integration identifiers. Existing `slideforge.json` files, `.pos` packages,
-their MIME type, the `slideforge` MCP/CLI tool names, npm workspace names,
-`SLIDEFORGE_*` environment variables, including `PAPER_OS_DESKTOP_URL`,
-storage keys, desktop preload bridge, and legacy application ID remain
-supported. Internal `slideforge` and Paper OS
-names that have integration or history value are intentionally retained.
+The product and npm workspace namespace are Kernova Slides (`kernova-slides`
+and `@kernova-slides/*`). Existing `slideforge.json` files, `.pos` packages,
+their MIME type, the `slideforge` MCP/CLI name (also available through the
+`kernova-slides` CLI alias), `SLIDEFORGE_*` environment variables, including
+`PAPER_OS_DESKTOP_URL`, storage keys, desktop preload bridge, and legacy
+application ID remain supported. Existing toolchains in the former
+`SlideForge` data directory are detected. These names are retained only where
+needed for project, installation, or integration compatibility.
 Brand assets are generated reproducibly with `npm run brand:generate`.
 
 The retired Present Studio application and superseded handoff files have been

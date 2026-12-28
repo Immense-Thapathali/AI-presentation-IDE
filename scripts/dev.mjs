@@ -98,7 +98,7 @@ async function waitForBackend(child) {
     const childError = childErrors.get(child);
     if (childError) throw childError;
     if (child.exitCode !== null || child.signalCode !== null) {
-      throw new Error('The SlideForge backend exited before becoming ready.');
+      throw new Error('The Kernova Slides backend exited before becoming ready.');
     }
     let response;
     try {
@@ -114,7 +114,7 @@ async function waitForBackend(child) {
     }
     await new Promise((resolve) => setTimeout(resolve, 250));
   }
-  throw new Error('The SlideForge backend did not become ready within 15 seconds.');
+  throw new Error('The Kernova Slides backend did not become ready within 15 seconds.');
 }
 
 async function stopChildren(signal) {
@@ -124,7 +124,7 @@ async function stopChildren(signal) {
 try {
   await cp(path.join(repoRoot, 'fixtures/demo-lecture'), projectPath, { recursive: true });
   await cp(path.join(repoRoot, 'fixtures/maxwell-equations'), maxwellProjectPath, { recursive: true });
-  await runNpm(['run', 'build', '--workspace', '@slideforge/backend']);
+  await runNpm(['run', 'build', '--workspace', '@kernova-slides/backend']);
 
   const backend = start(
     process.execPath,

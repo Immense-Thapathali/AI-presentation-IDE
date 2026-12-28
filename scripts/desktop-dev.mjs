@@ -139,7 +139,7 @@ async function waitForService(child, url, name) {
 }
 
 try {
-  await runNpm(['run', 'build', '--workspace', '@slideforge/backend'])
+  await runNpm(['run', 'build', '--workspace', '@kernova-slides/backend'])
   await mkdir(path.dirname(projectPath), { recursive: true })
   try {
     await access(projectPath)

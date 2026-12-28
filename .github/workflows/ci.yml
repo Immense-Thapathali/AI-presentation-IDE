@@ -233,7 +233,7 @@ jobs:
         working-directory: frontend
 
       - name: Typecheck, lint, test, and build frontend
-        run: npm run check --workspace @slideforge/frontend
+        run: npm run check --workspace @kernova-slides/frontend
 
       - name: Verify frontend build output
         run: |
@@ -276,7 +276,7 @@ jobs:
         run: npm ci
 
       - name: Typecheck, lint, build, and test backend
-        run: npm run check --workspace @slideforge/backend
+        run: npm run check --workspace @kernova-slides/backend
 
       - name: Verify backend build output
         run: |
@@ -391,8 +391,8 @@ jobs:
             VERSION="build-${GITHUB_RUN_NUMBER}-${GITHUB_SHA:0:7}"
           fi
           echo "version=${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "artifact_name=slideforge-delivery-${VERSION}" >> "$GITHUB_OUTPUT"
-          echo "archive_name=slideforge-delivery-${VERSION}.zip" >> "$GITHUB_OUTPUT"
+          echo "artifact_name=kernova-slides-delivery-${VERSION}" >> "$GITHUB_OUTPUT"
+          echo "archive_name=kernova-slides-delivery-${VERSION}.zip" >> "$GITHUB_OUTPUT"
 
       - name: Download frontend build
         uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -539,6 +539,6 @@ jobs:
             "release-assets/${ARCHIVE_NAME}.sha256" \
             --repo "${GITHUB_REPOSITORY}" \
             --verify-tag \
-            --title "SlideForge ${TAG}" \
+            --title "Kernova Slides ${TAG}" \
             --generate-notes \
             ${prerelease_flag}

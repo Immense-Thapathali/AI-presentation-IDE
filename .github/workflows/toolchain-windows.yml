@@ -123,4 +123,4 @@ jobs:
         if: runner.os != 'Windows'
         env:
           SLIDEFORGE_REQUIRE_TOOLCHAIN: '1'
-        run: npm run check --workspace @slideforge/backend
+        run: npm run check --workspace @kernova-slides/backend

@@ -1,5 +1,5 @@
 {
-  "name": "@slideforge/backend",
+  "name": "@kernova-slides/backend",
   "private": true,
   "version": "0.3.0-alpha.1",
   "type": "module",
@@ -17,6 +17,7 @@
     "mcp:stdio": "node .build/cli/main.js mcp"
   },
   "bin": {
+    "kernova-slides": ".build/cli/main.js",
     "slideforge": ".build/cli/main.js"
   },
   "dependencies": {

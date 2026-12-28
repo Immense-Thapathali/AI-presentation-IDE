@@ -1,8 +1,8 @@
-# Paper OS — Agent Worklog
+# Kernova Slides — Agent Worklog
 
 ## Status and scope
 
-Paper OS `0.3.0-alpha.1` is a local-first STEM presentation IDE using LaTeX
+Kernova Slides `0.3.0-alpha.1` is a local-first STEM presentation IDE using LaTeX
 and Manim source. This is the single consolidated agent worklog, replacing
 the former progress board, Copilot/Gemini logs, backend milestone log, and
 branch handoff. Historical files remain recoverable from Git.
@@ -18,7 +18,7 @@ editor, Vite project bridge, validator, and five-tool MCP server. It was
 retired when the repository adopted the source-first frontend/backend
 workspace architecture. Its isolated `legacy/` tree is now deleted.
 
-The Paper OS baseline came from `gemini/f2-editor-milestone`. Fourteen branch
+The original Paper OS baseline came from `gemini/f2-editor-milestone`. Fourteen branch
 tips were inspected and preserved under `archive/*` tags. Compatible work was
 merged or covered by the new baseline; incompatible prototype implementations
 were not merged wholesale. Thirteen superseded remote branches were removed.
@@ -132,7 +132,7 @@ The post-packaging CI run `52048852607` passed. Managed toolchain run
 was cancelled without a runner. The earlier published Linux preview artifact
 is version 0.3.0; it predates this alpha cleanup and is not an alpha rebuild.
 
-## Native Paper Slides documents
+## Native `.pos` documents
 
 The implementation keeps the current `slideforge.json` project and its
 per-slide LaTeX/Manim conventions as the working directory model;
@@ -220,14 +220,14 @@ full or 5 pages for the core handout.
 
 Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`):
 
-- `SLIDEFORGE_REQUIRE_TOOLCHAIN=1 npm run check --workspace @slideforge/backend`
+- `SLIDEFORGE_REQUIRE_TOOLCHAIN=1 npm run check --workspace @kernova-slides/backend`
   passed 88/88 with no skips. This covers:
   - real Beamer: POS open, slide, figure and Manim builds, plus deck and export;
   - real Typst: lecture build, previews, deck, export, file:line errors, no
     reads outside the project, no unvendored package downloads;
   - health tamper detection;
   - mock and MCP flows, and the `.pos` engine round-trip.
-- `PLAYWRIGHT_PORT=4573 npm run check --workspace @slideforge/frontend`
+- `PLAYWRIGHT_PORT=4573 npm run check --workspace @kernova-slides/frontend`
   passed: 34 unit tests and 21 Chromium E2E tests.
 - Environment note: this sandbox reaches only GitHub, so the CTAN `tlmgr` step
   was skipped. The full TinyTeX bundle (SHA-verified), pgfplots 1.18.3 from

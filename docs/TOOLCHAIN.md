@@ -37,16 +37,18 @@ npm run toolchain:setup -- --offline
 npm run toolchain:smoke
 ```
 
-Default installation directories:
+New default installation directories:
 
-- Windows: `%LOCALAPPDATA%\SlideForge\toolchains\windows-x64\<version>`
-- Linux: `$XDG_DATA_HOME/SlideForge/toolchains/linux-x64/<version>`, with
+- Windows: `%LOCALAPPDATA%\Kernova Slides\toolchains\windows-x64\<version>`
+- Linux: `$XDG_DATA_HOME/Kernova Slides/toolchains/linux-x64/<version>`, with
   `~/.local/share` as the default data directory
-- macOS: `~/Library/Application Support/SlideForge/toolchains/<platform>/<version>`,
+- macOS: `~/Library/Application Support/Kernova Slides/toolchains/<platform>/<version>`,
   with `macos-arm64` or `macos-x64`
 
-Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the **entire** installation
-directory for setup, smoke, and the backend. The setup command downloads pinned release archives whose SHA-256 hashes are
+Existing toolchains under the former `SlideForge` directory are detected as a
+compatibility fallback. Set `SLIDEFORGE_TOOLCHAIN_HOME` to override the
+**entire** installation directory for setup, smoke, and the backend. The setup
+command downloads pinned release archives whose SHA-256 hashes are
 recorded in `toolchain/versions.json`; the uv lockfile includes hashes for
 Python package artifacts. A successful setup writes `manifest.json` last. Running setup again
 validates the installed executables and exits without network access. The
@@ -72,7 +74,7 @@ and the demo project. Setup updates TinyTeX's package manager and installs
 `standalone`, `unicode-math`, and `xetex`. Those TeX package revisions are currently resolved from its
 configured repository rather than individually locked; this is a remaining
 reproducibility limitation. During local setup, `tlmgr` also reported that the
-repository was not verified because GPG was unavailable. SlideForge does not
+repository was not verified because GPG was unavailable. Kernova Slides does not
 independently hash-pin the package manager update or these supplementary TeX
 packages, so the TeX installation is not yet a fully verified, reproducible
 bundle.

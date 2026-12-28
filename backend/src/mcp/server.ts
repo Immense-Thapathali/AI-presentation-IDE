@@ -3,7 +3,7 @@ import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { resolve } from 'node:path';
 import { createMcpContext } from './handlers.js';
 
-export async function createSlideForgeMcp(projectPath: string): Promise<{
+export async function createKernovaMcp(projectPath: string): Promise<{
   server: McpServer;
   close(): Promise<void>;
 }> {

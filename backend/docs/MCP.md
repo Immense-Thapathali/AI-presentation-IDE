@@ -9,7 +9,7 @@ for client compatibility; clients display the product title **Kernova Slides**.
 # From the repository root, copy the demo before letting the server edit it.
 cp -R fixtures/demo-lecture .slideforge-demo-lecture
 npm install
-npm run build --workspace @slideforge/backend
+npm run build --workspace @kernova-slides/backend
 node backend/.build/cli/main.js mcp /absolute/path/to/.slideforge-demo-lecture
 ```
 
@@ -18,7 +18,7 @@ PowerShell:
 ```powershell
 Copy-Item -Recurse fixtures/demo-lecture .slideforge-demo-lecture
 npm install
-npm run build --workspace @slideforge/backend
+npm run build --workspace @kernova-slides/backend
 node backend/.build/cli/main.js mcp "$PWD/.slideforge-demo-lecture"
 ```
 
