@@ -41,6 +41,13 @@ images are written under `build/figures/`. Video slides have a Manim scene and
 produce low/high quality media plus a poster. Video is not embedded in exported
 PDFs except as an optional placeholder page.
 
+Interactive slides are engine-independent members of the same ordered deck.
+Their `slide.js`, `fallback.png`, and validated parameter declarations live
+under `slides/<id>/`; the project package includes these files like other
+authoring sources. The fallback is used when interactive rendering is
+unavailable and for PDF export. Existing manifests and slide metadata remain
+valid without interactive slides.
+
 ## API conventions
 
 - The backend listens on port `4317` by default; clients must permit a
@@ -56,6 +63,10 @@ PDFs except as an optional placeholder page.
   are limited to 64 MiB. Extension, declared MIME and file signature are
   checked; sanitized names are created atomically under `assets/` and
   collisions are rejected.
+- Interactive slide metadata declares bounded `number`, `boolean`, and `select`
+  parameters with defaults. Parameter names are portable JavaScript identifiers;
+  numeric bounds and select options are validated when metadata is read or
+  written. Interactive slides do not change the selected deck engine.
 - Imported videos are version-1 video slides with optional `media` and
   `poster` project-relative asset paths. Existing video slides without those
   fields remain Manim slides. `GET /api/slides/{id}/media` serves an imported

@@ -1,5 +1,14 @@
 # Contract changelog
 
+## 1.11.0 — interactive slide project format
+
+- Add engine-independent `interactive` slides with `slide.js`, `fallback.png`,
+  and up to 64 declared number, boolean, or select parameters.
+- Number parameters require finite minimum/maximum bounds and an in-range
+  default; select defaults must be one of their bounded, unique options.
+- Existing project manifests, Beamer/Typst engine selection, and `.pos` file
+  inventory semantics remain unchanged.
+
 ## 1.10.0 — presentation video playback
 
 - `slideforge.json` settings accepts optional `videoAutoplay` (default `false`

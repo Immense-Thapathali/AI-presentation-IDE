@@ -585,7 +585,7 @@ export async function createMcpContext(
     };
   });
 
-  register('create_slide', 'Create a text or video slide and insert it after an optional slide id. Optionally seed a text slide with a layout, or create an imported video slide from existing mediaPath and posterPath assets. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
+  register('create_slide', 'Create a text, video, or interactive slide and insert it after an optional slide id. Interactive slides include a JavaScript source, fallback PNG, and validated parameter declarations. Optionally seed a text slide with a layout, or create an imported video slide from existing mediaPath and posterPath assets. Returns the new slide summary. Errors: INVALID_SLIDE or SLIDE_ALREADY_EXISTS.', schemas.slideCreateSchema, async (args) => {
     if ((args.mediaPath === undefined) !== (args.posterPath === undefined)) {
       throw new ProjectError(
         'INVALID_SLIDE',
@@ -602,6 +602,7 @@ export async function createMcpContext(
       args.layout,
       imported,
       args.sectionId,
+      args.parameters,
     );
     return { slide, summary: `Created slide ${slide.id}.` };
   });

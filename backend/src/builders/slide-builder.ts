@@ -27,6 +27,9 @@ export function createSlideBuilder(options: {
     engine,
     mode,
     async buildSlide(slide, quality, inputHash, context) {
+      if (slide.type === 'interactive') {
+        throw new Error('Interactive slides run in the presentation sandbox, not the deck engine.');
+      }
       if (isImportedVideoSlide(slide)) {
         throw new Error('Imported video slides do not use a slide builder.');
       }

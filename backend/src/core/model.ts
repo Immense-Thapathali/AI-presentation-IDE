@@ -1,4 +1,4 @@
-export type SlideType = 'text' | 'video';
+export type SlideType = 'text' | 'video' | 'interactive';
 export type SlideDepth = 'core' | 'deep-dive' | 'appendix';
 export type SlideStatus = 'never-built' | 'stale' | 'building' | 'ready' | 'failed';
 
@@ -93,7 +93,19 @@ export interface ImportedVideoSlide extends SlideBase {
   volume?: number;
 }
 
-export type SlideMetadata = TextSlide | VideoSlide | ImportedVideoSlide;
+export type InteractiveParameter =
+  | { type: 'number'; default: number; min: number; max: number }
+  | { type: 'boolean'; default: boolean }
+  | { type: 'select'; default: string; options: string[] };
+
+export interface InteractiveSlide extends SlideBase {
+  type: 'interactive';
+  script: string;
+  fallback: string;
+  parameters: Record<string, InteractiveParameter>;
+}
+
+export type SlideMetadata = TextSlide | VideoSlide | ImportedVideoSlide | InteractiveSlide;
 
 export interface SlideSummary {
   id: string;
@@ -162,7 +174,11 @@ export interface VideoSlidePatch extends TextSlidePatch {
   volume?: number;
 }
 
-export type SlidePatch = TextSlidePatch | VideoSlidePatch;
+export interface InteractiveSlidePatch extends TextSlidePatch {
+  parameters?: Record<string, InteractiveParameter>;
+}
+
+export type SlidePatch = TextSlidePatch | VideoSlidePatch | InteractiveSlidePatch;
 
 export function deckEngine(manifest: Pick<ProjectManifest, 'engine'>): DeckEngine {
   return manifest.engine ?? 'beamer';

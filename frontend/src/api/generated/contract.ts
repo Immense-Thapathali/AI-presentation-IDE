@@ -255,7 +255,7 @@ export interface paths {
         };
         get?: never;
         put?: never;
-        /** Create an ordered text or video slide */
+        /** Create an ordered text, video, or interactive slide */
         post: operations["createSlide"];
         delete?: never;
         options?: never;
@@ -306,6 +306,23 @@ export interface paths {
         };
         /** Get the imported video poster */
         get: operations["getImportedVideoPoster"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slides/{id}/fallback": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the PNG fallback for an interactive slide */
+        get: operations["getInteractiveFallback"];
         put?: never;
         post?: never;
         delete?: never;
@@ -796,7 +813,25 @@ export interface components {
         DeckEngine: "beamer" | "typst";
         SlideId: string;
         /** @enum {string} */
-        SlideType: "text" | "video";
+        SlideType: "text" | "video" | "interactive";
+        InteractiveParameters: {
+            [key: string]: {
+                /** @constant */
+                type: "number";
+                default: number;
+                min: number;
+                max: number;
+            } | {
+                /** @constant */
+                type: "boolean";
+                default: boolean;
+            } | {
+                /** @constant */
+                type: "select";
+                default: string;
+                options: string[];
+            };
+        };
         /**
          * @description Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
          * @enum {string}
@@ -1548,6 +1583,7 @@ export interface operations {
                     mediaPath?: string;
                     /** @description PNG poster asset path; required with mediaPath. */
                     posterPath?: string;
+                    parameters?: components["schemas"]["InteractiveParameters"];
                     sectionId?: components["schemas"]["SectionId"];
                 };
             };
@@ -1646,6 +1682,29 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    getInteractiveFallback: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Static PNG fallback image */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     deleteSlide: {
         parameters: {
             query?: never;
@@ -1693,6 +1752,7 @@ export interface operations {
                     sceneClass?: string;
                     autoplay?: boolean | null;
                     volume?: number;
+                    parameters?: components["schemas"]["InteractiveParameters"];
                 };
             };
         };

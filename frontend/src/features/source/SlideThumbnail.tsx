@@ -19,16 +19,25 @@ export function SlideThumbnail({
   const hasOutput =
     slide.type === 'text'
       ? Boolean(slide.pageCount)
-      : slide.videoSource === 'imported' ||
-        Boolean(buildId) ||
-        slide.status === 'ready'
-  const file = slide.type === 'text' ? 'slide.pdf' : 'poster.png'
+      : slide.type === 'interactive'
+        ? true
+        : slide.videoSource === 'imported' ||
+          Boolean(buildId) ||
+          slide.status === 'ready'
+  const file =
+    slide.type === 'text'
+      ? 'slide.pdf'
+      : slide.type === 'interactive'
+        ? 'fallback.png'
+        : 'poster.png'
   const url =
-    slide.videoSource === 'imported'
-      ? api.importedVideoPosterUrl(slide.id)
-      : hasOutput
-        ? withVersion(api.artifactUrl(slide.id, file), buildId)
-        : null
+    slide.type === 'interactive'
+      ? api.interactiveFallbackUrl(slide.id)
+      : slide.videoSource === 'imported'
+        ? api.importedVideoPosterUrl(slide.id)
+        : hasOutput
+          ? withVersion(api.artifactUrl(slide.id, file), buildId)
+          : null
 
   const showOutput = hasOutput && !failed
 
@@ -106,9 +115,11 @@ export function SlideThumbnail({
               alt=""
               onError={() => setFailed(true)}
             />
-            <span className="source-play">
-              <Play size={10} fill="currentColor" />
-            </span>
+            {slide.type === 'video' && (
+              <span className="source-play">
+                <Play size={10} fill="currentColor" />
+              </span>
+            )}
           </>
         ))
       )}

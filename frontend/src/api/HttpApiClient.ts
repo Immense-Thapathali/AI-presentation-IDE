@@ -289,6 +289,9 @@ export class HttpApiClient implements ApiClient {
   importedVideoPosterUrl(id: SlideId): string {
     return this.url(`/api/slides/${encodeURIComponent(id)}/poster`)
   }
+  interactiveFallbackUrl(id: SlideId): string {
+    return this.url(`/api/slides/${encodeURIComponent(id)}/fallback`)
+  }
   private artifactPath(id: SlideId, file: string): string {
     return `/artifacts/${encodeURIComponent(id)}/build/${file.split('/').map(encodeURIComponent).join('/')}`
   }

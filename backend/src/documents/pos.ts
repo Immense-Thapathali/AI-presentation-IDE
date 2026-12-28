@@ -240,6 +240,24 @@ async function validateProject(workspace: string, parts: Part[]) {
       if (slide.type === 'text') {
         sources.add(`${path}/${slide.source}`);
         if (slide.override) sources.add(`${path}/${slide.override}`);
+      } else if (slide.type === 'interactive') {
+        sources.add(`${path}/${slide.script}`);
+        const fallbackPath = `${path}/${slide.fallback}`;
+        const fallbackPart = files.get(fallbackPath);
+        if (!fallbackPart || fallbackPart.size < 8 || fallbackPart.size > 16 * MiB) {
+          throw new PosError('POS_INVALID', `Interactive slide fallback is missing: ${path}/${slide.fallback}`);
+        }
+        const { handle } = await portableFile(join(workspace, fallbackPath));
+        try {
+          const signature = Buffer.alloc(8);
+          const { bytesRead } = await handle.read(signature, 0, signature.length, 0);
+          if (bytesRead !== signature.length ||
+            !signature.equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+            throw new PosError('POS_INVALID', `Interactive slide fallback is not a PNG image: ${fallbackPath}`);
+          }
+        } finally {
+          await handle.close();
+        }
       } else if (!isImportedVideoSlide(slide)) {
         sources.add(`${path}/${slide.scene}`);
       } else {

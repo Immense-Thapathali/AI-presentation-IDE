@@ -72,6 +72,7 @@ export interface ApiClient {
   artifactUrl(id: SlideId, file: string): string
   importedVideoUrl(id: SlideId): string
   importedVideoPosterUrl(id: SlideId): string
+  interactiveFallbackUrl(id: SlideId): string
   buildMetadata(id: SlideId): Promise<BuildMetadata | null>
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>

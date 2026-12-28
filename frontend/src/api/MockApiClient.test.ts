@@ -86,6 +86,48 @@ describe('MockApiClient', () => {
     expect(deckEngine(reopened.manifest)).toBe('typst')
   })
 
+  it('creates interactive slides with validated declarations and a fallback in either deck engine', async () => {
+    for (const engine of ['beamer', 'typst'] as const) {
+      await client.createProject({
+        path: `./${engine}`,
+        title: `${engine} interactive`,
+        engine,
+      })
+      const slide = await client.createSlide({
+        type: 'interactive',
+        title: 'Wave canvas',
+        parameters: {
+          amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+          animated: { type: 'boolean', default: true },
+          palette: {
+            type: 'select',
+            default: 'blue',
+            options: ['blue', 'green'],
+          },
+        },
+      })
+      expect(slide.type).toBe('interactive')
+      await expect(
+        client.readFile(`slides/${slide.id}/slide.js`),
+      ).resolves.toHaveProperty('content', '')
+      const metadata = JSON.parse(
+        (await client.readFile(`slides/${slide.id}/slide.json`)).content,
+      )
+      expect(metadata.parameters.amplitude).toMatchObject({
+        default: 1,
+        min: 0,
+        max: 4,
+      })
+      expect(metadata.fallback).toBe('fallback.png')
+      expect(client.interactiveFallbackUrl(slide.id)).toBeTruthy()
+      const duplicate = await client.duplicateSlide(slide.id)
+      const duplicatedMetadata = JSON.parse(
+        (await client.readFile(`slides/${duplicate.id}/slide.json`)).content,
+      )
+      expect(duplicatedMetadata.parameters).toEqual(metadata.parameters)
+    }
+  })
+
   it('rejects invalid order without mutating slides', async () => {
     await expect(
       client.reorderSlides(['001-title', '001-title', '003-faradays-law']),

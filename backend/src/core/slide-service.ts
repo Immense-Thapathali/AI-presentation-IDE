@@ -21,6 +21,7 @@ import { normalizeProjectPath, validateSlideFilename, validateSlideId } from './
 import type { ProjectStore } from './project-store.js';
 import { ProjectService } from './project-service.js';
 import { videoBuildMetadata, videoSceneSourceHash } from './video-verification.js';
+import { INTERACTIVE_FALLBACK_PNG } from './interactive-fallback.js';
 
 const DEPTHS = new Set<SlideDepth>(['core', 'deep-dive', 'appendix']);
 
@@ -54,7 +55,8 @@ function createMetadata(
   type: SlideType,
   engine: SlideEngine,
   imported?: { mediaPath: string; posterPath: string },
-): SlideMetadata {
+  parameters: unknown = {},
+): unknown {
   const common = {
     id,
     title,
@@ -65,6 +67,15 @@ function createMetadata(
   };
   if (type === 'text') {
     return { ...common, type, source: engine.sourceFilename, override: null };
+  }
+  if (type === 'interactive') {
+    return {
+      ...common,
+      type,
+      script: 'slide.js',
+      fallback: 'fallback.png',
+      parameters,
+    };
   }
   if (imported) {
     return {
@@ -101,7 +112,7 @@ function summary(slide: SlideMetadata): SlideSummary {
   };
 }
 
-function serialize(slide: SlideMetadata): string {
+function serialize(slide: unknown): string {
   return JSON.stringify(slide, null, 2);
 }
 
@@ -140,9 +151,10 @@ export class SlideService {
     layout?: unknown,
     imported?: { mediaPath: string; posterPath: string },
     sectionId?: string,
+    parameters?: unknown,
   ): Promise<SlideSummary> {
-    if (type !== 'text' && type !== 'video') {
-      throw new ProjectError('INVALID_SLIDE', 'Slide type must be text or video.');
+    if (type !== 'text' && type !== 'video' && type !== 'interactive') {
+      throw new ProjectError('INVALID_SLIDE', 'Slide type must be text, video, or interactive.');
     }
     if (typeof title !== 'string') {
       throw new ProjectError('INVALID_SLIDE', 'Slide title must be text.');
@@ -151,6 +163,9 @@ export class SlideService {
     if (!cleanTitle) throw new ProjectError('INVALID_SLIDE', 'Slide title must not be empty.');
     if (layout !== undefined && (type !== 'text' || !isSlideLayout(layout))) {
       throw new ProjectError('INVALID_SLIDE', 'Choose a supported layout for a text slide.');
+    }
+    if (type !== 'interactive' && parameters !== undefined) {
+      throw new ProjectError('INVALID_SLIDE', 'Parameter declarations are only valid for interactive slides.');
     }
     if (imported) {
       if (type !== 'video') {
@@ -171,7 +186,13 @@ export class SlideService {
     const manifest = await this.project.readManifest();
     const id = makeId(manifest, cleanTitle);
     const engine = getEngine(deckEngine(manifest));
-    const metadata = createMetadata(id, cleanTitle, type, engine, imported);
+    if (type === 'interactive' && imported) {
+      throw new ProjectError('INVALID_SLIDE', 'Imported video assets cannot be attached to an interactive slide.');
+    }
+    const metadata = parseSlideMetadata(
+      serialize(createMetadata(id, cleanTitle, type, engine, imported, parameters)),
+      id,
+    );
     const directory = `slides/${id}`;
     if (await this.store.exists(directory)) {
       throw new ProjectError('SLIDE_ALREADY_EXISTS', `Slide directory already exists: ${id}`);
@@ -220,7 +241,14 @@ export class SlideService {
 
     try {
       await this.store.writeTextAtomic(`${directory}/slide.json`, serialize(metadata));
-      if (type !== 'video' || !imported) {
+      if (metadata.type === 'interactive') {
+        await this.store.writeTextAtomic(`${directory}/${metadata.script}`, '');
+        await this.store.writeBinaryAtomic(
+          `${directory}/${metadata.fallback}`,
+          INTERACTIVE_FALLBACK_PNG,
+          { createOnly: true },
+        );
+      } else if (type !== 'video' || !imported) {
         await this.store.writeTextAtomic(
           `${directory}/${type === 'text' ? engine.sourceFilename : 'scene.py'}`,
           isSlideLayout(layout)
@@ -303,6 +331,8 @@ export class SlideService {
     const slide = await this.project.readSlide(id);
     const allowedKeys = slide.type === 'text'
       ? ['title', 'notes', 'depth']
+      : slide.type === 'interactive'
+        ? ['title', 'notes', 'depth', 'parameters']
       : isImportedVideoSlide(slide)
         ? ['title', 'notes', 'depth', 'caption', 'autoplay', 'volume']
         : ['title', 'notes', 'depth', 'caption', 'sceneClass', 'autoplay', 'volume'];

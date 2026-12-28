@@ -4,13 +4,14 @@ import { SLIDE_LAYOUTS } from '../engines/layouts.js';
 export const emptySchema = z.object({});
 export const slideIdSchema = z.object({ slideId: z.string().min(1) });
 export const slideCreateSchema = z.object({
-  type: z.enum(['text', 'video']),
+  type: z.enum(['text', 'video', 'interactive']),
   title: z.string().min(1),
   afterId: z.string().optional(),
   layout: z.enum(SLIDE_LAYOUTS).describe('Optional starter source for text slides only. Omit for a blank slide.').optional(),
   mediaPath: z.string().optional(),
   posterPath: z.string().optional(),
   sectionId: z.string().optional(),
+  parameters: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= 64).optional(),
 });
 export const slideUpdateSchema = z.object({
   slideId: z.string().min(1),
@@ -21,6 +22,7 @@ export const slideUpdateSchema = z.object({
   sceneClass: z.string().optional(),
   autoplay: z.boolean().nullable().optional(),
   volume: z.number().min(0).max(1).optional(),
+  parameters: z.record(z.string(), z.unknown()).refine((value) => Object.keys(value).length <= 64).optional(),
 });
 export const projectSettingsSchema = z.object({
   videoAutoplay: z.boolean(),

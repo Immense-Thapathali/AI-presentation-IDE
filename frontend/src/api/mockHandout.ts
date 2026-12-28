@@ -4,7 +4,7 @@ function pdfString(text: string) {
 
 export function mockHandout(
   title: string,
-  slides: readonly { title: string; type: 'text' | 'video' }[],
+  slides: readonly { title: string; type: 'text' | 'video' | 'interactive' }[],
 ): Blob {
   const pages = slides.map((_, i) => 4 + i * 2)
   const objects = [
@@ -18,7 +18,11 @@ export function mockHandout(
       'MOCK HANDOUT - NO REAL RENDER',
       title,
       `${i + 1}. ${slide.title}`,
-      slide.type === 'video' ? 'Video placeholder' : 'Text slide placeholder',
+      slide.type === 'video'
+        ? 'Video placeholder'
+        : slide.type === 'interactive'
+          ? 'Interactive slide static fallback'
+          : 'Text slide placeholder',
     ]
     const stream = `BT /F1 16 Tf 24 TL 48 744 Td ${lines.map((line) => `(${pdfString(line.slice(0, 70))}) Tj`).join(' T* ')} ET\n`
     objects.push(
