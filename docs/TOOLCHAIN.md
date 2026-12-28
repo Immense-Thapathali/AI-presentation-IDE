@@ -221,3 +221,21 @@ Matplotlib figure PNG, Manim MP4, and video poster. The same `npm run check`
 reported 43 passing backend tests, 11 passing frontend tests, and three
 symlink-related skips. The real builder remains opt-in and does not sandbox
 Python source at the OS level.
+
+## Latest managed validation
+
+On 2026-12-28, managed run
+[52215784210](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52215784210)
+passed on Ubuntu x64 (job 161469949485) and Windows x64 (job 161469949199).
+Both jobs installed the pinned toolchain, passed the offline check and smoke
+tests, and ran backend checks with `SLIDEFORGE_REQUIRE_TOOLCHAIN=1`. The checks
+included real Beamer and Typst builds, PDF previews and exports, source
+diagnostic mapping, and the managed PDF/Manim/FFmpeg output pipeline. Backend
+results were 123 passed, 0 failed on Ubuntu and 120 passed, 0 failed on Windows;
+remaining skips were platform-specific tests. The macOS jobs were still queued
+and are not claimed as verified.
+
+Standard CI run
+[52215781620](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52215781620)
+also passed on commit `5123d78`, including Windows Node 22 workspace checks and
+Linux Node 22 and Node 24 backend checks.

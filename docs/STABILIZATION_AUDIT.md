@@ -1,7 +1,7 @@
 # Kernova Slides stabilization and rebranding report
 
-Date: 2026-12-27  
-Branch: `stabilization/pos-windows-ci`
+Date: 2026-12-28
+Branch: `rebrand/kernova-slides`
 
 This is a focused stabilization and identity pass, not a release sign-off.
 No new major features were started.
@@ -17,6 +17,10 @@ No new major features were started.
   checks. The original assertions remain unchanged; both Windows failures pass.
 - **Stale download branding:** completed handout downloads used a legacy product
   filename. Both export links now use `kernova-slides-handout.pdf`.
+- **Windows Typst source locations:** a Windows-produced short diagnostic path
+  was retained as an error but lost its line and column. The parser now accepts
+  path prefixes containing colons and resolves them against the project; a
+  regression test covers extended-length Windows paths.
 
 ## Branding changes
 
@@ -64,28 +68,24 @@ No new major features were started.
 
 | Environment | Result |
 |---|---|
-| Linux, Node 26.13.1 | `npm run check`: backend 115 passed, 0 failed, 10 skipped; frontend 62 unit tests and 30 Chromium E2E tests passed; typecheck, lint, formatting and builds passed. |
-| Linux, Node 22.24.0 | Backend `check` passed: 115 passed, 0 failed, 10 skipped. |
-| Linux, Node 24.24.0 | Backend `check` passed: 115 passed, 0 failed, 10 skipped. |
-| Windows, Node 22 | Full workspace check passed in CI run 52136539516; both formerly failing `.pos` tests passed. Later runs 52137758348 and 52138604566 failed in the Windows Chromium E2E suite. |
-| Combined rebrand + fix branch CI | Run 52136539516 passed all required jobs. Runs 52137758348 and 52138604566 failed only the Windows workspace check; Linux Node 22/24 backend, frontend, API/contracts and security/dependency jobs passed in 52138604566. |
-| macOS | Not run. |
+| Standard CI, commit `5123d78` | Run 52215781620 passed: frontend, API/MCP contracts, security/dependency checks, Linux backend on Node 22 and 24, and Windows workspace on Node 22. |
+| Managed Windows x64, Node 22 | Run 52215784210 job 161469949199 passed setup, offline verification, real PDF/Manim/FFmpeg smoke tests, and backend checks: 120 passed, 0 failed, 6 skipped. Real Beamer and Typst builds and source-diagnostic mapping passed. |
+| Managed Ubuntu x64, Node 22 | Run 52215784210 job 161469949485 passed setup, offline verification, real PDF/Manim/FFmpeg smoke tests, and backend checks: 123 passed, 0 failed, 3 skipped. Real Beamer and Typst builds and source-diagnostic mapping passed. |
+| macOS | Managed matrix jobs were queued and did not run; macOS is not verified. |
 
-The 10 local backend skips are real-toolchain integration tests: compiled
-Beamer/Typst previews and decks, Manim/Python builds, compiler-backed
-click-to-source and toolchain integrity. They are reported as skipped because
-the managed toolchain is not installed here; they are not counted as passes.
-No physical OS matrix or macOS validation is claimed.
+Both Windows `.pos` regression tests pass in the latest Windows workspace check:
+the native package round-trip and process-interruption-before-publication tests
+passed without changing their assertions. The Windows Chromium accessibility
+trace had shown keyboard navigation reaching `002-magnetic-flux` while the
+editor still showed the initial slide. The test now waits for the initial source
+editor to finish loading before keyboard navigation; the latest full Windows
+workspace check passed. No source-file opening behavior was changed, so this is
+a test-readiness stabilization rather than a confirmed product-code fix.
 
-The Windows Chromium accessibility test timed out while opening a file with
-the keyboard in runs 52137758348 and 52138604566. The uploaded trace from the
-latter shows the `002-magnetic-flux` tree expanded, but the editor still
-displayed `slides/001-title/slide.tex` when the test expected
-`slides/002-magnetic-flux/slide.tex`. No browser console or failed-network
-errors were recorded. The regression is narrowed to the keyboard-open/editor
-activation transition, but its underlying cause is not yet established; the
-test remains unchanged. The affected tests pass in the local Linux run, which
-does not verify Windows behavior. Windows CI is therefore not green.
+The managed Linux and Windows jobs set `SLIDEFORGE_REQUIRE_TOOLCHAIN=1`, so
+their real Beamer and Typst integration cases cannot pass by skipping when a
+compiler is missing. Remaining skips are platform-specific tests, not the real
+build integration cases.
 
 The dedicated `parallel_validation`, CodeQL and repository-path secret scanning
 tools were unavailable in this session. CI's security/dependency job passed;
@@ -93,15 +93,13 @@ that does not substitute for those separate checks.
 
 ## Prioritized next tasks
 
-1. Run the managed-toolchain suite on supported Linux and Windows systems, and
-   macOS when available; record actual compiler and renderer versions.
-2. Diagnose and fix the repeated Windows keyboard-open/editor activation E2E
-   failure, then require a green Windows CI run.
-3. Pilot one representative STEM deck end-to-end in Beamer and Typst: create,
+1. Run the managed-toolchain suite on supported macOS runners and record its
+   results before claiming macOS support.
+2. Pilot one representative STEM deck end-to-end in Beamer and Typst: create,
    edit, import assets, build, inspect diagnostics, export PDF, present, then
    save/reopen `.pos`.
-4. Keep feature work paused while bug reports from that pilot are triaged.
-5. Before inviting untrusted projects or distributing broadly, design and test
+3. Keep feature work paused while bug reports from that pilot are triaged.
+4. Before inviting untrusted projects or distributing broadly, design and test
    OS-level isolation for real builds.
-6. Decide the license and supported OS/release policy before publishing
+5. Decide the license and supported OS/release policy before publishing
    installers.
