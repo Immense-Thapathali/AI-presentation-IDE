@@ -356,7 +356,7 @@ export function BrandMark() {
   return (
     <img
       className="brand-mark"
-      src="/kernova-mark-dark.svg"
+      src="/favicon/favicon.svg"
       alt=""
       aria-hidden="true"
     />

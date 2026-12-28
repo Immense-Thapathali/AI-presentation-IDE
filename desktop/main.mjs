@@ -306,8 +306,8 @@ function createWindow(configuredUrl = frontendUrl) {
     icon: path.join(
       appRoot,
       app.isPackaged
-        ? "frontend/dist/kernova-app-icon.png"
-        : "frontend/public/kernova-app-icon.png",
+        ? "frontend/dist/icons/pwa-512.png"
+        : "frontend/public/icons/pwa-512.png",
     ),
     webPreferences: {
       preload: path.join(__dirname, "preload.cjs"),
