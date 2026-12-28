@@ -49,6 +49,14 @@
   `fixtures/typst-lecture`.
 - Video poster frames now use a representative frame instead of frame 0.
 
+## 0.3.0-alpha.2
+
+- Fix stale video playback after rapid presentation navigation and add
+  unavailable-media recovery.
+- Fix local Linux AppImage packaging with explicit publisher detection disabled.
+- Record current cross-platform validation evidence and remaining release
+  blockers.
+
 ## 0.3.0-alpha.1
 
 - Marked Kernova Slides as experimental alpha software across application packages.

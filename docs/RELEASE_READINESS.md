@@ -1,15 +1,16 @@
 # Cross-platform release-readiness assessment
 
-**Status: Alpha; not ready for general release.** This assessment uses `main`
-at `b7177f6` (2026-12-28), after the video, sections, and autoplay PRs merged.
-The application remains intended for trusted local projects.
+**Status: Alpha; not ready for general release.** This assessment covers
+release-readiness PR #22 at `c3f0e06`, merged to `main` as `6c5a6a1` on
+2026-12-28, after the video, sections, and autoplay PRs merged. The application
+remains intended for trusted local projects.
 
-## Confirmed fixes on this branch
+## Confirmed fixes in merged PR #22
 
 - The documented Linux AppImage command failed in a session with a GitHub
   token: electron-builder inferred an update publisher, got no valid provider,
   and failed while creating update metadata. Setting `build.publish` to `null`
-  disables publisher inference for this local artifact build. `npm run
+  disables publisher inference for local artifact builds. `npm run
   desktop:build` then completed, producing a 183 MiB AppImage.
 - A delayed `HTMLMediaElement.play()` success could arrive after navigation
   had paused the old slide. Playback callbacks now use an epoch guard and pause
@@ -20,10 +21,10 @@ The application remains intended for trusted local projects.
 
 | Platform | Verified | Evidence and limits |
 |---|---|---|
-| Linux x64 | Yes, for current CI and packaged startup | Main CI run [52278118984](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52278118984) passed. Managed toolchain run [52278118983](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52278118983) passed Ubuntu setup, offline verification, real-output smoke, and required-toolchain backend checks. Locally built and launched the AppImage with its packaged renderer/backend and demo project under Xvfb using extract-and-run; native desktop integration was not tested. |
-| Windows x64 | Yes, for CI and managed toolchain | The Windows workspace job in run 52278118984 passed. The Windows job in run 52278118983 passed setup, offline verification, real-output smoke, and required-toolchain checks. No Windows Electron installer was built or exercised. |
-| macOS arm64 | Not verified | The `macos-latest` job in run 52278118983 remained queued; no successful result is available. |
-| macOS x64 | Not verified | The `macos-15-intel` job in run 52278118983 remained queued; no successful result is available. |
+| Linux x64 | Yes, for CI and packaged startup | Main CI run [52278118984](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52278118984) passed. Managed toolchain run [52278118983](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52278118983) passed Ubuntu setup, offline verification, real-output smoke, and required-toolchain backend checks. PR #22 validation also passed in [run 52281114392](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52281114392); managed checks passed in [run 52281142795](https://github.com/Immense-Thapathali/KernovaSlides/actions/runs/52281142795). Locally built and launched the AppImage with its packaged renderer/backend and demo project under Xvfb using extract-and-run; native desktop integration was not tested. |
+| Windows x64 | Yes, for CI and managed toolchain | The Windows workspace job in run 52278118984 passed. Windows setup, offline verification, real-output smoke, and required-toolchain checks passed in runs 52278118983 and 52281142795. No Windows Electron installer was built or exercised. |
+| macOS arm64 | Not verified | The `macos-latest` job in runs 52278118983 and 52281142795 remained queued; no successful result is available. |
+| macOS x64 | Not verified | The `macos-15-intel` job in runs 52278118983 and 52281142795 remained queued; no successful result is available. |
 
 Neither macOS architecture nor Windows desktop packaging should be described as
 validated. The current desktop build target is Linux AppImage only.

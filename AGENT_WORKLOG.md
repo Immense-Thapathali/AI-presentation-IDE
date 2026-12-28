@@ -2,7 +2,7 @@
 
 ## Status and scope
 
-Kernova Slides `0.3.0-alpha.1` is a local-first STEM presentation IDE using LaTeX
+Kernova Slides `0.3.0-alpha.2` is a local-first STEM presentation IDE using LaTeX
 and Manim source. This is the single consolidated agent worklog, replacing
 the former progress board, Copilot/Gemini logs, backend milestone log, and
 branch handoff. Historical files remain recoverable from Git.
