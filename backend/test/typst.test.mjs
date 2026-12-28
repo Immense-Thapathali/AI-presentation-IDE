@@ -183,12 +183,14 @@ test('Typst diagnostics point at the project file, line and column', async () =>
   const log = [
     'slides/002-loop/slide.typ:4:10: error: unknown variable: nod',
     '/tmp/slideforge-real-typst-x/template/deck.typ:1:5: warning: unused binding',
+    String.raw`\\?\C:\workspaces\KernovaSlides\slides\002-loop\slide.typ:5:3: error: unknown variable: win`,
     '@preview/touying:0.8.1/src/core.typ:10:2: error: expected content',
   ].join('\n');
   const diagnostics = await parseBuildDiagnostics(log, { id: '002-loop', type: 'text', source: 'slide.typ' }, store, 'typst');
   assert.deepEqual(diagnostics.map(({ severity, source, file, line, column, message }) => ({ severity, source, file, line, column, message })), [
     { severity: 'error', source: 'typst', file: 'slides/002-loop/slide.typ', line: 4, column: 10, message: 'unknown variable: nod' },
     { severity: 'warning', source: 'typst', file: 'template/deck.typ', line: 1, column: 5, message: 'unused binding' },
+    { severity: 'error', source: 'typst', file: 'slides/002-loop/slide.typ', line: 5, column: 3, message: 'unknown variable: win' },
     { severity: 'error', source: 'typst', file: 'slides/002-loop/slide.typ', line: undefined, column: undefined, message: 'expected content (in @preview/touying:0.8.1/src/core.typ:10)' },
   ]);
   assert.equal(diagnostics[0].snippet, '#diagram(nod((0,0), [A]))');
