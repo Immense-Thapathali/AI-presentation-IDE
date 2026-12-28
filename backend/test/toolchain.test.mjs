@@ -70,7 +70,7 @@ test('managed discovery uses the platform data directory and rejects foreign ove
   assert.match((await detectToolchain()).python.error, /installation path or platform/);
 });
 
-test('managed discovery continues to recognize existing SlideForge toolchains', { skip: !supported }, async (t) => {
+test('managed discovery continues to recognize legacy toolchain installations', { skip: !supported }, async (t) => {
   const home = await mkdtemp(path.join(os.tmpdir(), 'kernova-legacy-toolchain-'));
   const dataVariable = process.platform === 'darwin' ? 'HOME' : process.platform === 'win32' ? 'LOCALAPPDATA' : 'XDG_DATA_HOME';
   const previous = { ...process.env };
