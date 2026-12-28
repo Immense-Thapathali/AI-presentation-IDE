@@ -13,7 +13,7 @@ const key = platform.replace('win32-', 'windows-').replace('darwin-', 'macos-');
 const supported = ['windows-x64', 'linux-x64', 'macos-arm64', 'macos-x64'].includes(key);
 
 test('health uses bundled FFmpeg and does not substitute system Python for the managed runtime', async (t) => {
-  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-toolchain-health-'));
+  const temporaryRoot = await mkdtemp(path.join(os.tmpdir(), 'kernova-slides-toolchain-health-'));
   const previousHome = process.env.SLIDEFORGE_TOOLCHAIN_HOME;
   process.env.SLIDEFORGE_TOOLCHAIN_HOME = path.join(temporaryRoot, 'not-installed');
   t.after(async () => {

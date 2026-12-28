@@ -39,7 +39,7 @@
 
 ## 0.3.0-alpha.1
 
-- Marked Paper OS as experimental alpha software across application packages.
+- Marked Kernova Slides as experimental alpha software across application packages.
 - Removed the retired Present Studio app, obsolete branch guides, duplicate
   progress logs, stale editor configuration, and superseded screenshots.
 - Consolidated agent contributions, validation evidence, and limitations in

@@ -15,7 +15,7 @@ No new major features were started.
   test exit before its mocked `rename` was reached. The code now checks that
   `lstat()` identifies a regular file and retains the descriptor identity
   checks. The original assertions remain unchanged; both Windows failures pass.
-- **Stale download branding:** completed handout downloads used a Paper OS
+- **Stale download branding:** completed handout downloads used a legacy product
   filename. Both export links now use `kernova-slides-handout.pdf`.
 
 ## Branding changes

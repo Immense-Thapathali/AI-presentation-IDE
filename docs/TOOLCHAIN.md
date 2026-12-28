@@ -158,8 +158,9 @@ review.
 
 The managed toolchain workflow (`toolchain-windows.yml`) runs setup, the
 offline check, smoke tests and backend checks on Ubuntu, macOS (Apple silicon
-and Intel), and Windows. The Windows job retains full workspace checks.
-The Unix jobs require the real demo integration test to run rather than skip.
+and Intel), and Windows. Every platform sets `SLIDEFORGE_REQUIRE_TOOLCHAIN=1`
+while running backend checks so real Beamer and Typst integration tests fail
+instead of silently skipping when managed tools are missing.
 
 ## Linux x64 validation
 
