@@ -44,11 +44,13 @@ function ActiveInteractiveFrame({
   id,
   title,
   fallback,
+  parameters,
   onReset,
 }: {
   id: string
   title: string
   fallback: string
+  parameters?: InteractiveValues
   onReset: () => void
 }) {
   const [prepared, setPrepared] = useState<PreparedSlide | null>(null)
@@ -126,10 +128,21 @@ function ActiveInteractiveFrame({
   const initialize = () => {
     if (!prepared) return
     iframe.current?.contentWindow?.postMessage(
-      { type: 'interactive-init', parameters: prepared.parameters },
+      {
+        type: 'interactive-init',
+        parameters: parameters ?? prepared.parameters,
+      },
       '*',
     )
   }
+
+  useEffect(() => {
+    if (!ready || !parameters) return
+    iframe.current?.contentWindow?.postMessage(
+      { type: 'interactive-parameters', parameters },
+      '*',
+    )
+  }, [parameters, ready])
 
   const retry = () => {
     clearDiagnostic(id)
@@ -179,11 +192,13 @@ export function InteractiveFrame({
   title,
   fallback,
   active,
+  parameters,
 }: {
   id: string
   title: string
   fallback: string
   active: boolean
+  parameters?: InteractiveValues
 }) {
   const [attempt, setAttempt] = useState(0)
   if (!active) return <StaticFallback title={title} fallback={fallback} />
@@ -193,6 +208,7 @@ export function InteractiveFrame({
       id={id}
       title={title}
       fallback={fallback}
+      parameters={parameters}
       onReset={() => setAttempt((value) => value + 1)}
     />
   )

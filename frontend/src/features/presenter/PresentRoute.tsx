@@ -25,6 +25,7 @@ import {
   type SlideDetails,
   type ViewState,
 } from './model'
+import { updateInteractiveParameterValues } from './interactiveRuntime'
 import { PresenterDialog } from './PresenterDialog'
 import { getPresentation, setPresentation } from './session'
 import { SlideFrame } from './SlideFrame'
@@ -87,6 +88,9 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   const [cursor, setCursor] = useState<Cursor>(first)
   const [counts, setCounts] = useState<PageCounts>({})
   const [details, setDetails] = useState<Record<string, SlideDetails>>({})
+  const [interactiveValuesBySlide, setInteractiveValuesBySlide] = useState<
+    Record<string, Record<string, number | boolean | string>>
+  >({})
   const [blackout, setBlackout] = useState(false)
   const [showNotes, setShowNotes] = useState(false)
   const [showTimer, setShowTimer] = useState(false)
@@ -115,10 +119,15 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
       void api.readFile(`slides/${id}/slide.json`).then(
         ({ content }) => {
           if (active) {
-            setDetails((previous) => ({
-              ...previous,
-              [id]: parseSlideDetails(content),
-            }))
+            const parsed = parseSlideDetails(content)
+            setDetails((previous) => ({ ...previous, [id]: parsed }))
+            if (item.type === 'interactive') {
+              setInteractiveValuesBySlide((previous) =>
+                id in previous
+                  ? previous
+                  : { ...previous, [id]: parsed.interactiveValues },
+              )
+            }
           }
         },
         () => {
@@ -130,6 +139,8 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
                 caption: '',
                 autoplay: null,
                 volume: 1,
+                interactiveParameters: {},
+                interactiveValues: {},
               },
             }))
           }
@@ -154,6 +165,11 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
         autoplay: details[slide.id]?.autoplay ?? null,
         volume: details[slide.id]?.volume ?? 1,
         playbackReady: details[slide.id] !== undefined,
+        interactiveParameters: details[slide.id]?.interactiveParameters ?? {},
+        interactiveValues:
+          interactiveValuesBySlide[slide.id] ??
+          details[slide.id]?.interactiveValues ??
+          {},
       },
       next: nextSlide
         ? {
@@ -164,13 +180,53 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             autoplay: details[nextSlide.id]?.autoplay ?? null,
             volume: details[nextSlide.id]?.volume ?? 1,
             playbackReady: details[nextSlide.id] !== undefined,
+            interactiveParameters:
+              details[nextSlide.id]?.interactiveParameters ?? {},
+            interactiveValues:
+              interactiveValuesBySlide[nextSlide.id] ??
+              details[nextSlide.id]?.interactiveValues ??
+              {},
           }
         : null,
       notes: details[slide.id]?.notes ?? '',
       blackout,
     }
-  }, [blackout, counts, cursor, deck, details, nextSlide, slide, slides.length])
-  usePresenterChannel(deck.id, view)
+  }, [
+    blackout,
+    counts,
+    cursor,
+    deck,
+    details,
+    interactiveValuesBySlide,
+    nextSlide,
+    slide,
+    slides.length,
+  ])
+  const updateInteractiveParameters = useCallback(
+    (slideId: string, proposed: unknown) => {
+      if (slide.id !== slideId) return
+      const declarations = details[slideId]?.interactiveParameters
+      if (!declarations) return
+      try {
+        const changes = updateInteractiveParameterValues(
+          declarations,
+          {},
+          proposed,
+        )
+        setInteractiveValuesBySlide((previous) => ({
+          ...previous,
+          [slideId]: {
+            ...(previous[slideId] ?? details[slideId]?.interactiveValues ?? {}),
+            ...changes,
+          },
+        }))
+      } catch {
+        setNotice('Invalid interactive parameter values were ignored.')
+      }
+    },
+    [details, slide.id],
+  )
+  usePresenterChannel(deck.id, view, updateInteractiveParameters)
 
   const upcomingPdf = nextSlide?.type === 'text' ? nextSlide.url : undefined
   const upcomingVideo = nextSlide?.type === 'video' ? nextSlide.url : undefined

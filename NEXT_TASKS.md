@@ -175,9 +175,14 @@ new deck engine.
 **Goal:** generate slide controls from declared parameters.
 
 **Build**
-- [ ] Generate number, boolean, and select controls with validated defaults.
-- [ ] Synchronize parameter changes to presenter and audience windows.
-- [ ] Keep fallback PNGs as the PDF representation.
+- [x] Generate bounded number, boolean, and select controls from validated
+      declarations.
+- [x] Synchronize presenter control changes to the audience and presenter
+      interactive canvases.
+- [x] Keep fallback PNGs as the PDF representation.
+
+Parameter edits are per-presentation session values; saved declaration defaults
+remain unchanged.
 
 ## [ ] 9. Interactive MCP operations
 

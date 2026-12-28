@@ -49,6 +49,8 @@ and a dedicated worker with an offscreen canvas; the opaque iframe origin cannot
 read the parent app, and its content security policy blocks network access.
 Runtime failures appear as `interactive` diagnostics and can be reset. The
 fallback is used when isolated rendering is unavailable and for PDF export.
+Presenter parameter changes are scoped to the current presentation session and
+do not modify the saved declaration defaults.
 Existing manifests and slide metadata remain valid without interactive slides.
 
 ## API conventions

@@ -121,3 +121,91 @@ test('JavaScript errors appear in presentation and workspace diagnostics', async
     page.getByRole('button', { name: /wave script failed/ }),
   ).toBeVisible()
 })
+
+test('parameter controls synchronize the presenter and audience canvases', async ({
+  page,
+}) => {
+  const title = 'Parameter Sync'
+  const id = '004-parameter-sync'
+  await page.goto('/workspace')
+  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await page.getByRole('button', { name: 'Canvas', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'New interactive slide' })
+  await dialog.getByLabel('Title').fill(title)
+  await dialog.getByRole('button', { name: 'Create' }).click()
+
+  await page.getByRole('tab', { name: 'Files' }).click()
+  await page.locator(`[data-path="slides/${id}"]`).click()
+  await page.locator(`[data-path="slides/${id}/slide.json"]`).click()
+  const metadataEditor = page.getByRole('textbox', {
+    name: `Source editor: slides/${id}/slide.json`,
+  })
+  await metadataEditor.fill(
+    JSON.stringify({
+      id,
+      title,
+      type: 'interactive',
+      notes: '',
+      depth: 'core',
+      durationSec: null,
+      video: null,
+      script: 'slide.js',
+      fallback: 'fallback.png',
+      parameters: {
+        amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+      },
+    }),
+  )
+  let save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  await expect(save).toBeDisabled()
+
+  await page.locator(`[data-path="slides/${id}/slide.js"]`).click()
+  const sourceEditor = page.getByRole('textbox', {
+    name: `Source editor: slides/${id}/slide.js`,
+  })
+  await sourceEditor.fill(`
+const draw = () => {
+  ctx.clearRect(0, 0, canvas.width, canvas.height);
+  ctx.font = '32px sans-serif';
+  ctx.fillText(String(parameters.amplitude), 20, 40);
+};
+draw();
+self.onParametersChanged = draw;
+`)
+  save = page.getByRole('button', { name: 'Save', exact: true })
+  await save.click()
+  await expect(save).toBeDisabled()
+
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page
+    .getByRole('dialog', { name: 'Presentation preflight' })
+    .getByRole('button', { name: 'Start presentation' })
+    .click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  const frameTitle = `${title} interactive canvas`
+  const audienceFrame = page.locator(`iframe[title="${frameTitle}"]`)
+  await expect(audienceFrame).toHaveAttribute('data-ready', 'true')
+
+  const [monitor] = await Promise.all([
+    page.waitForEvent('popup'),
+    page.getByRole('button', { name: 'Presenter view', exact: true }).click(),
+  ])
+  const control = monitor.getByRole('slider', { name: 'amplitude' })
+  await expect(control).toBeVisible()
+  const audienceCanvas = page
+    .frameLocator(`iframe[title="${frameTitle}"]`)
+    .locator('canvas')
+  const audienceBefore = await audienceCanvas.evaluate((canvas) =>
+    canvas.toDataURL(),
+  )
+
+  await control.focus()
+  await control.press('End')
+  await expect(monitor.getByText('4', { exact: true })).toBeVisible()
+  await expect
+    .poll(() => audienceCanvas.evaluate((canvas) => canvas.toDataURL()))
+    .not.toBe(audienceBefore)
+  await page.keyboard.press('Escape')
+  await monitor.close()
+})

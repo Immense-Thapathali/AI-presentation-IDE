@@ -158,6 +158,7 @@ export function SlideFrame({
         title={slide.title}
         fallback={slide.fallback}
         active={interactiveActive ?? !preview}
+        parameters={frame.interactiveValues}
       />
     )
   }

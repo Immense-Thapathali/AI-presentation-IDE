@@ -304,6 +304,44 @@
   width: 8rem;
 }
 
+.presenter-interactive-controls {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2) var(--space-4);
+  margin: 0 var(--space-3) var(--space-3);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  padding: var(--space-2) var(--space-3);
+}
+
+.presenter-interactive-controls legend {
+  padding: 0 var(--space-1);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+}
+
+.presenter-interactive-controls label {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--text-2);
+  font-size: var(--font-size-xs);
+}
+
+.presenter-interactive-controls input[type='range'] {
+  width: clamp(5rem, 11vw, 9rem);
+}
+
+.presenter-interactive-controls output {
+  min-width: 3ch;
+  color: var(--text-1);
+  font-family: var(--font-mono);
+  text-align: right;
+}
+
 .presenter-video strong {
   font-size: clamp(var(--font-size-lg), 2vw, 1.7rem);
 }

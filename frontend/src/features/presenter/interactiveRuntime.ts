@@ -1,20 +1,23 @@
 const parameterName = /^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/
 const reservedNames = new Set(['__proto__', 'constructor', 'prototype'])
 
-type ParameterDeclaration =
+export type InteractiveValues = Record<string, number | boolean | string>
+export type InteractiveParameterDeclaration =
   | { type: 'number'; default: number; min: number; max: number }
   | { type: 'boolean'; default: boolean }
   | { type: 'select'; default: string; options: string[] }
-
-export type InteractiveValues = Record<string, number | boolean | string>
+export type InteractiveParameterDeclarations = Record<
+  string,
+  InteractiveParameterDeclaration
+>
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value)
 }
 
-export function interactiveParameterValues(
+export function interactiveParameterDeclarations(
   metadataText: string,
-): InteractiveValues {
+): InteractiveParameterDeclarations {
   let metadata: unknown
   try {
     metadata = JSON.parse(metadataText)
@@ -27,7 +30,9 @@ export function interactiveParameterValues(
     throw new Error('Interactive slide parameters are invalid.')
   const entries = Object.entries(declarations)
   if (entries.length > 64) throw new Error('Too many slide parameters.')
-  const values: InteractiveValues = Object.create(null) as InteractiveValues
+  const parsed: InteractiveParameterDeclarations = Object.create(
+    null,
+  ) as InteractiveParameterDeclarations
 
   for (const [name, raw] of entries) {
     if (
@@ -37,9 +42,8 @@ export function interactiveParameterValues(
     ) {
       throw new Error(`Invalid interactive parameter name: ${name}.`)
     }
-    const declaration = raw as Partial<ParameterDeclaration>
-    if (declaration.type === 'number') {
-      const { default: value, min, max } = declaration
+    if (raw.type === 'number') {
+      const { default: value, min, max } = raw
       if (
         typeof value !== 'number' ||
         !Number.isFinite(value) ||
@@ -56,14 +60,14 @@ export function interactiveParameterValues(
       ) {
         throw new Error(`Invalid numeric declaration for ${name}.`)
       }
-      values[name] = value
-    } else if (declaration.type === 'boolean') {
-      if (typeof declaration.default !== 'boolean') {
+      parsed[name] = { type: 'number', default: value, min, max }
+    } else if (raw.type === 'boolean') {
+      if (typeof raw.default !== 'boolean') {
         throw new Error(`Invalid boolean declaration for ${name}.`)
       }
-      values[name] = declaration.default
-    } else if (declaration.type === 'select') {
-      const { default: value, options } = declaration
+      parsed[name] = { type: 'boolean', default: raw.default }
+    } else if (raw.type === 'select') {
+      const { default: value, options } = raw
       if (
         typeof value !== 'string' ||
         !Array.isArray(options) ||
@@ -80,12 +84,68 @@ export function interactiveParameterValues(
       ) {
         throw new Error(`Invalid select declaration for ${name}.`)
       }
-      values[name] = value
+      parsed[name] = { type: 'select', default: value, options }
     } else {
       throw new Error(`Unsupported declaration for ${name}.`)
     }
   }
+  return parsed
+}
+
+export function interactiveParameterDefaults(
+  declarations: InteractiveParameterDeclarations,
+): InteractiveValues {
+  const values: InteractiveValues = Object.create(null) as InteractiveValues
+  for (const [name, declaration] of Object.entries(declarations)) {
+    values[name] = declaration.default
+  }
   return values
+}
+
+export function interactiveParameterValues(metadataText: string) {
+  return interactiveParameterDefaults(
+    interactiveParameterDeclarations(metadataText),
+  )
+}
+
+export function updateInteractiveParameterValues(
+  declarations: InteractiveParameterDeclarations,
+  current: InteractiveValues,
+  proposed: unknown,
+): InteractiveValues {
+  if (!isRecord(proposed) || Object.keys(proposed).length > 64) {
+    throw new Error('Interactive parameter values are invalid.')
+  }
+  const updated = Object.assign(
+    Object.create(null) as InteractiveValues,
+    current,
+  )
+  for (const [name, value] of Object.entries(proposed)) {
+    const declaration = declarations[name]
+    if (!declaration) throw new Error(`Unknown interactive parameter: ${name}.`)
+    if (declaration.type === 'number') {
+      if (
+        typeof value !== 'number' ||
+        !Number.isFinite(value) ||
+        value < declaration.min ||
+        value > declaration.max
+      ) {
+        throw new Error(`Invalid value for interactive parameter: ${name}.`)
+      }
+      updated[name] = value
+    } else if (declaration.type === 'boolean') {
+      if (typeof value !== 'boolean') {
+        throw new Error(`Invalid value for interactive parameter: ${name}.`)
+      }
+      updated[name] = value
+    } else {
+      if (typeof value !== 'string' || !declaration.options.includes(value)) {
+        throw new Error(`Invalid value for interactive parameter: ${name}.`)
+      }
+      updated[name] = value
+    }
+  }
+  return updated
 }
 
 const scriptLiteral = (value: string) =>

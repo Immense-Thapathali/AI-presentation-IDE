@@ -18,7 +18,14 @@ export function beginPresentation(input: Omit<Deck, 'id' | 'startedAt'>) {
 }
 
 export type SessionMessage =
-  { type: 'request' } | { type: 'state'; state: ViewState } | { type: 'ended' }
+  | { type: 'request' }
+  | { type: 'state'; state: ViewState }
+  | { type: 'ended' }
+  | {
+      type: 'interactive-parameters'
+      slideId: string
+      values: Record<string, number | boolean | string>
+    }
 
 export function openChannel(id: string) {
   try {

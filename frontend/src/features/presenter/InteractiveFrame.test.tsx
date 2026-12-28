@@ -1,4 +1,11 @@
-import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
+import {
+  act,
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { api } from '../../api'
 import { useWorkspaceStore } from '../../store/workspace'
@@ -82,5 +89,60 @@ describe('InteractiveFrame', () => {
     expect(screen.getByAltText('Wave static fallback')).toBeVisible()
     expect(screen.queryByTitle('Wave interactive canvas')).toBeNull()
     expect(readFile).not.toHaveBeenCalled()
+  })
+
+  it('sends presenter parameter updates to the active iframe', async () => {
+    vi.spyOn(api, 'readFile').mockImplementation(async (path) => ({
+      path,
+      content: path.endsWith('slide.js')
+        ? 'ctx.fillRect(0, 0, 20, 20);'
+        : JSON.stringify({
+            parameters: {
+              amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+            },
+          }),
+    }))
+    const { rerender } = render(
+      <InteractiveFrame
+        id="004-wave"
+        title="Wave"
+        fallback="/fallback.png"
+        active
+        parameters={{ amplitude: 1 }}
+      />,
+    )
+    const frame = await screen.findByTitle('Wave interactive canvas')
+    const frameWindow =
+      frame instanceof HTMLIFrameElement ? frame.contentWindow : null
+    expect(frameWindow).not.toBeNull()
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'null',
+          source: frameWindow,
+          data: { type: 'interactive-ready' },
+        }),
+      )
+    })
+    const postMessage = vi.spyOn(frameWindow!, 'postMessage')
+    rerender(
+      <InteractiveFrame
+        id="004-wave"
+        title="Wave"
+        fallback="/fallback.png"
+        active
+        parameters={{ amplitude: 3 }}
+      />,
+    )
+
+    await waitFor(() =>
+      expect(postMessage).toHaveBeenCalledWith(
+        {
+          type: 'interactive-parameters',
+          parameters: { amplitude: 3 },
+        },
+        '*',
+      ),
+    )
   })
 })

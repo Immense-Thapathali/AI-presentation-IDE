@@ -1,7 +1,9 @@
 import { describe, expect, it } from 'vitest'
 import {
   buildInteractiveSrcDoc,
+  interactiveParameterDeclarations,
   interactiveParameterValues,
+  updateInteractiveParameterValues,
 } from './interactiveRuntime'
 
 describe('interactive runtime preparation', () => {
@@ -47,6 +49,49 @@ describe('interactive runtime preparation', () => {
     ],
   ])('rejects %s', (_case, metadata) => {
     expect(() => interactiveParameterValues(JSON.stringify(metadata))).toThrow()
+  })
+
+  it('updates only declared parameters and enforces their limits', () => {
+    const declarations = interactiveParameterDeclarations(
+      JSON.stringify({
+        parameters: {
+          amplitude: { type: 'number', default: 1, min: 0, max: 5 },
+          enabled: { type: 'boolean', default: false },
+        },
+      }),
+    )
+    expect(
+      updateInteractiveParameterValues(
+        declarations,
+        interactiveParameterValues(
+          JSON.stringify({
+            parameters: {
+              amplitude: { type: 'number', default: 1, min: 0, max: 5 },
+              enabled: { type: 'boolean', default: false },
+            },
+          }),
+        ),
+        { amplitude: 3, enabled: true },
+      ),
+    ).toEqual({ amplitude: 3, enabled: true })
+    expect(() =>
+      updateInteractiveParameterValues(
+        declarations,
+        { amplitude: 1 },
+        {
+          amplitude: 8,
+        },
+      ),
+    ).toThrow(/Invalid value/)
+    expect(() =>
+      updateInteractiveParameterValues(
+        declarations,
+        { amplitude: 1 },
+        {
+          unrelated: 2,
+        },
+      ),
+    ).toThrow(/Unknown/)
   })
 
   it('escapes slide source and blocks network capabilities in the iframe CSP', () => {

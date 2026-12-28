@@ -10,6 +10,9 @@
   with a network-blocking CSP and validated `postMessage` parameters. Surface
   JavaScript failures in diagnostics and allow resetting a stuck slide without
   blocking the app renderer.
+- Generate bounded number, boolean, and select controls for interactive
+  parameters, and synchronize presentation-session values between the presenter
+  and audience canvases without changing saved defaults.
 - Add predictable presentation playback: persisted deck-wide autoplay, per-video
   overrides and volume, pause-on-navigation, replay controls, and a visible
   manual Play fallback when browser autoplay policy blocks a clip. Saved audio

@@ -48,6 +48,8 @@ describe('presenter deck', () => {
       caption: 'clip',
       autoplay: false,
       volume: 0.35,
+      interactiveParameters: {},
+      interactiveValues: {},
     })
     expect(parseSlideDetails('{"autoplay":"yes","volume":4}')).toMatchObject({
       autoplay: null,
