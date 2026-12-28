@@ -946,7 +946,7 @@ export interface components {
             /** @enum {string} */
             severity: "error" | "warning" | "info";
             /** @enum {string} */
-            source: "latex" | "typst" | "python" | "manim" | "toolchain" | "project";
+            source: "latex" | "typst" | "python" | "manim" | "toolchain" | "project" | "interactive";
             message: string;
             file?: string;
             line?: number;

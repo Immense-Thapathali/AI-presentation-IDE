@@ -313,6 +313,58 @@
   font-size: clamp(var(--font-size-md), 1.3vw, 1.15rem);
 }
 
+.presenter-interactive-stage {
+  position: relative;
+  min-width: 0;
+  min-height: 0;
+  width: 100%;
+  height: 100%;
+  overflow: hidden;
+  border-radius: var(--radius-medium);
+}
+
+.presenter-interactive-stage :is(iframe, img) {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  border: 0;
+  object-fit: contain;
+}
+
+.presenter-interactive-stage iframe {
+  background: var(--stage-bg);
+}
+
+.presenter-interactive-stage img {
+  pointer-events: none;
+}
+
+.presenter-interactive-error {
+  position: absolute;
+  z-index: 3;
+  right: var(--space-3);
+  bottom: var(--space-3);
+  left: var(--space-3);
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space-2);
+  border: 1px solid var(--border-hairline);
+  border-radius: var(--radius-medium);
+  padding: var(--space-2) var(--space-3);
+  background: var(--overlay-bg);
+  box-shadow: var(--overlay-shadow);
+  color: var(--danger);
+  font-size: var(--font-size-sm);
+}
+
+.presenter-interactive-error span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
 .presenter-video :is(video, img) {
   width: 100%;
   height: 100%;

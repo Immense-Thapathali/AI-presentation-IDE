@@ -120,7 +120,12 @@ function PresenterMonitor({ id }: { id: string | null }) {
           </header>
           <div className="presenter-monitor-frame">
             <div className="presenter-monitor-slide">
-              <SlideFrame key={current.slide.id} frame={current} preview />
+              <SlideFrame
+                key={current.slide.id}
+                frame={current}
+                preview
+                interactiveActive
+              />
             </div>
           </div>
         </section>
@@ -137,7 +142,12 @@ function PresenterMonitor({ id }: { id: string | null }) {
           <div className="presenter-monitor-frame">
             <div className="presenter-monitor-slide">
               {next ? (
-                <SlideFrame key={next.slide.id} frame={next} preview />
+                <SlideFrame
+                  key={next.slide.id}
+                  frame={next}
+                  preview
+                  interactiveActive={false}
+                />
               ) : (
                 <p className="presenter-frame-empty">End of presentation</p>
               )}

@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from 'react'
 import { LazyPdfViewer } from '../output'
 import { Button } from '../../ui'
+import { InteractiveFrame } from './InteractiveFrame'
 import type { Frame } from './model'
 
 function FrameError({ onRetry }: { onRetry: () => void }) {
@@ -21,12 +22,14 @@ export function SlideFrame({
   onPdfLoad,
   autoplay = false,
   onVolumeChange,
+  interactiveActive,
 }: {
   frame: Frame
   preview?: boolean
   onPdfLoad?: (id: string, pages: number) => void
   autoplay?: boolean
   onVolumeChange?: (slideId: string, volume: number) => void
+  interactiveActive?: boolean
 }) {
   const { slide, cursor, caption } = frame
   const [attempt, setAttempt] = useState(0)
@@ -150,15 +153,12 @@ export function SlideFrame({
   }
   if (slide.type === 'interactive') {
     return (
-      <figure className="presenter-video presenter-interactive-fallback">
-        <strong>{slide.title}</strong>
-        <img src={slide.fallback} alt={`${slide.title} static fallback`} />
-        {!preview && (
-          <figcaption>
-            Interactive content is temporarily shown using its static fallback.
-          </figcaption>
-        )}
-      </figure>
+      <InteractiveFrame
+        id={slide.id}
+        title={slide.title}
+        fallback={slide.fallback}
+        active={interactiveActive ?? !preview}
+      />
     )
   }
   return (

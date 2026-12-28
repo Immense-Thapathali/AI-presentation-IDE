@@ -1639,7 +1639,7 @@ components:
           enum: [error, warning, info]
         source:
           type: string
-          enum: [latex, typst, python, manim, toolchain, project]
+          enum: [latex, typst, python, manim, toolchain, project, interactive]
         message: { type: string }
         file: { type: string }
         line: { type: integer, minimum: 1 }

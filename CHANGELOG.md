@@ -4,8 +4,12 @@
 
 - Add an engine-independent interactive slide foundation with editable JavaScript,
   a validated PNG fallback, bounded typed parameters, Beamer/Typst contract and
-  API support, and `.pos` preservation. Interactive slides currently use their
-  fallback in previews and PDF export; sandboxed execution is tracked separately.
+  API support, and `.pos` preservation. Interactive slides use the fallback for
+  PDF export and when isolated rendering is unavailable.
+- Run interactive JavaScript in a script-only opaque iframe and dedicated worker
+  with a network-blocking CSP and validated `postMessage` parameters. Surface
+  JavaScript failures in diagnostics and allow resetting a stuck slide without
+  blocking the app renderer.
 - Add predictable presentation playback: persisted deck-wide autoplay, per-video
   overrides and volume, pause-on-navigation, replay controls, and a visible
   manual Play fallback when browser autoplay policy blocks a clip. Saved audio

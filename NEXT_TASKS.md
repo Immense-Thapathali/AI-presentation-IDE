@@ -142,8 +142,8 @@ new deck engine.
 - [x] Update Beamer/Typst contracts, REST and MCP slide creation, and both API
       clients.
 - [x] Preserve and validate interactive assets in `.pos` packages.
-- [x] Use the fallback image for previews and PDF export until sandboxed
-      execution is implemented.
+- [x] Use the fallback image for PDF export and when isolated rendering is
+      unavailable.
 
 **Done when**
 - Existing projects remain compatible and interactive slides round-trip
@@ -155,12 +155,20 @@ new deck engine.
 **Goal:** execute slide JavaScript without granting access to the parent app.
 
 **Build**
-- [ ] Use an iframe with `sandbox="allow-scripts"` and never
+- [x] Use an iframe with `sandbox="allow-scripts"` and never
       `allow-same-origin`; enforce a CSP that blocks network access.
-- [ ] Send validated parameters with `postMessage` and surface JavaScript
+- [x] Send validated parameters with `postMessage` and surface JavaScript
       errors in diagnostics.
-- [ ] Allow a frozen or crashed slide to be reset.
-- [ ] Verify isolation and recovery in browser and Electron.
+- [x] Allow a frozen or crashed slide to be reset; run user code in a dedicated
+      worker so synchronous loops cannot block the app renderer.
+- [x] Verify sandbox isolation, blocked network access, diagnostics, and freeze
+      recovery in Chromium browser E2E tests.
+- [ ] Verify isolation and recovery in Electron.
+
+**Validation limitation**
+- The Electron smoke test is implemented, but this Linux session runs as root.
+  Electron refuses to launch with its sandbox enabled; disabling the sandbox
+  would invalidate the security check, so Electron behavior remains unverified.
 
 ## [ ] 8. Interactive controls and presenter sync
 

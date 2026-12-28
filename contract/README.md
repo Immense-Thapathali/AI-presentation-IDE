@@ -44,9 +44,12 @@ PDFs except as an optional placeholder page.
 Interactive slides are engine-independent members of the same ordered deck.
 Their `slide.js`, `fallback.png`, and validated parameter declarations live
 under `slides/<id>/`; the project package includes these files like other
-authoring sources. The fallback is used when interactive rendering is
-unavailable and for PDF export. Existing manifests and slide metadata remain
-valid without interactive slides.
+authoring sources. During presentation, the source runs in a sandboxed iframe
+and a dedicated worker with an offscreen canvas; the opaque iframe origin cannot
+read the parent app, and its content security policy blocks network access.
+Runtime failures appear as `interactive` diagnostics and can be reset. The
+fallback is used when isolated rendering is unavailable and for PDF export.
+Existing manifests and slide metadata remain valid without interactive slides.
 
 ## API conventions
 

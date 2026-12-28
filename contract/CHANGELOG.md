@@ -1,5 +1,10 @@
 # Contract changelog
 
+## 1.12.0 — interactive runtime diagnostics
+
+- Add `interactive` to diagnostic sources for JavaScript errors reported by
+  sandboxed interactive slides. Existing diagnostic sources are unchanged.
+
 ## 1.11.0 — interactive slide project format
 
 - Add engine-independent `interactive` slides with `slide.js`, `fallback.png`,
