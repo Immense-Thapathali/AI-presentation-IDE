@@ -192,7 +192,17 @@ export class HttpApiClient implements ApiClient {
   ): Promise<void> {
     await this.request('/api/slides/order', {
       method: 'PUT',
-      body: JSON.stringify({ ids, ...(sections ? { sections } : {}) }),
+      body: JSON.stringify({
+        ids,
+        ...(sections
+          ? {
+              sections: sections.map(({ id, slides: sectionSlides }) => ({
+                id,
+                slides: sectionSlides,
+              })),
+            }
+          : {}),
+      }),
     })
   }
   createSection(title: string): Promise<DeckSection> {

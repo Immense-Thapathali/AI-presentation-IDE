@@ -47,6 +47,32 @@ it('derives a MIME header for browser files with missing metadata', async () => 
   )
 })
 
+it('sends only contract membership fields when reordering sections', async () => {
+  const fetch = vi.fn().mockResolvedValue(Response.json({ slides: [] }))
+  vi.stubGlobal('fetch', fetch)
+  const section = {
+    id: 'section-001',
+    slides: ['001-title'],
+    title: 'Examples',
+    collapsed: false,
+  }
+  await new HttpApiClient().reorderSlides(['001-title'], [section])
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/slides/order',
+    expect.objectContaining({
+      body: JSON.stringify({
+        ids: ['001-title'],
+        sections: [
+          {
+            id: 'section-001',
+            slides: ['001-title'],
+          },
+        ],
+      }),
+    }),
+  )
+})
+
 describe('HttpApiClient AI streaming', () => {
   const request = {
     slideId: '001-title',

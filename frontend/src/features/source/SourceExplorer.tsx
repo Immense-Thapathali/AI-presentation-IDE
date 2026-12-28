@@ -375,7 +375,12 @@ export function SourceExplorer({
     ids.splice(ids.indexOf(targetId), 0, from)
     void ws.reorderSlides(
       canonicalOrder(ids, memberships),
-      memberships.length ? memberships : undefined,
+      memberships.length
+        ? memberships.map(({ id: sectionId, slides: sectionSlides }) => ({
+            id: sectionId,
+            slides: sectionSlides,
+          }))
+        : undefined,
     )
   }
 
@@ -393,7 +398,12 @@ export function SourceExplorer({
     setOverId(null)
     void ws.reorderSlides(
       canonicalOrder(ids, memberships),
-      memberships.length ? memberships : undefined,
+      memberships.length
+        ? memberships.map(({ id: sectionId, slides: sectionSlides }) => ({
+            id: sectionId,
+            slides: sectionSlides,
+          }))
+        : undefined,
     )
   }
 
