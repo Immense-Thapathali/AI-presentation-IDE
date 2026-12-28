@@ -18,7 +18,7 @@ editor, Vite project bridge, validator, and five-tool MCP server. It was
 retired when the repository adopted the source-first frontend/backend
 workspace architecture. Its isolated `legacy/` tree is now deleted.
 
-The original Paper OS baseline came from `gemini/f2-editor-milestone`. Fourteen branch
+The original application baseline came from `gemini/f2-editor-milestone`. Fourteen branch
 tips were inspected and preserved under `archive/*` tags. Compatible work was
 merged or covered by the new baseline; incompatible prototype implementations
 were not merged wholesale. Thirteen superseded remote branches were removed.
