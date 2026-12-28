@@ -22,6 +22,10 @@ No new major features were started.
   path prefixes containing colons and resolves them against the project; a
   regression test covers extended-length Windows paths.
 
+- **Opened file replaced by slide 1:** the source editor loads lazily, and on
+  mounting it switched back to the selected slide, overriding a file already
+  opened (for example from project search). This is the likely cause of the
+  intermittent Windows browser failures. It now keeps the opened file.
 - **Unapproved project code (security):** real builds ran a project's
   Python/Manim/LaTeX without consent. Real builds now require project approval.
 - **Unauthenticated network exposure (security):** the server could bind beyond

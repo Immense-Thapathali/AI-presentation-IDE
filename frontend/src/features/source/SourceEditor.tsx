@@ -51,7 +51,6 @@ import { assetCompletion, commandCompletion } from './editorCompletions'
 import { editorCompletionKeymap, editorSearchKeymap } from './editorHelpKeys'
 import {
   isDirty,
-  primaryFile,
   useSourceStore,
   useSourceWorkspace,
   type SourceFileTarget,
@@ -250,13 +249,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
     // Follow slide selection driven from outside the explorer.
     useEffect(() => {
       const slide = slides.find((item) => item.id === selectedId)
-      if (!slide) return
-      const prefix = `slides/${slide.id}/`
-      if (
-        !useSourceStore.getState().openPaths.some((p) => p.startsWith(prefix))
-      ) {
-        void useSourceStore.getState().openFile({ path: primaryFile(slide) })
-      }
+      if (slide) useSourceStore.getState().followSlide(slide)
     }, [selectedId, slides])
 
     useEffect(() => {
