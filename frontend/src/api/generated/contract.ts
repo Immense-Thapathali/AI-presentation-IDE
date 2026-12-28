@@ -162,10 +162,11 @@ export interface paths {
         get?: never;
         put?: never;
         /**
-         * Import a slide image into the opened project
-         * @description PNG, JPEG and PDF only. The filename extension must match the byte
-         *     signature. The server sanitizes a single basename and writes it below
-         *     assets/. An existing destination is never overwritten.
+         * Import a slide image or video asset into the opened project
+         * @description PNG, JPEG and PDF are limited to 8 MiB. MP4 and WebM are limited to
+         *     64 MiB and require a matching X-Asset-Mime-Type header. Extension,
+         *     declared MIME and file signature/container are validated. The server
+         *     sanitizes a single basename under assets/ and never overwrites.
          */
         post: operations["uploadAsset"];
         delete?: never;
@@ -202,6 +203,40 @@ export interface paths {
         put?: never;
         /** Duplicate a slide and its source files */
         post: operations["duplicateSlide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slides/{id}/media": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Stream the imported video for a video slide */
+        get: operations["getImportedVideo"];
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/slides/{id}/poster": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /** Get the imported video poster */
+        get: operations["getImportedVideoPoster"];
+        put?: never;
+        post?: never;
         delete?: never;
         options?: never;
         head?: never;
@@ -701,6 +736,11 @@ export interface components {
             status: components["schemas"]["SlideStatus"];
             pageCount: number | null;
             verified: boolean | null;
+            /**
+             * @description Present only for video slides; absent defaults to legacy Manim.
+             * @enum {string}
+             */
+            videoSource?: "manim" | "imported";
         };
         PackageState: {
             path: string | null;
@@ -1232,13 +1272,16 @@ export interface operations {
             query: {
                 filename: string;
             };
-            header?: never;
+            header?: {
+                /** @description Required for video; must match extension and container. */
+                "X-Asset-Mime-Type"?: "image/png" | "image/jpeg" | "application/pdf" | "video/mp4" | "video/webm";
+            };
             path?: never;
             cookie?: never;
         };
         requestBody: {
             content: {
-                /** @description Raw file bytes, at most 8 MiB (8388608 bytes). */
+                /** @description Raw file bytes. Images/PDF max 8 MiB; video max 64 MiB. */
                 "application/octet-stream": string;
             };
         };
@@ -1280,6 +1323,10 @@ export interface operations {
                     title: string;
                     afterId?: string | null;
                     layout?: components["schemas"]["SlideLayout"];
+                    /** @description Imported video asset path; only valid for a video slide. */
+                    mediaPath?: string;
+                    /** @description PNG poster asset path; required with mediaPath. */
+                    posterPath?: string;
                 };
             };
         };
@@ -1314,6 +1361,64 @@ export interface operations {
                 };
                 content: {
                     "application/json": components["schemas"]["SlideSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getImportedVideo: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description MP4 or WebM asset */
+            200: {
+                headers: {
+                    "Accept-Ranges"?: "bytes";
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                    "video/webm": string;
+                };
+            };
+            /** @description Requested media byte range */
+            206: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "video/mp4": string;
+                    "video/webm": string;
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getImportedVideoPoster: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description PNG poster asset */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "image/png": string;
                 };
             };
             default: components["responses"]["Error"];

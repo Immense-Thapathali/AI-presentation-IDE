@@ -41,6 +41,8 @@
         "type": { "type": "string", "enum": ["text", "video"] },
         "title": { "type": "string", "minLength": 1 },
         "afterId": { "type": "string" },
+        "mediaPath": { "type": "string" },
+        "posterPath": { "type": "string" },
         "layout": {
           "type": "string",
           "description": "Optional starter source for text slides only. Omit for a blank slide.",

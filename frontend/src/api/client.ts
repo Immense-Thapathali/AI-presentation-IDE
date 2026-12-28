@@ -56,6 +56,8 @@ export interface ApiClient {
   exportPdf(options: ExportOptions): Promise<Job>
   latestExportUrl(): string
   artifactUrl(id: SlideId, file: string): string
+  importedVideoUrl(id: SlideId): string
+  importedVideoPosterUrl(id: SlideId): string
   buildMetadata(id: SlideId): Promise<BuildMetadata | null>
   jobs(): Promise<Job[]>
   cancelJob(id: string): Promise<void>

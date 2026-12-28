@@ -61,6 +61,16 @@
       "description": "SHA-256 of the current video scene source and class when verified.",
       "type": ["string", "null"],
       "pattern": "^[a-f0-9]{64}$"
+    },
+    "media": {
+      "description": "Optional project-relative imported MP4 or WebM asset; absent on legacy Manim slides.",
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9._-]*\\.(?:mp4|webm)$"
+    },
+    "poster": {
+      "description": "Project-relative PNG poster for an imported video slide.",
+      "type": "string",
+      "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9._-]*\\.png$"
     }
   },
   "allOf": [
@@ -91,13 +101,32 @@
         "required": ["type"]
       },
       "then": {
-        "required": ["scene", "sceneClass", "caption", "verified"],
-        "not": {
-          "anyOf": [
-            { "required": ["source"] },
-            { "required": ["override"] }
-          ]
-        }
+        "oneOf": [
+          {
+            "required": ["scene", "sceneClass", "caption", "verified"],
+            "not": {
+              "anyOf": [
+                { "required": ["source"] },
+                { "required": ["override"] },
+                { "required": ["media"] },
+                { "required": ["poster"] }
+              ]
+            }
+          },
+          {
+            "required": ["media", "poster", "caption"],
+            "not": {
+              "anyOf": [
+                { "required": ["source"] },
+                { "required": ["override"] },
+                { "required": ["scene"] },
+                { "required": ["sceneClass"] },
+                { "required": ["verified"] },
+                { "required": ["verifiedSourceHash"] }
+              ]
+            }
+          }
+        ]
       }
     }
   ],

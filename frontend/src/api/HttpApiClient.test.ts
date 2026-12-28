@@ -18,9 +18,32 @@ it('uploads raw file bytes and encodes the filename separately', async () => {
     '/slideforge/api/assets?filename=Field%20%23map.PNG',
     {
       method: 'POST',
-      headers: { 'Content-Type': 'application/octet-stream' },
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Asset-Mime-Type': 'image/png',
+      },
       body: file,
     },
+  )
+})
+
+it('derives a MIME header for browser files with missing metadata', async () => {
+  const fetch = vi
+    .fn()
+    .mockResolvedValue(
+      Response.json({ path: 'assets/clip.mp4' }, { status: 201 }),
+    )
+  vi.stubGlobal('fetch', fetch)
+  const file = new File(['video bytes'], 'clip.mp4')
+  await new HttpApiClient().uploadAsset(file)
+  expect(fetch).toHaveBeenCalledWith(
+    '/api/assets?filename=clip.mp4',
+    expect.objectContaining({
+      headers: {
+        'Content-Type': 'application/octet-stream',
+        'X-Asset-Mime-Type': 'video/mp4',
+      },
+    }),
   )
 })
 

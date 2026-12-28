@@ -142,11 +142,27 @@ export class HttpApiClient implements ApiClient {
     })
   }
   uploadAsset(file: File): Promise<AssetUploadResult> {
+    const extension = file.name.split('.').at(-1)?.toLowerCase()
+    const inferredMime = (
+      {
+        png: 'image/png',
+        jpg: 'image/jpeg',
+        jpeg: 'image/jpeg',
+        pdf: 'application/pdf',
+        mp4: 'video/mp4',
+        webm: 'video/webm',
+      } as Record<string, string>
+    )[extension ?? '']
     return this.request(
       `/api/assets?filename=${encodeURIComponent(file.name)}`,
       {
         method: 'POST',
-        headers: { 'Content-Type': 'application/octet-stream' },
+        headers: {
+          'Content-Type': 'application/octet-stream',
+          ...(file.type || inferredMime
+            ? { 'X-Asset-Mime-Type': file.type || inferredMime }
+            : {}),
+        },
         body: file,
       },
     )
@@ -208,6 +224,12 @@ export class HttpApiClient implements ApiClient {
   }
   artifactUrl(id: SlideId, file: string): string {
     return this.url(this.artifactPath(id, file))
+  }
+  importedVideoUrl(id: SlideId): string {
+    return this.url(`/api/slides/${encodeURIComponent(id)}/media`)
+  }
+  importedVideoPosterUrl(id: SlideId): string {
+    return this.url(`/api/slides/${encodeURIComponent(id)}/poster`)
   }
   private artifactPath(id: SlideId, file: string): string {
     return `/artifacts/${encodeURIComponent(id)}/build/${file.split('/').map(encodeURIComponent).join('/')}`

@@ -17,7 +17,7 @@ import {
   Plus,
   Trash2,
 } from 'lucide-react'
-import type { FileNode, SlideSummary, SlideType } from '../../api'
+import type { FileNode, SlideId, SlideSummary, SlideType } from '../../api'
 import { Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
 import { useWorkspaceStore } from '../../store/workspace'
 import { fileKind } from './fileIcon'
@@ -25,6 +25,7 @@ import { SlideThumbnail } from './SlideThumbnail'
 import { SlideLayoutSelect } from './SlideLayoutSelect'
 import { isSlideLayout } from '../../../../backend/src/engines/layouts'
 import { useSourceWorkspace } from './useSourceWorkspace'
+import { isVideoFile } from '../../api/videoAsset'
 import './source.css'
 
 type ExplorerTab = 'slides' | 'files'
@@ -335,6 +336,19 @@ export function SourceExplorer({
     void ws.reorderSlides(ids)
   }
 
+  const importDroppedVideos = async (files: File[], afterId?: SlideId) => {
+    const videos = files.filter(isVideoFile)
+    if (!videos.length) {
+      ws.setMessage('Drop an MP4 or WebM video into the slide navigator.')
+      return
+    }
+    for (const file of videos) {
+      const slide = await ws.importVideo(file, afterId)
+      if (!slide) break
+      afterId = slide.id
+    }
+  }
+
   const submitCreate = async (layout: FormDataEntryValue | null) => {
     const clean = title.trim()
     if (!creating || !clean) return
@@ -371,6 +385,19 @@ export function SourceExplorer({
       ref={explorer}
       className={`source-explorer ${className}`}
       aria-label="Explorer"
+      onDragOver={(event) => {
+        if (!event.dataTransfer.types.includes('Files')) return
+        event.preventDefault()
+        event.dataTransfer.dropEffect = 'copy'
+      }}
+      onDrop={(event) => {
+        if (!event.dataTransfer.files.length) return
+        event.preventDefault()
+        void importDroppedVideos(
+          Array.from(event.dataTransfer.files),
+          slides.at(-1)?.id,
+        )
+      }}
     >
       <Tabs<ExplorerTab>
         variant="segmented"
@@ -467,7 +494,15 @@ export function SourceExplorer({
                       }}
                       onDrop={(e) => {
                         e.preventDefault()
-                        drop(slide.id)
+                        e.stopPropagation()
+                        if (e.dataTransfer.files.length) {
+                          void importDroppedVideos(
+                            Array.from(e.dataTransfer.files),
+                            slide.id,
+                          )
+                        } else {
+                          drop(slide.id)
+                        }
                       }}
                       onDragEnd={() => {
                         setDragId(null)

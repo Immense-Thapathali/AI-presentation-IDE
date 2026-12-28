@@ -1,7 +1,7 @@
 import { getEngine } from '../engines/index.js';
 import { isSlideLayout, layoutSource } from '../engines/layouts.js';
 import type { SlideEngine } from '../engines/types.js';
-import { deckEngine } from './model.js';
+import { deckEngine, isImportedVideoSlide } from './model.js';
 import { ProjectError } from './errors.js';
 import type {
   ProjectManifest,
@@ -45,7 +45,13 @@ function makeId(manifest: ProjectManifest, title: string): string {
   return `${base}-${suffix}`;
 }
 
-function createMetadata(id: string, title: string, type: SlideType, engine: SlideEngine): SlideMetadata {
+function createMetadata(
+  id: string,
+  title: string,
+  type: SlideType,
+  engine: SlideEngine,
+  imported?: { mediaPath: string; posterPath: string },
+): SlideMetadata {
   const common = {
     id,
     title,
@@ -56,6 +62,15 @@ function createMetadata(id: string, title: string, type: SlideType, engine: Slid
   };
   if (type === 'text') {
     return { ...common, type, source: engine.sourceFilename, override: null };
+  }
+  if (imported) {
+    return {
+      ...common,
+      type,
+      media: imported.mediaPath,
+      poster: imported.posterPath,
+      caption: '',
+    };
   }
   return {
     ...common,
@@ -76,7 +91,10 @@ function summary(slide: SlideMetadata): SlideSummary {
     depth: slide.depth,
     status: 'never-built',
     pageCount: null,
-    verified: slide.type === 'video' ? slide.verified : null,
+    verified: slide.type === 'video' && 'verified' in slide ? slide.verified : null,
+    ...(slide.type === 'video'
+      ? { videoSource: 'media' in slide ? 'imported' as const : 'manim' as const }
+      : {}),
   };
 }
 
@@ -90,7 +108,13 @@ export class SlideService {
     private readonly store: ProjectStore,
   ) {}
 
-  async create(type: SlideType, title: string, afterId?: string, layout?: unknown): Promise<SlideSummary> {
+  async create(
+    type: SlideType,
+    title: string,
+    afterId?: string,
+    layout?: unknown,
+    imported?: { mediaPath: string; posterPath: string },
+  ): Promise<SlideSummary> {
     if (type !== 'text' && type !== 'video') {
       throw new ProjectError('INVALID_SLIDE', 'Slide type must be text or video.');
     }
@@ -102,11 +126,27 @@ export class SlideService {
     if (layout !== undefined && (type !== 'text' || !isSlideLayout(layout))) {
       throw new ProjectError('INVALID_SLIDE', 'Choose a supported layout for a text slide.');
     }
+    if (imported) {
+      if (type !== 'video') {
+        throw new ProjectError('INVALID_SLIDE', 'Imported media is only valid for a video slide.');
+      }
+      const { mediaPath, posterPath } = imported;
+      if (
+        normalizeProjectPath(mediaPath) !== mediaPath ||
+        !/^assets\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm)$/.test(mediaPath) ||
+        normalizeProjectPath(posterPath) !== posterPath ||
+        !/^assets\/[A-Za-z0-9][A-Za-z0-9._-]*\.png$/.test(posterPath) ||
+        !(await this.store.exists(mediaPath)) ||
+        !(await this.store.exists(posterPath))
+      ) {
+        throw new ProjectError('INVALID_SLIDE', 'Imported video and poster must be existing project assets.');
+      }
+    }
     const manifest = await this.project.readManifest();
     const index = this.insertIndex(manifest.slides, afterId);
     const id = makeId(manifest, cleanTitle);
     const engine = getEngine(deckEngine(manifest));
-    const metadata = createMetadata(id, cleanTitle, type, engine);
+    const metadata = createMetadata(id, cleanTitle, type, engine, imported);
     const directory = `slides/${id}`;
     if (await this.store.exists(directory)) {
       throw new ProjectError('SLIDE_ALREADY_EXISTS', `Slide directory already exists: ${id}`);
@@ -114,12 +154,14 @@ export class SlideService {
 
     try {
       await this.store.writeTextAtomic(`${directory}/slide.json`, serialize(metadata));
-      await this.store.writeTextAtomic(
-        `${directory}/${type === 'text' ? engine.sourceFilename : 'scene.py'}`,
-        isSlideLayout(layout)
-          ? layoutSource(engine.id, layout, cleanTitle)
-          : type === 'text' ? engine.starterSlide(cleanTitle) : '',
-      );
+      if (type !== 'video' || !imported) {
+        await this.store.writeTextAtomic(
+          `${directory}/${type === 'text' ? engine.sourceFilename : 'scene.py'}`,
+          isSlideLayout(layout)
+            ? layoutSource(engine.id, layout, cleanTitle)
+            : type === 'text' ? engine.starterSlide(cleanTitle) : '',
+        );
+      }
       const slides = [...manifest.slides];
       slides.splice(index, 0, id);
       await this.project.saveManifest({ ...manifest, slides });
@@ -138,7 +180,7 @@ export class SlideService {
     const manifest = await this.project.readManifest();
     const newId = makeId(manifest, `${source.title} copy`);
     const directory = `slides/${newId}`;
-    const metadata: SlideMetadata = source.type === 'video'
+    const metadata: SlideMetadata = source.type === 'video' && !isImportedVideoSlide(source)
       ? { ...source, id: newId, title: `${source.title} (copy)`, verified: false }
       : { ...source, id: newId, title: `${source.title} (copy)` };
     const sourceDirectory = `slides/${source.id}`;
@@ -183,7 +225,9 @@ export class SlideService {
     const slide = await this.project.readSlide(id);
     const allowedKeys = slide.type === 'text'
       ? ['title', 'notes', 'depth']
-      : ['title', 'notes', 'depth', 'caption', 'sceneClass'];
+      : isImportedVideoSlide(slide)
+        ? ['title', 'notes', 'depth', 'caption']
+        : ['title', 'notes', 'depth', 'caption', 'sceneClass'];
     if (
       typeof patch !== 'object' ||
       patch === null ||
@@ -193,6 +237,7 @@ export class SlideService {
       throw new ProjectError('INVALID_SLIDE', `Patch contains fields not allowed for ${slide.type} slides.`);
     }
     const sourceChanged = slide.type === 'video' &&
+      !isImportedVideoSlide(slide) &&
       (typeof (patch as { scene?: unknown }).scene === 'string' ||
         typeof (patch as { sceneClass?: unknown }).sceneClass === 'string');
     const next: SlideMetadata = sourceChanged
@@ -217,7 +262,7 @@ export class SlideService {
   /** Checks that verification is allowed and returns the metadata without writing it. */
   async prepareVerification(id: string, verified: boolean): Promise<VideoSlide> {
     const slide = await this.project.readSlide(id);
-    if (slide.type !== 'video') {
+    if (slide.type !== 'video' || isImportedVideoSlide(slide)) {
       throw new ProjectError('INVALID_SLIDE', 'Verification is only allowed for video slides.');
     }
     if (typeof verified !== 'boolean') {
@@ -250,7 +295,8 @@ export class SlideService {
 
   async resetVerification(id: string): Promise<void> {
     const slide = await this.project.readSlide(id);
-    if (slide.type === 'video' && slide.verifiedSourceHash !== null &&
+    if (slide.type === 'video' && !isImportedVideoSlide(slide) &&
+      slide.verifiedSourceHash !== null &&
       slide.verifiedSourceHash !== await videoSceneSourceHash(slide, this.store)) {
       await this.store.writeTextAtomic(
         `slides/${slide.id}/slide.json`,

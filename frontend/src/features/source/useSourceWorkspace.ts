@@ -9,6 +9,7 @@ import type {
   SlideSummary,
   SlideType,
 } from '../../api'
+import { createVideoPoster } from '../../api/videoAsset'
 import { useWorkspaceStore } from '../../store/workspace'
 import { deckEngine, ENGINES } from '../engines'
 
@@ -441,6 +442,9 @@ export function slidePathId(path: string): SlideId | null {
 }
 
 export function primaryFile(slide: SlideSummary) {
+  if (slide.type === 'video' && slide.videoSource === 'imported') {
+    return `slides/${slide.id}/slide.json`
+  }
   const engine = deckEngine(useWorkspaceStore.getState().project?.manifest)
   return `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : ENGINES[engine].textSource}`
 }
@@ -529,6 +533,29 @@ export function useSourceWorkspace() {
     [refresh, run, selectSlide],
   )
 
+  const importVideo = useCallback(
+    async (file: File, afterId?: SlideId | null) => {
+      return run(async () => {
+        const media = await api.uploadAsset(file)
+        const poster = await createVideoPoster(file)
+        const posterAsset = await api.uploadAsset(poster)
+        const title = file.name.replace(/\.[^.]+$/, '') || 'Imported video'
+        const slide = await api.createSlide({
+          type: 'video',
+          title,
+          afterId,
+          mediaPath: media.path,
+          posterPath: posterAsset.path,
+        })
+        await refresh()
+        selectSlide(slide.id)
+        await useSourceStore.getState().loadTree()
+        return slide
+      })
+    },
+    [refresh, run, selectSlide],
+  )
+
   const duplicateSlide = useCallback(
     async (id: SlideId) => {
       const slide = await run(async () => {
@@ -604,6 +631,7 @@ export function useSourceWorkspace() {
     diagnostics,
     selectSlide,
     createSlide,
+    importVideo,
     duplicateSlide,
     deleteSlide,
     moveSlide,

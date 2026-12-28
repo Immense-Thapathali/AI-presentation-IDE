@@ -97,6 +97,48 @@ describe('MockApiClient', () => {
     ])
   })
 
+  it('creates imported video slides from project assets', async () => {
+    const mp4 = new File(
+      [new Uint8Array([0, 0, 0, 24, 0x66, 0x74, 0x79, 0x70])],
+      'experiment.mp4',
+      { type: 'video/mp4' },
+    )
+    const poster = new File(
+      [new Uint8Array([0x89, 0x50, 0x4e, 0x47, 0x0d, 0x0a, 0x1a, 0x0a])],
+      'experiment-poster.png',
+      { type: 'image/png' },
+    )
+    const mediaAsset = await client.uploadAsset(mp4)
+    const posterAsset = await client.uploadAsset(poster)
+    const slide = await client.createSlide({
+      type: 'video',
+      title: 'Experiment',
+      mediaPath: mediaAsset.path,
+      posterPath: posterAsset.path,
+    })
+    expect(slide).toMatchObject({
+      videoSource: 'imported',
+      verified: null,
+      status: 'ready',
+    })
+    await expect(
+      client.readFile(`slides/${slide.id}/scene.py`),
+    ).rejects.toMatchObject({ code: 'FILE_NOT_FOUND' })
+    const duplicate = await client.duplicateSlide(slide.id)
+    expect(duplicate).toMatchObject({
+      type: 'video',
+      videoSource: 'imported',
+      verified: null,
+      status: 'ready',
+    })
+    await expect(
+      client.readFile(`slides/${duplicate.id}/slide.json`),
+    ).resolves.toHaveProperty(
+      'content',
+      expect.stringContaining('"media": "assets/experiment.mp4"'),
+    )
+  })
+
   it('keeps project edits isolated and cancels pending jobs on project switch', async () => {
     const path = 'slides/001-title/slide.tex'
     await client.writeFile({ path, content: 'Only in the demo project' })

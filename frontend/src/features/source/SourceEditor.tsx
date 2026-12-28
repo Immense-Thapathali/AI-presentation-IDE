@@ -48,6 +48,7 @@ import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
 import { imageSource } from './assetSource'
 import { assetCompletion, commandCompletion } from './editorCompletions'
+import { isVideoFile } from '../../api/videoAsset'
 import { editorCompletionKeymap, editorSearchKeymap } from './editorHelpKeys'
 import {
   isDirty,
@@ -161,8 +162,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
       const editor = view.current
       const path = shown.current
       const engine = imageSource(path)
-      if (!editor || !engine || path !== useSourceStore.getState().activePath)
-        return
+      if (!editor || path !== useSourceStore.getState().activePath) return
 
       const pending = { editor, at: editor.state.selection.main.head }
       const isCurrent = () =>
@@ -173,6 +173,23 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
         for (const file of files) {
           if (!isCurrent()) break
           try {
+            if (isVideoFile(file)) {
+              const slide = await ws.importVideo(file, ws.selectedId)
+              if (slide) {
+                onAssetNotice?.(
+                  `Created video slide "${slide.title}" after the current slide.`,
+                )
+              }
+              break
+            }
+            if (!engine) {
+              onAssetNotice?.(
+                `Imported ${file.name} as a project asset; create a text slide to insert it.`,
+              )
+              await api.uploadAsset(file)
+              uploaded = true
+              continue
+            }
             const asset = await api.uploadAsset(file)
             uploaded = true
             if (!isCurrent()) {
@@ -420,7 +437,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
         <input
           ref={picker}
           type="file"
-          accept=".png,.jpg,.jpeg,.pdf"
+          accept=".png,.jpg,.jpeg,.pdf,.mp4,.webm"
           multiple
           hidden
           aria-label="Choose slide images"
@@ -645,30 +662,18 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           <div
             ref={host}
             onDragOver={(event) => {
-              if (
-                !imageSource(shown.current) ||
-                !event.dataTransfer.types.includes('Files')
-              )
-                return
+              if (!event.dataTransfer.types.includes('Files')) return
               event.preventDefault()
               event.dataTransfer.dropEffect = 'copy'
             }}
             onDropCapture={(event) => {
-              if (
-                !imageSource(shown.current) ||
-                !event.dataTransfer.files.length
-              )
-                return
+              if (!event.dataTransfer.files.length) return
               event.preventDefault()
               event.stopPropagation()
               void importImages(Array.from(event.dataTransfer.files))
             }}
             onPasteCapture={(event) => {
-              if (
-                !imageSource(shown.current) ||
-                !event.clipboardData.files.length
-              )
-                return
+              if (!event.clipboardData.files.length) return
               event.preventDefault()
               event.stopPropagation()
               const files = Array.from(event.clipboardData.files, (file) => {

@@ -36,14 +36,21 @@ To add part of a layout to an existing source file, open the command palette
 and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
 deck's language. In Beamer, place body snippets inside a frame.
 
-### Import slide images
+### Import images and video
 
 With a `.tex` or `.typ` source open, drop or paste an image into the editor, or
 choose **Insert image** in the command palette. PNG, JPEG and PDF files up to
 8 MiB are copied into `assets/`, and an engine-specific image reference is
 inserted at the cursor. SVG is not supported. If the sanitized filename is
 already taken, rename the file and try again; the existing asset is unchanged.
-Imported assets are included when you save a `.pos` document.
+
+Drop an MP4 or WebM video on the slide navigator to create a video slide after
+the drop target. Dropping it in the editor creates a video slide after the
+selected slide. Videos are limited to 64 MiB; the backend checks the filename,
+MIME type and container signature. Kernova Slides generates a PNG poster,
+shows it in the navigator, and uses the normal presenter video player. Imported
+videos and posters are included when you save a `.pos` document. PDF export uses
+the poster as a placeholder; it does not promise embedded video playback.
 
 ### Editor help
 

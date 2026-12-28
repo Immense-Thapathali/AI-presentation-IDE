@@ -302,6 +302,122 @@ test('asset uploads reject an assets symlink outside the project', async (t) => 
   await assert.rejects(readFile(path.join(external, 'escape.png')), { code: 'ENOENT' });
 });
 
+test('imports an MP4 with a poster as a ready video slide and streams ranges', async (t) => {
+  const directory = path.join(await temporaryDirectory(t), 'project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  const upload = (filename, mimeType, payload) => app.inject({
+    method: 'POST',
+    url: `/api/assets?filename=${encodeURIComponent(filename)}`,
+    headers: {
+      'content-type': 'application/octet-stream',
+      'x-asset-mime-type': mimeType,
+    },
+    payload,
+  });
+  const badWebm = await upload('clip.webm', 'video/mp4', Buffer.from([0x1a, 0x45, 0xdf, 0xa3]));
+  assert.equal(badWebm.statusCode, 400);
+  assert.equal(badWebm.json().error.code, 'ASSET_INVALID');
+
+  const mediaBytes = Buffer.concat([Buffer.from('00000018667479706d703432', 'hex'), Buffer.alloc(24, 7)]);
+  const media = await upload('Field Clip.mp4', 'video/mp4', mediaBytes);
+  assert.equal(media.statusCode, 201, media.body);
+  assert.equal(media.json().path, 'assets/field-clip.mp4');
+  const posterBytes = Buffer.from(
+    'iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mP8/x8AAusB9Y9Z2S8AAAAASUVORK5CYII=',
+    'base64',
+  );
+  const poster = await upload('Field Clip Poster.png', 'image/png', posterBytes);
+  assert.equal(poster.statusCode, 201, poster.body);
+
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: {
+      type: 'video',
+      title: 'Field clip',
+      mediaPath: media.json().path,
+      posterPath: poster.json().path,
+    },
+  });
+  assert.equal(created.statusCode, 201, created.body);
+  assert.equal(created.json().videoSource, 'imported');
+  const id = created.json().id;
+  const project = (await app.inject('/api/project')).json();
+  assert.equal(project.slides[0].status, 'ready');
+  assert.equal(project.slides[0].videoSource, 'imported');
+
+  const video = await app.inject({
+    method: 'GET',
+    url: `/api/slides/${id}/media`,
+    headers: { range: 'bytes=4-11' },
+  });
+  assert.equal(video.statusCode, 206);
+  assert.equal(video.headers['content-type'], 'video/mp4');
+  assert.equal(video.headers['content-range'], `bytes 4-11/${mediaBytes.length}`);
+  assert.deepEqual(video.rawPayload, mediaBytes.subarray(4, 12));
+  const reversed = await app.inject({
+    method: 'GET',
+    url: `/api/slides/${id}/media`,
+    headers: { range: 'bytes=11-4' },
+  });
+  assert.equal(reversed.statusCode, 416);
+  assert.equal(reversed.headers['content-range'], `bytes */${mediaBytes.length}`);
+  const image = await app.inject(`/api/slides/${id}/poster`);
+  assert.equal(image.statusCode, 200);
+  assert.deepEqual(image.rawPayload, posterBytes);
+
+  const metadata = JSON.parse(await readFile(
+    path.join(directory, 'slides', id, 'slide.json'),
+    'utf8',
+  ));
+  assert.equal(metadata.media, 'assets/field-clip.mp4');
+  assert.equal(metadata.poster, 'assets/field-clip-poster.png');
+  assert.equal(metadata.scene, undefined);
+  const badPatch = await app.inject({
+    method: 'PATCH',
+    url: `/api/slides/${id}`,
+    payload: { sceneClass: 'Scene' },
+  });
+  assert.equal(badPatch.statusCode, 400);
+  assert.equal(badPatch.json().error.code, 'INVALID_SLIDE');
+  assert.equal((await app.inject({
+    method: 'POST',
+    url: '/api/builds',
+    payload: { scope: 'slide', slideId: id, force: false },
+  })).statusCode, 400);
+
+  const exported = path.join(path.dirname(directory), 'imported-video.pos');
+  const packaged = await app.inject({
+    method: 'POST',
+    url: '/api/project/package',
+    payload: { path: exported },
+  });
+  assert.equal(packaged.statusCode, 200, packaged.body);
+  const reopened = await app.inject({
+    method: 'POST',
+    url: '/api/project/open',
+    payload: { path: exported },
+  });
+  assert.equal(reopened.statusCode, 200, reopened.body);
+  assert.equal(reopened.json().slides[0].videoSource, 'imported');
+  assert.equal(reopened.json().slides[0].status, 'ready');
+  assert.equal((await app.inject(`/api/slides/${id}/media`)).statusCode, 200);
+  assert.equal((await app.inject(`/api/slides/${id}/poster`)).statusCode, 200);
+
+  const exportJob = await app.inject({
+    method: 'POST',
+    url: '/api/export/pdf',
+    payload: { depthFilter: 'full', videoSlides: 'placeholder' },
+  });
+  assert.equal(exportJob.statusCode, 202, exportJob.body);
+  const finished = await waitForJob(app, exportJob.json().id);
+  assert.equal(finished.status, 'succeeded');
+  const pdf = await app.inject('/api/export/latest.pdf');
+  assert.equal(pdf.headers['content-type'], 'application/pdf');
+  assert.ok(pdf.rawPayload.length > 500);
+});
+
 async function waitForJob(app, id) {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {

@@ -13,7 +13,7 @@ import type {
   SlideMetadata,
   SlideStatus,
 } from './model.js';
-import { deckEngine, latexCompiler } from './model.js';
+import { deckEngine, isImportedVideoSlide, latexCompiler } from './model.js';
 import { ProjectService } from './project-service.js';
 import type { ProjectStore } from './project-store.js';
 import type { RealBuilderTools } from '../builders/real-builder.js';
@@ -79,6 +79,9 @@ export class BuildService {
   async buildSlide(slideId: string, force = false): Promise<Job> {
     await this.requireTrust();
     const slide = await this.project.readSlide(slideId);
+    if (isImportedVideoSlide(slide)) {
+      throw new ProjectError('INVALID_SLIDE', 'Imported video slides do not need a Manim build.');
+    }
     return this.enqueueSlide(slide, force);
   }
 
@@ -104,6 +107,10 @@ export class BuildService {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
           const progressContext = this.progressContext(context, index, slides.length + 1);
+          if (isImportedVideoSlide(slide)) {
+            progressContext.log('stdout', `Using imported video asset for ${slide.id}.`);
+            continue;
+          }
           if (!force && await this.videoRenderCurrent(slide)) {
             progressContext.log('stdout', `Build cache hit for ${slide.id}.`);
             continue;
@@ -146,6 +153,10 @@ export class BuildService {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
           const progress = this.progressContext(context, index, slides.length + 1);
+          if (isImportedVideoSlide(slide)) {
+            progress.log('stdout', `Using imported video asset for ${slide.id} in its PDF placeholder.`);
+            continue;
+          }
           // Export only needs a current poster; never downgrade a final-quality render.
           if (await this.videoRenderCurrent(slide)) {
             progress.log('stdout', `Using the current ${slide.id} render for its placeholder page.`);
@@ -181,7 +192,9 @@ export class BuildService {
       if (slide.type === 'text') {
         entries.push({ kind: 'pdf', slideId: slide.id, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
       } else if (options.videoSlides === 'placeholder') {
-        const posterPath = `slides/${slide.id}/build/poster.png`;
+        const posterPath = isImportedVideoSlide(slide)
+          ? slide.poster
+          : `slides/${slide.id}/build/poster.png`;
         entries.push({
           kind: 'placeholder',
           slideId: slide.id,
@@ -216,7 +229,7 @@ export class BuildService {
   async renderVideo(slideId: string, quality: JobQuality): Promise<Job> {
     await this.requireTrust();
     const slide = await this.project.readSlide(slideId);
-    if (slide.type !== 'video') {
+    if (slide.type !== 'video' || isImportedVideoSlide(slide)) {
       throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
     }
     if (quality === 'high') await this.requireVerifiedVideo(slide.id);
@@ -229,7 +242,7 @@ export class BuildService {
       run: async (context) => {
         const currentSlide = await this.project.readSlide(slide.id);
         if (quality === 'high') await this.requireVerifiedVideo(slide.id);
-        if (currentSlide.type !== 'video') {
+        if (currentSlide.type !== 'video' || isImportedVideoSlide(currentSlide)) {
           throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
         }
         await this.buildOne(currentSlide, false, context, quality);
@@ -380,6 +393,9 @@ export class BuildService {
     context: JobExecutionContext,
     quality: JobQuality,
   ): Promise<void> {
+    if (isImportedVideoSlide(slide)) {
+      throw new ProjectError('INVALID_SLIDE', 'Imported video slides do not need a Manim build.');
+    }
     const slideId = slide.id;
     this.setStatus(slideId, 'building');
     this.failedInputHashes.delete(slideId);
@@ -498,8 +514,13 @@ export class BuildService {
       this.statusOverrides.delete(slideId);
       this.failedInputHashes.delete(slideId);
     }
-    if (!metadata) return { status: 'never-built', pageCount: null };
     const slide = await this.project.readSlide(slideId);
+    if (isImportedVideoSlide(slide)) {
+      const available = await this.store.exists(slide.media) &&
+        await this.store.exists(slide.poster);
+      return { status: available ? 'ready' : 'failed', pageCount: null };
+    }
+    if (!metadata) return { status: 'never-built', pageCount: null };
     const currentHash = await this.inputHash(slide);
     const outputsReady = await this.hasBuiltOutputs(slide, metadata.quality ?? 'low');
     return {
@@ -550,6 +571,9 @@ export class BuildService {
   /** True when a video slide has a current render (at any quality) and poster. */
   private async videoRenderCurrent(slide: SlideMetadata): Promise<boolean> {
     if (slide.type !== 'video') return false;
+    if (isImportedVideoSlide(slide)) {
+      return await this.store.exists(slide.media) && await this.store.exists(slide.poster);
+    }
     const metadata = await this.readMetadata(slide.id);
     if (!metadata?.quality || metadata.builderMode !== this.builderMode) return false;
     if (metadata.inputHash !== await this.inputHash(slide)) return false;
@@ -617,7 +641,7 @@ export class BuildService {
 
   private async requireVerifiedVideo(slideId: string): Promise<void> {
     const slide = await this.project.readSlide(slideId);
-    if (slide.type !== 'video') {
+    if (slide.type !== 'video' || isImportedVideoSlide(slide)) {
       throw new ProjectError('INVALID_SLIDE', 'Only video slides can be rendered.');
     }
     const currentHash = await videoSceneSourceHash(slide, this.store);

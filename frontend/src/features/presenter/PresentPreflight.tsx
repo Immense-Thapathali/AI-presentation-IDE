@@ -39,8 +39,14 @@ export function PresentPreflight({
     included,
     jobs,
   )
-  const slides = buildDeck(included, outputs, (id, file) =>
-    api.artifactUrl(id, file),
+  const slides = buildDeck(
+    included,
+    outputs,
+    (id, file) => api.artifactUrl(id, file),
+    (id, kind) =>
+      kind === 'media'
+        ? api.importedVideoUrl(id)
+        : api.importedVideoPosterUrl(id),
   )
   const available = new Set(slides.map(({ id }) => id))
   const warnings = included.filter(

@@ -1,7 +1,11 @@
 import { ProjectError } from './errors.js';
 import { LATEX_COMPILERS } from './model.js';
 import type { DeckEngine, LatexCompiler, ProjectManifest, SlideDepth, SlideMetadata } from './model.js';
-import { validateSlideFilename, validateSlideId } from './path-safety.js';
+import {
+  normalizeProjectPath,
+  validateSlideFilename,
+  validateSlideId,
+} from './path-safety.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -117,7 +121,16 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   ];
   const allowedKeys = value.type === 'text'
     ? [...commonKeys, 'source', 'override']
-    : [...commonKeys, 'scene', 'sceneClass', 'caption', 'verified', 'verifiedSourceHash'];
+    : [
+      ...commonKeys,
+      'scene',
+      'sceneClass',
+      'caption',
+      'verified',
+      'verifiedSourceHash',
+      'media',
+      'poster',
+    ];
   if (!hasOnlyKeys(value, allowedKeys)) {
     throw new ProjectError('INVALID_SLIDE', `Slide ${expectedId} contains unsupported fields.`);
   }
@@ -166,6 +179,29 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
 
   if (
     value.type === 'video' &&
+    typeof value.media === 'string' &&
+    typeof value.poster === 'string' &&
+    typeof value.caption === 'string' &&
+    !('scene' in value) &&
+    !('sceneClass' in value) &&
+    !('verified' in value) &&
+    !('verifiedSourceHash' in value) &&
+    /^assets\/[A-Za-z0-9][A-Za-z0-9._-]*\.(?:mp4|webm)$/.test(value.media) &&
+    /^assets\/[A-Za-z0-9][A-Za-z0-9._-]*\.png$/.test(value.poster)
+  ) {
+    return {
+      ...base,
+      type: 'video',
+      media: validateAssetFile(value.media),
+      poster: validateAssetFile(value.poster),
+      caption: value.caption,
+    };
+  }
+
+  if (
+    value.type === 'video' &&
+    !('media' in value) &&
+    !('poster' in value) &&
     typeof value.scene === 'string' &&
     typeof value.sceneClass === 'string' &&
     /^[A-Za-z_][A-Za-z0-9_]*$/.test(value.sceneClass) &&
@@ -184,6 +220,14 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       verified: value.verified,
       verifiedSourceHash: value.verifiedSourceHash ?? null,
     };
+  }
+
+  function validateAssetFile(path: string) {
+    const normalized = normalizeProjectPath(path);
+    if (normalized !== path || !path.startsWith('assets/')) {
+      throw new ProjectError('INVALID_SLIDE', 'Imported video paths must point to a project asset.');
+    }
+    return normalized;
   }
 
   throw new ProjectError('INVALID_SLIDE', `Slide ${id} has an unsupported type or fields.`);

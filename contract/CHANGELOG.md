@@ -1,5 +1,18 @@
 # Contract changelog
 
+## 1.8.0 — imported video assets
+
+- Extend `POST /api/assets` to bounded MP4/WebM imports. Video requires a
+  matching MIME header, extension and container signature; assets remain
+  sanitized, atomic, and collision-safe.
+- `POST /api/slides` accepts `mediaPath` and `posterPath` for an imported video
+  slide. New `slide.json` metadata stores optional `media` and `poster` paths;
+  existing Manim video metadata remains unchanged.
+- Added byte-range `GET /api/slides/{id}/media` and
+  `GET /api/slides/{id}/poster`.
+- Imported videos are presented as native video with controls and exported as
+  poster-based PDF placeholders. No PDF embedded-video playback is promised.
+
 ## 1.7.0 — PDF click-to-source
 
 - `GET /api/slides/{id}/source-location?page&x&y` maps a point on a current
