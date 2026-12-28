@@ -103,10 +103,46 @@ test('registered MCP tools match the contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 33);
+  assert.equal(names.length, 34);
   const create = listed.tools.find((tool) => tool.name === 'create_slide').inputSchema;
   assert.deepEqual(create.required, contract.inputSchemas.create_slide.required);
   assert.deepEqual(create.properties, contract.inputSchemas.create_slide.properties);
+});
+
+test('preflight_deck reports output readiness and interactive preview limits', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture, { builderMode: 'real' });
+  const created = await client.callTool({
+    name: 'create_slide',
+    arguments: { type: 'interactive', title: 'Canvas demo' },
+  });
+  assert.equal(created.isError, false);
+
+  const preflight = await client.callTool({
+    name: 'preflight_deck',
+    arguments: {},
+  });
+  assert.equal(preflight.isError, false);
+  assert.equal(preflight.structuredContent?.engine, 'beamer');
+  assert.equal(preflight.structuredContent?.builderMode, 'real');
+  assert.equal(preflight.structuredContent?.projectTrusted, true);
+  assert.equal(preflight.structuredContent?.realBuildReady, false);
+  assert.equal(preflight.structuredContent?.interactivePreviewAvailable, false);
+  const interactive = preflight.structuredContent?.slides.find(
+    (slide) => slide.id === created.structuredContent.slide.id,
+  );
+  assert.equal(interactive?.needsBuild, false);
+  assert.equal(interactive?.readyForPresentation, true);
+  assert.match(interactive?.limitation, /PDF uses fallback\.png/);
+  assert.doesNotMatch(JSON.stringify(preflight.structuredContent), /\/root\/|Users\\/);
+
+  const preview = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId: created.structuredContent.slide.id },
+  });
+  assert.equal(preview.isError, true);
+  assert.equal(preview.structuredContent?.error.code, 'PREVIEW_UNAVAILABLE');
+  assert.match(preview.structuredContent?.error.message, /isolated browser runtime/);
 });
 
 test('MCP create_slide seeds a layout only for text slides', async (t) => {
@@ -439,7 +475,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   t.after(async () => client.close());
   assert.equal(client.getServerVersion()?.name, 'kernova-slides');
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 33);
+  assert.equal(listed.tools.length, 34);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

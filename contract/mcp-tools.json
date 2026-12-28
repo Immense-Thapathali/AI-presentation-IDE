@@ -1,6 +1,7 @@
 {
-  "version": 5,
+  "version": 6,
   "tools": [
+    "preflight_deck",
     "project_health",
     "toolchain_doctor",
     "list_slides",

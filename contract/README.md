@@ -132,6 +132,9 @@ they must not provide arbitrary filesystem access.
 - `build_slide`
 - `build_all`
 - `render_video` (quality: `low` or `high`)
+- `preflight_deck` (read-only project trust, toolchain, and slide readiness)
+- `create_deck`
+- `export_pdf` (interactive slides use their static fallback PNG)
 - `render_preview` (built real output only; PDF pages or up to three video frames)
 - `mark_video_verified`
 - `get_diagnostics`
@@ -144,6 +147,8 @@ they must not provide arbitrary filesystem access.
 rejects mock, stale, missing, failed, oversized, or unrenderable outputs rather
 than substituting placeholders. Text/PDF input is capped at 32 MB, video at
 64 MB, each FFmpeg operation at 15 seconds, and each PDF stage at 10 seconds.
+MCP cannot yet execute interactive JavaScript for parameterized previews; that
+requires an approved isolated browser runtime.
 `get_diagnostics` returns
 severity, project-relative source location and a short source excerpt when
 available; mock mode reports that LaTeX/Manim validation is unavailable.

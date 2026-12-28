@@ -13,6 +13,9 @@
 - Generate bounded number, boolean, and select controls for interactive
   parameters, and synchronize presentation-session values between the presenter
   and audience canvases without changing saved defaults.
+- Add a read-only MCP deck preflight and retain the existing PDF export tool.
+  MCP interactive preview remains explicitly unavailable until an isolated
+  browser runtime is approved and available.
 - Add predictable presentation playback: persisted deck-wide autoplay, per-video
   overrides and volume, pause-on-navigation, replay controls, and a visible
   manual Play fallback when browser autoplay policy blocks a clip. Saved audio

@@ -91,6 +91,7 @@ export const listFilesSchema = z.object({
   limit: z.number().int().min(1).max(10_000).optional(),
 });
 export const diagnosticsSchema = z.object({ slideId: z.string().optional() });
+export const preflightDeckSchema = emptySchema;
 export const renderPreviewSchema = z.object({
   slideId: z.string().min(1),
   page: z.number().int().min(1).max(100).optional(),

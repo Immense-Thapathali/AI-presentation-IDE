@@ -189,10 +189,13 @@ remain unchanged.
 **Goal:** support preflight and interactive preview through MCP.
 
 **Build**
-- [ ] Add `preflight_deck`.
+- [x] Add `preflight_deck` with project trust, toolchain, and per-slide
+      readiness reporting.
+- [x] Reuse the existing `export_pdf` MCP tool; interactive slides retain their
+      fallback PNG in PDF output.
 - [ ] Extend `render_preview` to run interactive slides at parameter values
-      and return JavaScript errors.
-- [ ] Do not add a headless-browser dependency without owner approval.
+      and return JavaScript errors. This needs an isolated browser runtime;
+      no dependency was added without owner approval.
 
 ## [ ] 10. Interactive demos
 

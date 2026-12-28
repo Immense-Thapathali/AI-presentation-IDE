@@ -9,7 +9,7 @@ import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
 import { BuildService } from '../core/build-service.js';
 import { requireRealBuilderTools } from '../builders/real-builder.js';
-import { directoryTrustKey, isNewOrEmptyDirectory, trustProject } from '../core/project-trust.js';
+import { directoryTrustKey, isNewOrEmptyDirectory, isProjectTrusted, trustProject } from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { deckEngine, isImportedVideoSlide, latexCompiler } from '../core/model.js';
@@ -377,6 +377,72 @@ export async function createMcpContext(
     };
   });
 
+  register('preflight_deck', 'Check presentation and export readiness without starting builds. Reports project trust, builder/toolchain readiness, per-slide build status, and explicit fallback limitations for interactive slides. Does not execute slide code.', schemas.preflightDeckSchema, async () => {
+    const snapshot = await context.builds.projectSnapshot();
+    const engine = deckEngine(snapshot.manifest);
+    const compiler = engine === 'beamer' ? latexCompiler(snapshot.manifest) : null;
+    const trusted = await isProjectTrusted(
+      await directoryTrustKey(context.rootRealPath),
+    );
+    const toolchain = diagnoseToolchain(context.toolchain, engine, compiler);
+    const realBuildReady =
+      context.builderMode === 'real' && trusted && toolchain.ready;
+    const slides = snapshot.slides.map((slide) => {
+      const needsBuild =
+        slide.type !== 'interactive' &&
+        !(slide.type === 'video' && slide.videoSource === 'imported');
+      const outputReady = !needsBuild || slide.status === 'ready';
+      const limitation =
+        slide.type === 'interactive'
+          ? 'Runs in the application; MCP preview is unavailable and PDF uses fallback.png.'
+          : slide.type === 'video' && slide.videoSource === 'imported'
+            ? 'Uses imported media for presentation and a poster placeholder in PDF export.'
+            : null;
+      return {
+        id: slide.id,
+        title: slide.title,
+        type: slide.type,
+        status: slide.status,
+        needsBuild,
+        readyForPresentation: outputReady,
+        limitation,
+      };
+    });
+    const warnings = [];
+    if (context.builderMode === 'mock') {
+      warnings.push('Mock builder output is not a real presentation build.');
+    } else {
+      if (!trusted) {
+        warnings.push('Real builds are disabled until this project is explicitly trusted.');
+      }
+      if (!toolchain.ready) warnings.push(...toolchain.fixes);
+    }
+    for (const slide of slides) {
+      if (slide.needsBuild && !slide.readyForPresentation) {
+        warnings.push(
+          `Slide ${slide.id} is ${slide.status}; build or repair its output before presenting.`,
+        );
+      }
+    }
+    return {
+      engine,
+      latexCompiler: compiler,
+      builderMode: context.builderMode,
+      projectTrusted: trusted,
+      realBuildReady,
+      presentationReady:
+        slides.length > 0 && slides.every((slide) => slide.readyForPresentation),
+      exportPdfAvailable: slides.length > 0,
+      interactivePreviewAvailable: false,
+      toolchain: { ready: toolchain.ready, tools: toolchain.tools, fixes: toolchain.fixes },
+      slides,
+      warnings,
+      summary: warnings.length
+        ? `Deck has ${warnings.length} readiness warning(s).`
+        : 'Deck is ready for presentation and export.',
+    };
+  });
+
   register('toolchain_doctor', 'Check whether real builds can run for the current deck. Returns state, version and error for pdflatex, xelatex, lualatex, python, manim, ffmpeg and typst, plus ready and suggested fixes for the deck engine and LaTeX compiler. It never returns absolute paths. Works in an empty root (checks the shared tools).', schemas.emptySchema, async () => {
     let manifest = null;
     try {
@@ -737,8 +803,15 @@ export async function createMcpContext(
     return { job: final, summary: `Video render job ${final.id} is ${final.status}.` };
   });
 
-  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each and FFmpeg operations to 15 seconds each.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3 }) => {
+  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Interactive JavaScript execution requires an approved isolated browser runtime and currently returns PREVIEW_UNAVAILABLE. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each and FFmpeg operations to 15 seconds each.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3 }) => {
     const id = validateSlideId(slideId);
+    const slide = await context.project.readSlide(id);
+    if (slide.type === 'interactive') {
+      throw new ProjectError(
+        'PREVIEW_UNAVAILABLE',
+        'Interactive MCP preview requires an approved isolated browser runtime; the slide fallback is used for PDF export.',
+      );
+    }
     const artifact = await context.builds.previewArtifact(id);
     let images;
     if (artifact.slide.type === 'text') {

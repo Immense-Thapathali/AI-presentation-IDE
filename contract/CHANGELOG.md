@@ -1,5 +1,14 @@
 # Contract changelog
 
+## 1.13.0 — MCP deck preflight
+
+- Add read-only `preflight_deck` to report project trust, toolchain readiness,
+  slide output status, and presentation/export limitations.
+- List the existing `create_deck` and `export_pdf` tools in the MCP contract.
+- Document that interactive JavaScript preview is unavailable in MCP until an
+  approved isolated browser runtime is provided; PDF export continues to use
+  the slide's fallback PNG.
+
 ## 1.12.0 — interactive runtime diagnostics
 
 - Add `interactive` to diagnostic sources for JavaScript errors reported by
