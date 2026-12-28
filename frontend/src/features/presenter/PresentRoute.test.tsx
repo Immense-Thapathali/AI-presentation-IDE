@@ -73,6 +73,72 @@ describe('audience controls auto-hide', () => {
       expect(play).not.toHaveBeenCalled()
     })
 
+    it('pauses a stale autoplay request after rapid slide navigation', async () => {
+      const requests: Array<{
+        element: HTMLMediaElement
+        resolve: () => void
+      }> = []
+      const paused: HTMLMediaElement[] = []
+      vi.spyOn(HTMLMediaElement.prototype, 'play').mockImplementation(function (
+        this: HTMLMediaElement,
+      ) {
+        return new Promise<void>((resolve) =>
+          requests.push({ element: this, resolve }),
+        )
+      })
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(
+        function (this: HTMLMediaElement) {
+          paused.push(this)
+        },
+      )
+      setPresentation(deck(true))
+      render(<PresentRoute onExit={() => {}} />)
+      await waitFor(() => expect(requests).toHaveLength(1))
+      const staleRequest = requests[0]
+      fireEvent.keyDown(window, { key: 'ArrowRight' })
+      await waitFor(() => expect(requests).toHaveLength(2))
+      const pausesBeforeResolution = paused.filter(
+        (element) => element === staleRequest.element,
+      ).length
+
+      await act(async () => staleRequest.resolve())
+
+      expect(
+        paused.filter((element) => element === staleRequest.element).length,
+      ).toBeGreaterThan(pausesBeforeResolution)
+      await act(async () => requests[1].resolve())
+    })
+
+    it('shows a retry action when video media is unavailable', () => {
+      render(
+        <SlideFrame
+          frame={{
+            slide: {
+              id: 'missing',
+              type: 'video',
+              title: 'Missing clip',
+              url: '/missing.mp4',
+              poster: '/missing.png',
+              mock: false,
+            },
+            cursor: { index: 0, page: 1 },
+            caption: '',
+            pages: 1,
+            autoplay: null,
+            volume: 1,
+          }}
+        />,
+      )
+
+      fireEvent.error(screen.getByLabelText('Missing clip'))
+
+      expect(screen.getByRole('alert')).toHaveTextContent(
+        'Build output could not be loaded',
+      )
+      fireEvent.click(screen.getByRole('button', { name: 'Retry output' }))
+      expect(screen.getByLabelText('Missing clip')).toBeInTheDocument()
+    })
+
     it('shows a manual Play fallback when browser autoplay is blocked', async () => {
       vi.spyOn(HTMLMediaElement.prototype, 'play')
         .mockRejectedValueOnce(new DOMException('blocked', 'NotAllowedError'))

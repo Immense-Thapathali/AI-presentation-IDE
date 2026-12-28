@@ -6,6 +6,9 @@ is deferred. The full implementation history, agent contributions, cleanup
 decisions, and remaining limitations are recorded in
 [AGENT_WORKLOG.md](./AGENT_WORKLOG.md).
 
+See the [release-readiness assessment](./docs/RELEASE_READINESS.md) for current
+platform evidence, confirmed fixes, and release blockers.
+
 Kernova Slides is a local-first, source-based slide workspace for STEM lectures.
 Each deck uses one slide engine, Beamer (LaTeX) or Typst (Touying), chosen
 when the deck is created. It includes a React/Vite app, a local Node backend, a starter project,

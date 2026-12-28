@@ -57,6 +57,7 @@
     "directories": {
       "output": "dist/desktop"
     },
+    "publish": null,
     "icon": "frontend/public/kernova-app-icon.png",
     "files": [
       "package.json",
