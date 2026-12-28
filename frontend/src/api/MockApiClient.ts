@@ -56,6 +56,8 @@ import type {
   SlideId,
   SlideSummary,
   VideoQuality,
+  UpdateProjectSettingsRequest,
+  UpdateSlideRequest,
 } from './types'
 
 // In-memory mock of the Kernova Slides contract. Nothing here compiles or renders;
@@ -183,6 +185,7 @@ let qualities = new Map<SlideId, VideoQuality>()
 let exportUrl: string | null = null
 let assets = new Map<string, File>()
 let sections: DeckSection[] = []
+let videoAutoplay = false
 const projects = new Map<
   string,
   {
@@ -191,6 +194,7 @@ const projects = new Map<
     latexCompiler: LatexCompiler
     slides: SlideSummary[]
     sections: DeckSection[]
+    videoAutoplay: boolean
     files: Record<string, string>
     assets: Map<string, File>
     jobs: Job[]
@@ -269,6 +273,7 @@ function saveProject() {
     latexCompiler: projectCompiler,
     slides,
     sections,
+    videoAutoplay,
     files,
     assets,
     jobs,
@@ -298,6 +303,7 @@ const snapshot = (): Project => ({
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
+      videoAutoplay,
     },
   },
   slides: slides.map((slide) => ({ ...slide })),
@@ -486,6 +492,7 @@ export class MockApiClient implements ApiClient {
     projectCompiler = saved?.latexCompiler ?? 'pdflatex'
     slides = saved?.slides ?? initialSlides()
     sections = saved?.sections ?? []
+    videoAutoplay = saved?.videoAutoplay ?? false
     files = saved?.files ?? demoFiles()
     assets = saved?.assets ?? new Map()
     jobs = saved?.jobs ?? []
@@ -524,6 +531,7 @@ export class MockApiClient implements ApiClient {
       },
     ]
     sections = []
+    videoAutoplay = false
     files = {
       [ENGINES[projectEngine].templatePath]: templates[projectEngine],
       'slides/001-title/slide.json': metadata(slides[0]),
@@ -537,6 +545,7 @@ export class MockApiClient implements ApiClient {
     diagnostics = {}
     qualities = new Map()
     sections = []
+    videoAutoplay = false
     exportUrl = null
     return snapshot()
   }
@@ -652,6 +661,16 @@ export class MockApiClient implements ApiClient {
   async project(): Promise<Project> {
     return snapshot()
   }
+  async updateProjectSettings(
+    request: UpdateProjectSettingsRequest,
+  ): Promise<Project> {
+    if (typeof request.videoAutoplay !== 'boolean') {
+      throw apiError('INVALID_PROJECT', 'videoAutoplay must be a boolean.')
+    }
+    videoAutoplay = request.videoAutoplay
+    reloaded()
+    return snapshot()
+  }
 
   async createSlide({
     type,
@@ -742,6 +761,47 @@ export class MockApiClient implements ApiClient {
       )
       slide.status = 'ready'
     }
+    reloaded()
+    return { ...slide }
+  }
+
+  async updateSlide(
+    id: SlideId,
+    request: UpdateSlideRequest,
+  ): Promise<SlideSummary> {
+    const slide = find(id)
+    if (
+      ('autoplay' in request || 'volume' in request) &&
+      slide.type !== 'video'
+    ) {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Playback settings are only valid for video slides.',
+      )
+    }
+    if (
+      'autoplay' in request &&
+      request.autoplay !== null &&
+      typeof request.autoplay !== 'boolean'
+    ) {
+      throw apiError('INVALID_SLIDE', 'autoplay must be true, false or null.')
+    }
+    if (
+      'volume' in request &&
+      (typeof request.volume !== 'number' ||
+        request.volume < 0 ||
+        request.volume > 1)
+    ) {
+      throw apiError('INVALID_SLIDE', 'volume must be between 0 and 1.')
+    }
+    if (request.title !== undefined) slide.title = request.title.trim()
+    if (request.depth !== undefined) slide.depth = request.depth
+    const metadataPath = `${directory(id)}slide.json`
+    const parsed = JSON.parse(files[metadataPath]) as Record<string, unknown>
+    for (const [key, value] of Object.entries(request)) {
+      parsed[key] = value
+    }
+    files[metadataPath] = `${JSON.stringify(parsed, null, 2)}\n`
     reloaded()
     return { ...slide }
   }
@@ -1297,6 +1357,8 @@ export const mockControls = {
     exportUrl = null
     projects.clear()
     qualities = new Map()
+    sections = []
+    videoAutoplay = false
     listeners.clear()
   },
 }

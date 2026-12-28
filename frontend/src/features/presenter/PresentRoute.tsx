@@ -121,7 +121,19 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             }))
           }
         },
-        () => {},
+        () => {
+          if (active) {
+            setDetails((previous) => ({
+              ...previous,
+              [id]: {
+                notes: '',
+                caption: '',
+                autoplay: null,
+                volume: 1,
+              },
+            }))
+          }
+        },
       )
     }
     return () => {
@@ -139,6 +151,9 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
         cursor,
         caption: details[slide.id]?.caption ?? '',
         pages: getPageCount(slide, counts),
+        autoplay: details[slide.id]?.autoplay ?? null,
+        volume: details[slide.id]?.volume ?? 1,
+        playbackReady: details[slide.id] !== undefined,
       },
       next: nextSlide
         ? {
@@ -146,6 +161,9 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             cursor: { index: cursor.index + 1, page: 1 },
             caption: details[nextSlide.id]?.caption ?? '',
             pages: getPageCount(nextSlide, counts),
+            autoplay: details[nextSlide.id]?.autoplay ?? null,
+            volume: details[nextSlide.id]?.volume ?? 1,
+            playbackReady: details[nextSlide.id] !== undefined,
           }
         : null,
       notes: details[slide.id]?.notes ?? '',
@@ -171,6 +189,17 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     if (upcomingVideo) return preloadVideo(upcomingVideo)
   }, [upcomingVideo])
 
+  const saveVideoVolume = useCallback((id: string, volume: number) => {
+    void api
+      .updateSlide(id, { volume })
+      .catch((error: unknown) =>
+        setNotice(
+          error instanceof Error
+            ? error.message
+            : 'Could not save the video volume.',
+        ),
+      )
+  }, [])
   const onPdfLoad = useCallback(
     (id: string, pages: number) => {
       setCounts((existing) =>
@@ -423,7 +452,16 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
               })
             }
           >
-            <SlideFrame frame={view.current} onPdfLoad={onPdfLoad} />
+            <SlideFrame
+              key={view.current.slide.id}
+              frame={view.current}
+              autoplay={
+                view.current.playbackReady !== false &&
+                (view.current.autoplay ?? deck.videoAutoplay ?? false)
+              }
+              onVolumeChange={saveVideoVolume}
+              onPdfLoad={onPdfLoad}
+            />
           </AnnotationStage>
         </div>
       </div>

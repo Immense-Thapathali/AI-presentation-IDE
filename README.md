@@ -62,6 +62,15 @@ creates a second deck and never deletes its slides. Before deleting a non-empty
 section, move its slides somewhere else. Section membership and ordering travel
 with `.pos` documents in both Beamer and Typst projects.
 
+### Video playback during presentation
+
+In **Presentation preflight**, choose whether videos autoplay. Kernova Slides
+persists that project preference and also supports an optional per-video
+override and volume setting in the workspace preview. Navigation pauses the
+previous clip, and only the active video can play. Browser autoplay policy is
+not bypassed: if playback is blocked, the presenter remains on a clear manual
+**Play** control and the saved audio is not silently muted.
+
 ### Editor help
 
 - In the source editor, press **Ctrl+F** (**⌘F** on macOS) to find and replace

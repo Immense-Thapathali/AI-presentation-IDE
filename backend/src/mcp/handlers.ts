@@ -652,6 +652,16 @@ export async function createMcpContext(
     return { ids: ordered, checkpointId: checkpoint.id, summary: `Reordered ${ids.length} sections.` };
   });
 
+  register('update_project_settings', 'Persist presentation settings such as the global video autoplay preference.', schemas.projectSettingsSchema, async ({ videoAutoplay }) => {
+    const checkpoint = await checkpoints.create('update_project_settings', ['slideforge.json']);
+    const project = await context.project.updatePresentationSettings({ videoAutoplay });
+    return {
+      manifest: project.manifest,
+      checkpointId: checkpoint.id,
+      summary: `Updated presentation autoplay=${videoAutoplay}.`,
+    };
+  });
+
   register('delete_slide', 'Delete a slide only when confirm is true. Use for explicit destructive removal. Returns deleted=true. Errors: INVALID_REQUEST or SLIDE_NOT_FOUND.', schemas.deleteSchema, async ({ slideId, confirm }) => {
     if (!confirm) throw new ProjectError('INVALID_REQUEST', 'Set confirm to true to delete the slide.');
     const id = validateSlideId(slideId);

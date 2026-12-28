@@ -140,4 +140,29 @@ export class ProjectService {
       throw asStorageError('Could not save slideforge.json.', error);
     }
   }
+
+  async updatePresentationSettings(
+    patch: { videoAutoplay?: unknown },
+  ): Promise<ProjectSnapshot> {
+    const manifest = await this.readManifest();
+    if (
+      !patch ||
+      Object.keys(patch).some((key) => key !== 'videoAutoplay') ||
+      patch.videoAutoplay === undefined ||
+      typeof patch.videoAutoplay !== 'boolean'
+    ) {
+      throw new ProjectError(
+        'INVALID_PROJECT',
+        'Presentation videoAutoplay must be a boolean.',
+      );
+    }
+    await this.saveManifest({
+      ...manifest,
+      settings: {
+        ...manifest.settings,
+        videoAutoplay: patch.videoAutoplay,
+      },
+    });
+    return this.open();
+  }
 }

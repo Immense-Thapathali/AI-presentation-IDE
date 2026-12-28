@@ -304,8 +304,8 @@ export class SlideService {
     const allowedKeys = slide.type === 'text'
       ? ['title', 'notes', 'depth']
       : isImportedVideoSlide(slide)
-        ? ['title', 'notes', 'depth', 'caption']
-        : ['title', 'notes', 'depth', 'caption', 'sceneClass'];
+        ? ['title', 'notes', 'depth', 'caption', 'autoplay', 'volume']
+        : ['title', 'notes', 'depth', 'caption', 'sceneClass', 'autoplay', 'volume'];
     if (
       typeof patch !== 'object' ||
       patch === null ||

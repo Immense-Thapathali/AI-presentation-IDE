@@ -1,5 +1,18 @@
 # Contract changelog
 
+## 1.10.0 — presentation video playback
+
+- `slideforge.json` settings accepts optional `videoAutoplay` (default `false`
+  in projects that omit it).
+- Video slide metadata accepts optional `autoplay` (`boolean` or `null` to
+  inherit) and `volume` (`0..1`). Legacy Manim and imported video slides keep
+  inheriting autoplay with full volume.
+- Added `PATCH /api/project/settings` and MCP `update_project_settings` for
+  persistent presentation playback preferences.
+- `PATCH /api/slides/{id}` accepts `autoplay` and `volume` for video slides.
+  Browser playback policy is reported by the UI and never bypassed with silent
+  muting.
+
 ## 1.9.0 — deck sections
 
 - Version-1 `slideforge.json` accepts an optional ordered `sections` array.

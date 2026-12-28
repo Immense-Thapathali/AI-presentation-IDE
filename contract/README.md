@@ -29,6 +29,11 @@ are entirely unsectioned. A manifest with sections lists unsectioned slides
 first, followed by each section's slides in section order. Section and slide
 membership are validated atomically; deleting a non-empty section is rejected.
 
+Video playback settings are project data: optional
+`settings.videoAutoplay` controls the presentation default, and optional video
+metadata `autoplay` (`true`, `false`, or `null` for inherit) plus `volume`
+(`0..1`) controls individual clips. Playback never depends on PDF export.
+
 Text slides compile a Beamer wrapper around `template/preamble.tex`, optional
 `override.tex`, and the `slide.tex` frame body. Overlays can produce multiple
 PDF pages. Figures are separate source files in `figures/` and their generated
@@ -104,6 +109,7 @@ they must not provide arbitrary filesystem access.
 - `list_checkpoints`
 - `restore_checkpoint` (explicit confirmation; writes a safety checkpoint first)
 - `create_section`, `update_section`, `delete_section`, `reorder_sections`
+- `update_project_settings`
 - `create_slide`
 - `reorder_slides`
 - `delete_slide`

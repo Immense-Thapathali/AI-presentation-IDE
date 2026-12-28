@@ -6,6 +6,7 @@ export interface ProjectSettings {
   aspectRatio: '16:9';
   previewVideoQuality: 'low';
   finalVideoQuality: 'high';
+  videoAutoplay?: boolean;
 }
 
 export interface DeckSection {
@@ -79,6 +80,8 @@ export interface VideoSlide extends SlideBase {
   caption: string;
   verified: boolean;
   verifiedSourceHash: string | null;
+  autoplay?: boolean | null;
+  volume?: number;
 }
 
 export interface ImportedVideoSlide extends SlideBase {
@@ -86,6 +89,8 @@ export interface ImportedVideoSlide extends SlideBase {
   media: string;
   poster: string;
   caption: string;
+  autoplay?: boolean | null;
+  volume?: number;
 }
 
 export type SlideMetadata = TextSlide | VideoSlide | ImportedVideoSlide;
@@ -153,6 +158,8 @@ export interface TextSlidePatch {
 export interface VideoSlidePatch extends TextSlidePatch {
   caption?: string;
   sceneClass?: string;
+  autoplay?: boolean | null;
+  volume?: number;
 }
 
 export type SlidePatch = TextSlidePatch | VideoSlidePatch;

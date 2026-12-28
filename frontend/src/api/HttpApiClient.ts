@@ -32,6 +32,8 @@ import type {
   SourceLocation,
   PagePoint,
   VideoQuality,
+  UpdateProjectSettingsRequest,
+  UpdateSlideRequest,
 } from './types'
 
 export class HttpApiClient implements ApiClient {
@@ -173,6 +175,20 @@ export class HttpApiClient implements ApiClient {
   createSlide(request: CreateSlideRequest): Promise<SlideSummary> {
     return this.request('/api/slides', {
       method: 'POST',
+      body: JSON.stringify(request),
+    })
+  }
+  updateSlide(id: SlideId, request: UpdateSlideRequest): Promise<SlideSummary> {
+    return this.request(`/api/slides/${encodeURIComponent(id)}`, {
+      method: 'PATCH',
+      body: JSON.stringify(request),
+    })
+  }
+  updateProjectSettings(
+    request: UpdateProjectSettingsRequest,
+  ): Promise<Project> {
+    return this.request('/api/project/settings', {
+      method: 'PATCH',
       body: JSON.stringify(request),
     })
   }

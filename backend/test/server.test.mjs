@@ -559,6 +559,79 @@ test('organises, moves, reorders and persists deck sections without deleting sli
   ]);
 });
 
+test('persists global and per-video presentation playback settings', async (t) => {
+  const directory = path.join(await temporaryDirectory(t), 'playback-project');
+  const app = await makeApp(t);
+  await createProject(app, directory);
+  const created = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: { type: 'video', title: 'Playback' },
+  });
+  const slideId = created.json().id;
+  const built = await app.inject({
+    method: 'POST',
+    url: '/api/builds',
+    payload: { scope: 'slide', slideId, force: false },
+  });
+  assert.equal(built.statusCode, 202, built.body);
+  assert.equal((await waitForJob(app, built.json().id)).status, 'succeeded');
+  const settings = await app.inject({
+    method: 'PATCH',
+    url: '/api/project/settings',
+    payload: { videoAutoplay: true },
+  });
+  assert.equal(settings.statusCode, 200, settings.body);
+  assert.equal(settings.json().manifest.settings.videoAutoplay, true);
+
+  const patched = await app.inject({
+    method: 'PATCH',
+    url: `/api/slides/${slideId}`,
+    payload: { autoplay: false, volume: 0.42 },
+  });
+  assert.equal(patched.statusCode, 200, patched.body);
+  const metadata = JSON.parse(await readFile(
+    path.join(directory, 'slides', slideId, 'slide.json'),
+    'utf8',
+  ));
+  assert.equal(metadata.autoplay, false);
+  assert.equal(metadata.volume, 0.42);
+  assert.equal(
+    (await app.inject('/api/project')).json().slides[0].status,
+    'ready',
+  );
+  for (const payload of [{ volume: -0.1 }, { volume: 1.1 }, { autoplay: 'yes' }]) {
+    const invalid = await app.inject({
+      method: 'PATCH',
+      url: `/api/slides/${slideId}`,
+      payload,
+    });
+    assert.equal(invalid.statusCode, 400);
+    assert.equal(invalid.json().error.code, 'INVALID_SLIDE');
+  }
+
+  const archive = path.join(path.dirname(directory), 'playback.pos');
+  assert.equal((await app.inject({
+    method: 'POST',
+    url: '/api/project/package',
+    payload: { path: archive },
+  })).statusCode, 200);
+  const reopened = await app.inject({
+    method: 'POST',
+    url: '/api/project/open',
+    payload: { path: archive },
+  });
+  assert.equal(reopened.statusCode, 200, reopened.body);
+  assert.equal(reopened.json().manifest.settings.videoAutoplay, true);
+  const reopenedMetadata = await app.inject(
+    `/api/files?path=${encodeURIComponent(`slides/${slideId}/slide.json`)}`,
+  );
+  assert.equal(reopenedMetadata.statusCode, 200, reopenedMetadata.body);
+  const restoredPlayback = JSON.parse(reopenedMetadata.json().content);
+  assert.equal(restoredPlayback.autoplay, false);
+  assert.equal(restoredPlayback.volume, 0.42);
+});
+
 async function waitForJob(app, id) {
   const deadline = Date.now() + 5_000;
   while (Date.now() < deadline) {

@@ -78,6 +78,10 @@
         "finalVideoQuality": {
           "type": "string",
           "const": "high"
+        },
+        "videoAutoplay": {
+          "type": "boolean",
+          "description": "Default video autoplay for presentation mode; absent means false."
         }
       }
     }

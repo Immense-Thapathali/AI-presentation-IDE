@@ -31,6 +31,8 @@ import type {
   DeckSection,
   SlideSummary,
   VideoQuality,
+  UpdateProjectSettingsRequest,
+  UpdateSlideRequest,
 } from './types'
 
 export interface ApiClient {
@@ -38,6 +40,7 @@ export interface ApiClient {
   project(): Promise<Project>
   openProject(request: ProjectOpenRequest): Promise<Project>
   createProject(request: ProjectCreateRequest): Promise<Project>
+  updateProjectSettings(request: UpdateProjectSettingsRequest): Promise<Project>
   packageState(): Promise<PackageState>
   savePackage(path?: string): Promise<PackageState>
   fileTree(): Promise<FileNode>
@@ -49,6 +52,7 @@ export interface ApiClient {
   writeFile(file: FileContent): Promise<FileWriteResult>
   uploadAsset(file: File): Promise<AssetUploadResult>
   createSlide(request: CreateSlideRequest): Promise<SlideSummary>
+  updateSlide(id: SlideId, request: UpdateSlideRequest): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>
   reorderSlides(ids: SlideId[], sections?: SectionMembership[]): Promise<void>

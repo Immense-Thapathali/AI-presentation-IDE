@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add predictable presentation playback: persisted deck-wide autoplay, per-video
+  overrides and volume, pause-on-navigation, replay controls, and a visible
+  manual Play fallback when browser autoplay policy blocks a clip. Saved audio
+  is never muted to force playback.
 - Add persistent deck sections to the slide navigator. Create, rename, collapse,
   reorder, and delete empty sections; move any slide type between them without
   duplicating or creating another presentation. Section membership is preserved

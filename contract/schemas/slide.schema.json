@@ -71,6 +71,16 @@
       "description": "Project-relative PNG poster for an imported video slide.",
       "type": "string",
       "pattern": "^assets/[A-Za-z0-9][A-Za-z0-9._-]*\\.png$"
+    },
+    "autoplay": {
+      "description": "Per-video override. Null or absent inherits the presentation setting.",
+      "type": ["boolean", "null"]
+    },
+    "volume": {
+      "description": "Per-video volume from 0 (silent) to 1.",
+      "type": "number",
+      "minimum": 0,
+      "maximum": 1
     }
   },
   "allOf": [
@@ -88,7 +98,9 @@
             { "required": ["scene"] },
             { "required": ["sceneClass"] },
             { "required": ["caption"] },
-            { "required": ["verified"] }
+            { "required": ["verified"] },
+            { "required": ["autoplay"] },
+            { "required": ["volume"] }
           ]
         }
       }

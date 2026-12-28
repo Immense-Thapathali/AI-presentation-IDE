@@ -92,6 +92,23 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/project/settings": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        /** Update persisted presentation settings */
+        patch: operations["updateProjectSettings"];
+        trace?: never;
+    };
     "/api/project/open": {
         parameters: {
             query?: never;
@@ -960,6 +977,8 @@ export interface components {
                 previewVideoQuality: "low";
                 /** @constant */
                 finalVideoQuality: "high";
+                /** @description Default video autoplay for presentation mode; absent means false. */
+                videoAutoplay?: boolean;
             };
             $defs: {
                 slideId: string;
@@ -1211,6 +1230,33 @@ export interface operations {
                      *       ]
                      *     }
                      */
+                    "application/json": components["schemas"]["Project"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    updateProjectSettings: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody: {
+            content: {
+                "application/json": {
+                    videoAutoplay?: boolean;
+                };
+            };
+        };
+        responses: {
+            /** @description Updated project */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
                     "application/json": components["schemas"]["Project"];
                 };
             };
@@ -1645,6 +1691,8 @@ export interface operations {
                     depth?: components["schemas"]["SlideDepth"];
                     caption?: string;
                     sceneClass?: string;
+                    autoplay?: boolean | null;
+                    volume?: number;
                 };
             };
         };
