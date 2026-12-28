@@ -1,4 +1,4 @@
-import { useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { LazyPdfViewer } from '../output'
 import { Button } from '../../ui'
 import type { Frame } from './model'
@@ -19,19 +19,107 @@ export function SlideFrame({
   frame,
   preview = false,
   onPdfLoad,
+  autoplay = false,
+  onVolumeChange,
 }: {
   frame: Frame
   preview?: boolean
   onPdfLoad?: (id: string, pages: number) => void
+  autoplay?: boolean
+  onVolumeChange?: (slideId: string, volume: number) => void
 }) {
   const { slide, cursor, caption } = frame
   const [attempt, setAttempt] = useState(0)
   const [failed, setFailed] = useState(false)
   const [posterFailed, setPosterFailed] = useState(false)
+  const [playing, setPlaying] = useState(false)
+  const [blocked, setBlocked] = useState(false)
+  const [volume, setVolume] = useState(frame.volume)
+  const video = useRef<HTMLVideoElement>(null)
+  const volumeTimer = useRef<number | null>(null)
+  const savedVolume = useRef(frame.volume)
+  const latestVolume = useRef(frame.volume)
   const retry = () => {
     setAttempt((value) => value + 1)
     setFailed(false)
     setPosterFailed(false)
+  }
+
+  useEffect(() => {
+    if (video.current) video.current.volume = volume
+  }, [volume])
+
+  useEffect(
+    () => () => {
+      if (volumeTimer.current !== null) {
+        window.clearTimeout(volumeTimer.current)
+      }
+      if (latestVolume.current !== savedVolume.current) {
+        onVolumeChange?.(slide.id, latestVolume.current)
+      }
+    },
+    [onVolumeChange, slide.id],
+  )
+
+  const queueVolume = (next: number) => {
+    latestVolume.current = next
+    if (volumeTimer.current !== null) {
+      window.clearTimeout(volumeTimer.current)
+    }
+    volumeTimer.current = window.setTimeout(() => {
+      volumeTimer.current = null
+      if (latestVolume.current === savedVolume.current) return
+      savedVolume.current = latestVolume.current
+      onVolumeChange?.(slide.id, latestVolume.current)
+    }, 200)
+  }
+
+  useEffect(() => {
+    const element = video.current
+    if (!element || preview || slide.type !== 'video') return
+    let cancelled = false
+    element.pause()
+    setPlaying(false)
+    setBlocked(false)
+    if (autoplay) {
+      void element.play().then(
+        () => {
+          if (!cancelled) setPlaying(true)
+        },
+        () => {
+          if (!cancelled) {
+            setPlaying(false)
+            setBlocked(true)
+          }
+        },
+      )
+    }
+    return () => {
+      cancelled = true
+      element.pause()
+    }
+  }, [attempt, autoplay, preview, slide.id, slide.type])
+
+  const play = () => {
+    const element = video.current
+    if (!element) return
+    void element.play().then(
+      () => {
+        setPlaying(true)
+        setBlocked(false)
+      },
+      () => {
+        setPlaying(false)
+        setBlocked(true)
+      },
+    )
+  }
+
+  const replay = () => {
+    const element = video.current
+    if (!element) return
+    element.currentTime = 0
+    play()
   }
 
   if (failed) return <FrameError onRetry={retry} />
@@ -62,6 +150,7 @@ export function SlideFrame({
         />
       ) : (
         <video
+          ref={video}
           key={attempt}
           aria-label={slide.title}
           controls={!preview}
@@ -70,10 +159,57 @@ export function SlideFrame({
           preload="metadata"
           poster={preview ? undefined : slide.poster}
           src={slide.url}
+          onPlay={() => setPlaying(true)}
+          onPause={() => setPlaying(false)}
+          onVolumeChange={(event) => {
+            const next = event.currentTarget.volume
+            setVolume(next)
+            queueVolume(next)
+          }}
           onError={() => setFailed(true)}
         />
       )}
       {caption && <figcaption>{caption}</figcaption>}
+      {!preview && (
+        <>
+          {blocked && (
+            <p className="presenter-playback-blocked" role="status">
+              Automatic playback was blocked by the browser. Click Play; audio
+              has not been muted.
+            </p>
+          )}
+          <div className="presenter-video-controls" role="toolbar">
+            <Button
+              size="small"
+              onClick={() => {
+                if (playing) video.current?.pause()
+                else play()
+              }}
+            >
+              {playing ? 'Pause' : 'Play'}
+            </Button>
+            <Button size="small" tone="ghost" onClick={replay}>
+              Replay
+            </Button>
+            <label>
+              Volume
+              <input
+                type="range"
+                min="0"
+                max="1"
+                step="0.05"
+                aria-label="Video volume"
+                value={volume}
+                onChange={(event) => {
+                  const next = Number(event.target.value)
+                  setVolume(next)
+                  if (video.current) video.current.volume = next
+                }}
+              />
+            </label>
+          </div>
+        </>
+      )}
     </figure>
   )
 }

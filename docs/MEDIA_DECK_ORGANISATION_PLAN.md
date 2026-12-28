@@ -61,3 +61,13 @@ section metadata stores membership and collapse state. Backend coverage uses a
 Typst project to move a Manim slide, persist `.pos`, and reject deletion of a
 non-empty section. Browser coverage runs section creation, collapse, rename,
 section reorder and cross-section slide moves for both Beamer and Typst.
+
+## Phase 3 verification
+
+Autoplay is implemented on `feat/video-autoplay`, targeting the section PR.
+The global preference and video override/volume live in version-1 project
+metadata, with old decks defaulting to no autoplay and volume 1. One native
+video component handles imported and Manim media; navigation pauses the old
+element before activating the new one. Tests cover playback, leave-slide pause,
+disabled autoplay, blocked-browser fallback, persisted settings and `.pos`
+round-trip. Audio is never muted as an autoplay workaround.

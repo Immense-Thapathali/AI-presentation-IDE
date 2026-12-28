@@ -624,6 +624,15 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     streams: closeEventStreams,
   });
 
+  app.patch('/api/project/settings', async (request, reply) => {
+    const opened = requireProject();
+    const body = recordBody(request.body, ['videoAutoplay'], ['videoAutoplay']);
+    const project = await opened.project.updatePresentationSettings(body);
+    const current = await opened.builds.projectSnapshot();
+    emit(events, 'project.reloaded', { project: current });
+    return reply.send({ ...project, slides: current.slides });
+  });
+
   await app.register(async (assets) => {
     assets.addContentTypeParser('application/octet-stream', { parseAs: 'buffer' }, (_request, body, done) => {
       done(null, body);
@@ -740,7 +749,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const opened = requireProject();
     const body = recordBody(
       request.body,
-      ['title', 'notes', 'depth', 'caption', 'sceneClass'],
+      ['title', 'notes', 'depth', 'caption', 'sceneClass', 'autoplay', 'volume'],
       [],
     );
     if (Object.keys(body).length === 0) requestError('Slide patch must include at least one field.');

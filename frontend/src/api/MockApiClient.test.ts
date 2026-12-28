@@ -183,6 +183,23 @@ describe('MockApiClient', () => {
     })
   })
 
+  it('persists global and per-video playback preferences', async () => {
+    const project = await client.updateProjectSettings({
+      videoAutoplay: true,
+    })
+    expect(project.manifest.settings.videoAutoplay).toBe(true)
+    const slide = await client.updateSlide('003-faradays-law', {
+      autoplay: false,
+      volume: 0.4,
+    })
+    expect(slide.id).toBe('003-faradays-law')
+    const metadata = await client.readFile('slides/003-faradays-law/slide.json')
+    expect(JSON.parse(metadata.content)).toMatchObject({
+      autoplay: false,
+      volume: 0.4,
+    })
+  })
+
   it('keeps project edits isolated and cancels pending jobs on project switch', async () => {
     const path = 'slides/001-title/slide.tex'
     await client.writeFile({ path, content: 'Only in the demo project' })

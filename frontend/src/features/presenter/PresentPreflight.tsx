@@ -27,7 +27,11 @@ export function PresentPreflight({
 }) {
   const [filter, setFilter] = useState<DepthFilter>('full')
   const [fullscreen, setFullscreen] = useState(true)
+  const [autoplayOverride, setAutoplayOverride] = useState<boolean | null>(null)
+  const [playbackError, setPlaybackError] = useState('')
   const depthId = useId()
+  const videoAutoplay =
+    autoplayOverride ?? project?.manifest.settings.videoAutoplay ?? false
   const included = filterSlides(project?.slides ?? [], filter)
   const waitingForBuild = jobs.some(
     (job) =>
@@ -58,6 +62,7 @@ export function PresentPreflight({
     beginPresentation({
       title: project.manifest.title,
       slides,
+      videoAutoplay,
     })
     if (fullscreen) {
       void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -96,6 +101,37 @@ export function PresentPreflight({
           />
           Start in fullscreen
         </label>
+        <label className="presenter-check">
+          <input
+            type="checkbox"
+            checked={videoAutoplay}
+            onChange={(event) => {
+              const enabled = event.target.checked
+              setAutoplayOverride(enabled)
+              void api
+                .updateProjectSettings({ videoAutoplay: enabled })
+                .then(() => setPlaybackError(''))
+                .catch((error: unknown) => {
+                  setAutoplayOverride(!enabled)
+                  setPlaybackError(
+                    error instanceof Error
+                      ? error.message
+                      : 'Could not save the autoplay preference.',
+                  )
+                })
+            }}
+          />
+          Autoplay videos with their saved audio
+        </label>
+        <p className="presenter-muted presenter-autoplay-help">
+          Browser policy may still require Play. Kernova Slides will not mute a
+          video to bypass that restriction.
+        </p>
+        {playbackError && (
+          <p className="surface-banner" data-tone="error" role="alert">
+            {playbackError}
+          </p>
+        )}
       </div>
       <section
         className="presenter-preflight-report"

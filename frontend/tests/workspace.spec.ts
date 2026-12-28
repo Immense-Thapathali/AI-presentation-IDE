@@ -335,14 +335,51 @@ test('drops a video into the navigator and creates an imported video slide', asy
   await expect(page.getByRole('button', { name: 'Build slide' })).toBeDisabled()
   await page.getByRole('button', { name: 'Present', exact: true }).click()
   await page.getByRole('checkbox', { name: 'Start in fullscreen' }).uncheck()
+  await page
+    .getByRole('checkbox', { name: /Autoplay videos with their saved audio/ })
+    .check()
   await page.getByRole('button', { name: /start presentation/i }).click()
   await page.getByRole('button', { name: 'Next step' }).click()
   await page.getByRole('button', { name: 'Next step' }).click()
-  await expect(page.locator('.presenter-stage video')).toBeVisible()
+  const video = page.locator('.presenter-stage video')
+  await expect(video).toBeVisible()
+  await expect(video).toHaveJSProperty('controls', true)
+  await expect
+    .poll(() => video.evaluate((element) => element.paused))
+    .toBe(false)
+  const handle = await video.elementHandle()
+  await page.getByRole('button', { name: 'Previous step' }).click()
+  await expect
+    .poll(() => handle?.evaluate((element) => element.paused))
+    .toBe(true)
+  await page.getByRole('button', { name: 'Exit' }).click()
+  await page.getByLabel('Autoplay').selectOption('off')
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Start in fullscreen' }).uncheck()
+  await page.getByRole('button', { name: /start presentation/i }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
   await expect(page.locator('.presenter-stage video')).toHaveJSProperty(
-    'controls',
+    'paused',
     true,
   )
+  await page.getByRole('button', { name: 'Exit' }).click()
+  await page.getByLabel('Autoplay').selectOption('inherit')
+  await page.getByRole('button', { name: 'Present', exact: true }).click()
+  await page.getByRole('checkbox', { name: 'Start in fullscreen' }).uncheck()
+  await page
+    .getByRole('checkbox', { name: /Autoplay videos with their saved audio/ })
+    .uncheck()
+  await page.getByRole('button', { name: /start presentation/i }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await page.getByRole('button', { name: 'Next step' }).click()
+  await expect(page.locator('.presenter-stage video')).toHaveJSProperty(
+    'paused',
+    true,
+  )
+  await expect(
+    page.getByRole('button', { name: 'Play', exact: true }),
+  ).toBeVisible()
 })
 
 test('drops a video into the editor and offers a following video slide', async ({

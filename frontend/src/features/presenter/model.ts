@@ -27,12 +27,18 @@ export type BuiltSlide =
 
 export type Cursor = { index: number; page: number }
 export type PageCounts = Record<string, number>
-export type SlideDetails = { notes: string; caption: string }
+export type SlideDetails = {
+  notes: string
+  caption: string
+  autoplay: boolean | null
+  volume: number
+}
 export type Deck = {
   id: string
   title: string
   slides: BuiltSlide[]
   startedAt: number
+  videoAutoplay?: boolean
 }
 
 export type Frame = {
@@ -40,6 +46,9 @@ export type Frame = {
   cursor: Cursor
   caption: string
   pages: number
+  autoplay: boolean | null
+  volume: number
+  playbackReady?: boolean
 }
 
 export type ViewState = {
@@ -134,14 +143,27 @@ export function parseSlideDetails(content: string): SlideDetails {
   try {
     const data: unknown = JSON.parse(content)
     if (typeof data === 'object' && data !== null) {
-      const { notes, caption } = data as Record<string, unknown>
+      const { notes, caption, autoplay, volume } = data as Record<
+        string,
+        unknown
+      >
+      const playbackAutoplay: boolean | null =
+        autoplay === true ? true : autoplay === false ? false : null
       return {
         notes: typeof notes === 'string' ? notes : '',
         caption: typeof caption === 'string' ? caption : '',
+        autoplay: playbackAutoplay,
+        volume:
+          typeof volume === 'number' &&
+          Number.isFinite(volume) &&
+          volume >= 0 &&
+          volume <= 1
+            ? volume
+            : 1,
       }
     }
   } catch {
     // Missing or malformed metadata does not block built output.
   }
-  return { notes: '', caption: '' }
+  return { notes: '', caption: '', autoplay: null, volume: 1 }
 }

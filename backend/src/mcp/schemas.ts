@@ -19,6 +19,11 @@ export const slideUpdateSchema = z.object({
   depth: z.enum(['core', 'deep-dive', 'appendix']).optional(),
   caption: z.string().optional(),
   sceneClass: z.string().optional(),
+  autoplay: z.boolean().nullable().optional(),
+  volume: z.number().min(0).max(1).optional(),
+});
+export const projectSettingsSchema = z.object({
+  videoAutoplay: z.boolean(),
 });
 export const reorderSchema = z.object({
   ids: z.array(z.string().min(1)),

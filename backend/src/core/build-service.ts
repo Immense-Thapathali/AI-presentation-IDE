@@ -621,7 +621,20 @@ export class BuildService {
     for (const relativePath of await this.store.listFiles(slideDirectory)) {
       if (relativePath === 'build' || relativePath.startsWith('build/')) continue;
       const path = `${slideDirectory}/${relativePath}`;
-      files[path] = Buffer.from(await this.store.readBinary(path)).toString('base64');
+      const bytes = Buffer.from(await this.store.readBinary(path));
+      if (
+        relativePath === 'slide.json' &&
+        slide.type === 'video'
+      ) {
+        const metadata = JSON.parse(bytes.toString('utf8')) as Record<string, unknown>;
+        if ('autoplay' in metadata || 'volume' in metadata) {
+          delete metadata.autoplay;
+          delete metadata.volume;
+          files[path] = Buffer.from(JSON.stringify(metadata, null, 2), 'utf8').toString('base64');
+          continue;
+        }
+      }
+      files[path] = bytes.toString('base64');
     }
     if (slide.type === 'text') {
       const directories = ['template'];

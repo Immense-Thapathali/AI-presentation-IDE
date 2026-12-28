@@ -94,10 +94,11 @@ export function parseManifest(contents: string): ProjectManifest {
 
   const settings = value.settings;
   if (
-    !hasOnlyKeys(settings, ['aspectRatio', 'previewVideoQuality', 'finalVideoQuality']) ||
+    !hasOnlyKeys(settings, ['aspectRatio', 'previewVideoQuality', 'finalVideoQuality', 'videoAutoplay']) ||
     settings.aspectRatio !== '16:9' ||
     settings.previewVideoQuality !== 'low' ||
-    settings.finalVideoQuality !== 'high'
+    settings.finalVideoQuality !== 'high' ||
+    (settings.videoAutoplay !== undefined && typeof settings.videoAutoplay !== 'boolean')
   ) {
     throw new ProjectError('INVALID_PROJECT', 'Project settings do not match version 1.');
   }
@@ -114,6 +115,9 @@ export function parseManifest(contents: string): ProjectManifest {
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
+      ...(settings.videoAutoplay === undefined
+        ? {}
+        : { videoAutoplay: settings.videoAutoplay }),
     },
   };
 }
@@ -195,6 +199,8 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       'verifiedSourceHash',
       'media',
       'poster',
+      'autoplay',
+      'volume',
     ];
   if (!hasOnlyKeys(value, allowedKeys)) {
     throw new ProjectError('INVALID_SLIDE', `Slide ${expectedId} contains unsupported fields.`);
@@ -227,6 +233,31 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
     durationSec: value.durationSec,
     video: value.video,
   };
+  if (
+    value.type === 'video' &&
+    (
+      value.autoplay !== undefined &&
+      value.autoplay !== null &&
+      typeof value.autoplay !== 'boolean'
+      ||
+      value.volume !== undefined &&
+      (
+        typeof value.volume !== 'number' ||
+        !Number.isFinite(value.volume) ||
+        value.volume < 0 ||
+        value.volume > 1
+      )
+    )
+  ) {
+    throw new ProjectError('INVALID_SLIDE', `Slide ${expectedId} playback settings are invalid.`);
+  }
+  const playback: { autoplay?: boolean | null; volume?: number } = {};
+  if (value.type === 'video') {
+    if (value.autoplay === null || typeof value.autoplay === 'boolean') {
+      playback.autoplay = value.autoplay;
+    }
+    if (typeof value.volume === 'number') playback.volume = value.volume;
+  }
   if (value.type === 'text') {
     if (
       typeof value.source !== 'string' ||
@@ -260,6 +291,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       media: validateAssetFile(value.media),
       poster: validateAssetFile(value.poster),
       caption: value.caption,
+      ...playback,
     };
   }
 
@@ -284,6 +316,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       caption: value.caption,
       verified: value.verified,
       verifiedSourceHash: value.verifiedSourceHash ?? null,
+      ...playback,
     };
   }
 
@@ -326,6 +359,7 @@ export function defaultManifest(
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
+      videoAutoplay: false,
     },
   };
 }

@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kernova Slides API
-  version: 1.9.0
+  version: 1.10.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -171,6 +171,31 @@ paths:
                     status: ready
                     pageCount: 1
                     verified: null
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/project/settings:
+    patch:
+      tags: [Project]
+      operationId: updateProjectSettings
+      summary: Update persisted presentation settings
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              additionalProperties: false
+              minProperties: 1
+              properties:
+                videoAutoplay: { type: boolean }
+      responses:
+        '200':
+          description: Updated project
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/Project'
         default:
           $ref: '#/components/responses/Error'
 
@@ -560,6 +585,8 @@ paths:
                   $ref: '#/components/schemas/SlideDepth'
                 caption: { type: string }
                 sceneClass: { type: string }
+                autoplay: { type: [boolean, 'null'] }
+                volume: { type: number, minimum: 0, maximum: 1 }
             example:
               title: Faraday's law
               notes: Emphasize the changing flux.

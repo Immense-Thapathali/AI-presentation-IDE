@@ -172,7 +172,10 @@ function DeckEngineBadge({
 
 function VideoCaption({ slide }: { slide: SlideSummary | null }) {
   const [caption, setCaption] = useState('')
+  const [autoplay, setAutoplay] = useState<'inherit' | 'on' | 'off'>('inherit')
+  const [volume, setVolume] = useState(1)
   const [error, setError] = useState(false)
+  const [saveError, setSaveError] = useState('')
   useEffect(() => {
     if (slide?.type !== 'video') return
     let current = true
@@ -189,6 +192,26 @@ function VideoCaption({ slide }: { slide: SlideSummary | null }) {
               ? details.caption
               : '',
           )
+          setAutoplay(
+            details &&
+              typeof details === 'object' &&
+              'autoplay' in details &&
+              typeof details.autoplay === 'boolean'
+              ? details.autoplay
+                ? 'on'
+                : 'off'
+              : 'inherit',
+          )
+          setVolume(
+            details &&
+              typeof details === 'object' &&
+              'volume' in details &&
+              typeof details.volume === 'number' &&
+              details.volume >= 0 &&
+              details.volume <= 1
+              ? details.volume
+              : 1,
+          )
           setError(false)
         } catch {
           setError(true)
@@ -204,9 +227,87 @@ function VideoCaption({ slide }: { slide: SlideSummary | null }) {
   }, [slide])
   return error ? (
     <p role="status">Video caption unavailable.</p>
-  ) : caption ? (
-    <p className="studio-caption">{caption}</p>
-  ) : null
+  ) : (
+    <div className="studio-video-settings">
+      {caption ? <p className="studio-caption">{caption}</p> : null}
+      {slide?.type === 'video' ? (
+        <div
+          className="studio-playback-controls"
+          role="group"
+          aria-label="Video playback settings"
+        >
+          <label>
+            Autoplay
+            <select
+              value={autoplay}
+              onChange={(event) => {
+                const value = event.target.value as 'inherit' | 'on' | 'off'
+                setAutoplay(value)
+                void api
+                  .updateSlide(slide.id, {
+                    autoplay: value === 'inherit' ? null : value === 'on',
+                  })
+                  .then(() => setSaveError(''))
+                  .catch((caught: unknown) =>
+                    setSaveError(
+                      caught instanceof Error
+                        ? caught.message
+                        : 'Could not save the autoplay preference.',
+                    ),
+                  )
+              }}
+            >
+              <option value="inherit">Use presentation setting</option>
+              <option value="on">Always autoplay</option>
+              <option value="off">Never autoplay</option>
+            </select>
+          </label>
+          <label>
+            Volume {Math.round(volume * 100)}%
+            <input
+              type="range"
+              min="0"
+              max="1"
+              step="0.05"
+              value={volume}
+              onChange={(event) => {
+                const next = Number(event.target.value)
+                setVolume(next)
+              }}
+              onPointerUp={() => {
+                void api
+                  .updateSlide(slide.id, { volume })
+                  .then(() => setSaveError(''))
+                  .catch((caught: unknown) =>
+                    setSaveError(
+                      caught instanceof Error
+                        ? caught.message
+                        : 'Could not save the video volume.',
+                    ),
+                  )
+              }}
+              onKeyUp={() => {
+                void api
+                  .updateSlide(slide.id, { volume })
+                  .catch((caught: unknown) =>
+                    setSaveError(
+                      caught instanceof Error
+                        ? caught.message
+                        : 'Could not save the video volume.',
+                    ),
+                  )
+              }}
+            />
+          </label>
+        </div>
+      ) : null}
+      {saveError ? (
+        <p role="alert" className="surface-banner" data-tone="error">
+          {saveError}
+        </p>
+      ) : null}
+    </div>
+  )
 }
 
 export function Workspace() {

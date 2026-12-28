@@ -1,5 +1,5 @@
 {
-  "version": 3,
+  "version": 4,
   "tools": [
     "project_health",
     "toolchain_doctor",
@@ -17,6 +17,7 @@
     "update_section",
     "delete_section",
     "reorder_sections",
+    "update_project_settings",
     "create_slide",
     "update_slide",
     "duplicate_slide",
@@ -38,6 +39,13 @@
     "terminal_run"
   ],
   "inputSchemas": {
+    "update_project_settings": {
+      "type": "object",
+      "required": ["videoAutoplay"],
+      "properties": {
+        "videoAutoplay": { "type": "boolean" }
+      }
+    },
     "create_section": {
       "type": "object",
       "required": ["title"],

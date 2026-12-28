@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BuildMetadata, SlideSummary } from '../../api'
 import { resolveBuildOutput } from '../output/artifacts'
-import { buildDeck, filterSlides, step } from './model'
+import { buildDeck, filterSlides, parseSlideDetails, step } from './model'
 
 function summary(
   id: string,
@@ -33,6 +33,27 @@ function built(
 }
 
 describe('presenter deck', () => {
+  it('reads bounded per-video autoplay and volume settings', () => {
+    expect(
+      parseSlideDetails(
+        JSON.stringify({
+          notes: 'speaker notes',
+          caption: 'clip',
+          autoplay: false,
+          volume: 0.35,
+        }),
+      ),
+    ).toEqual({
+      notes: 'speaker notes',
+      caption: 'clip',
+      autoplay: false,
+      volume: 0.35,
+    })
+    expect(parseSlideDetails('{"autoplay":"yes","volume":4}')).toMatchObject({
+      autoplay: null,
+      volume: 1,
+    })
+  })
   it('uses imported video and poster endpoints without a build output', () => {
     const resolve = vi.fn((id, kind) => `${id}/${kind}`)
     const slides = buildDeck(

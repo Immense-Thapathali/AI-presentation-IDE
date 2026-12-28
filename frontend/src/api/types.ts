@@ -63,6 +63,10 @@ export type CreateSectionRequest =
   operations['createSection']['requestBody']['content']['application/json']
 export type UpdateSectionRequest =
   operations['updateSection']['requestBody']['content']['application/json']
+export type UpdateSlideRequest =
+  operations['patchSlide']['requestBody']['content']['application/json']
+export type UpdateProjectSettingsRequest =
+  operations['updateProjectSettings']['requestBody']['content']['application/json']
 
 export type ApiEvent =
   | { name: 'job.created' | 'job.updated'; data: Schemas['JobEventData'] }
