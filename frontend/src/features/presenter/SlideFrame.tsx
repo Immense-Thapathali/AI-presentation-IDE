@@ -37,6 +37,7 @@ export function SlideFrame({
   const [volume, setVolume] = useState(frame.volume)
   const video = useRef<HTMLVideoElement>(null)
   const volumeTimer = useRef<number | null>(null)
+  const playbackEpoch = useRef(0)
   const savedVolume = useRef(frame.volume)
   const latestVolume = useRef(frame.volume)
   const retry = () => {
@@ -77,25 +78,28 @@ export function SlideFrame({
   useEffect(() => {
     const element = video.current
     if (!element || preview || slide.type !== 'video') return
-    let cancelled = false
+    const epoch = ++playbackEpoch.current
     element.pause()
     setPlaying(false)
     setBlocked(false)
     if (autoplay) {
       void element.play().then(
         () => {
-          if (!cancelled) setPlaying(true)
+          if (playbackEpoch.current !== epoch) {
+            element.pause()
+            return
+          }
+          setPlaying(true)
         },
         () => {
-          if (!cancelled) {
-            setPlaying(false)
-            setBlocked(true)
-          }
+          if (playbackEpoch.current !== epoch) return
+          setPlaying(false)
+          setBlocked(true)
         },
       )
     }
     return () => {
-      cancelled = true
+      playbackEpoch.current += 1
       element.pause()
     }
   }, [attempt, autoplay, preview, slide.id, slide.type])
@@ -103,12 +107,18 @@ export function SlideFrame({
   const play = () => {
     const element = video.current
     if (!element) return
+    const epoch = playbackEpoch.current
     void element.play().then(
       () => {
+        if (playbackEpoch.current !== epoch) {
+          element.pause()
+          return
+        }
         setPlaying(true)
         setBlocked(false)
       },
       () => {
+        if (playbackEpoch.current !== epoch) return
         setPlaying(false)
         setBlocked(true)
       },
