@@ -10,6 +10,7 @@ const MAX_RENDER_MS = 5_000;
 const WIDTH = 960;
 const HEIGHT = 540;
 let runtimeAvailable: Promise<boolean> | undefined;
+let runtimeFailure: string | null = null;
 
 export interface InteractivePreview {
   frame: PreviewFrame;
@@ -19,15 +20,27 @@ export interface InteractivePreview {
 }
 
 export function interactivePreviewAvailable(): Promise<boolean> {
-  if (process.getuid?.() === 0) return Promise.resolve(false);
+  if (process.getuid?.() === 0) {
+    runtimeFailure =
+      "Chromium sandboxing is unavailable when the MCP server runs as root.";
+    return Promise.resolve(false);
+  }
   runtimeAvailable ??= chromium
     .launch({ headless: true, chromiumSandbox: true, timeout: 5_000 })
     .then(async (browser) => {
       await browser.close();
       return true;
     })
-    .catch(() => false);
+    .catch((error: unknown) => {
+      runtimeFailure =
+        error instanceof Error ? error.message : "Chromium could not start.";
+      return false;
+    });
   return runtimeAvailable;
+}
+
+export function interactivePreviewFailure(): string | null {
+  return runtimeFailure;
 }
 
 export async function renderInteractivePreview(
