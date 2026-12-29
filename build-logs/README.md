@@ -21,11 +21,14 @@ Failures exit nonzero; Playwright saves a failure screenshot and trace in
 ignored `test-results/`, not this gallery. Review and commit refreshed artifacts
 when wanted; this command never commits or pushes.
 
+On GitHub, the [Refresh screenshots](../.github/workflows/screenshots.yml)
+workflow runs this after every merge to `main` and commits the result.
+
 ## Latest successful capture
 
-- Captured: 2026-12-29T16:05:56.279Z
-- Source commit: `59bf435cd3395faa19650d8b763cb0e9b214ace4`
-- Uncommitted changes present at capture time: yes
+- Captured: 2026-12-29T16:20:39.810Z
+- Source commit: `ca55a4519f1a22e936f59463378539f438700be5`
+- Uncommitted changes present at capture time: no
 - Browser: Chromium, 1600 x 900, light and dark themes
 - Build: **mock output, not a real LaTeX compile**
 - AI: **fake offline provider, not a real model response**
