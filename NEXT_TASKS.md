@@ -184,7 +184,7 @@ new deck engine.
 Parameter edits are per-presentation session values; saved declaration defaults
 remain unchanged.
 
-## [ ] 9. Interactive MCP operations
+## [x] 9. Interactive MCP operations
 
 **Goal:** support preflight and interactive preview through MCP.
 
@@ -193,9 +193,12 @@ remain unchanged.
       readiness reporting.
 - [x] Reuse the existing `export_pdf` MCP tool; interactive slides retain their
       fallback PNG in PDF output.
-- [ ] Extend `render_preview` to run interactive slides at parameter values
-      and return JavaScript errors. This needs an isolated browser runtime;
-      no dependency was added without owner approval.
+- [x] Extend `render_preview` to run interactive slides at validated parameter
+      values and return JavaScript errors or the fallback PNG on runtime errors.
+- [x] Use sandboxed Playwright Chromium with network-blocking context routing;
+      the Node 22 CI job installs Chromium and verifies a real preview.
+- [ ] Keep Electron isolation and recovery testing in task 7; Electron remains
+      unverified in this Linux root session.
 
 ## [ ] 10. Interactive demos
 
