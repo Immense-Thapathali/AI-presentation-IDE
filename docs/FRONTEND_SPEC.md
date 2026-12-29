@@ -105,7 +105,7 @@ theme and recent projects), never project content. Support widths down to
 - F6: generated live API types, real backend integration in mock-builder mode,
   and contract mismatch fixes through request files.
 - F7: accessibility, performance, code splitting, errors/empty states and
-  screenshots under `docs/progress/screens/`.
+  screenshots (current captures live under `build-logs/screenshots/`).
 
 Each milestone requires passing checks, Playwright screenshots of new screens
 and an updated progress entry.
