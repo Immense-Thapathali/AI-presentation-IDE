@@ -200,12 +200,14 @@ remain unchanged.
 - [ ] Keep Electron isolation and recovery testing in task 7; Electron remains
       unverified in this Linux root session.
 
-## [ ] 10. Interactive demos
+## [x] 10. Interactive demos
 
 **Goal:** provide a 2D wave example using amplitude, frequency, and phase.
 
 **Build**
-- [ ] Add one demo interactive slide and focused coverage.
+- [x] Add an interactive 2D wave to the default demo deck with amplitude,
+      frequency, and phase controls, a static PNG fallback, and coverage for
+      fixture validity, MCP rendering, and PDF deck assembly.
 
 ## [ ] 11. Three.js interactive slides
 

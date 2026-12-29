@@ -17,6 +17,8 @@
   Add sandboxed Chromium interactive previews with validated parameter
   overrides, bounded JavaScript errors, and fallback PNGs on runtime failure.
   PDF export continues to use the static fallback image.
+- Add an interactive 2D wave to the demo presentation with amplitude,
+  frequency, and phase controls, plus a poster fallback for PDF exports.
 - Add predictable presentation playback: persisted deck-wide autoplay, per-video
   overrides and volume, pause-on-navigation, replay controls, and a visible
   manual Play fallback when browser autoplay policy blocks a clip. Saved audio
