@@ -565,7 +565,9 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       const metadata = parseSlideMetadata(content, id);
       const sourceFiles = metadata.type === 'text'
         ? [metadata.source, metadata.override].filter((source) => source !== null)
-        : isImportedVideoSlide(metadata) ? [metadata.media, metadata.poster] : [metadata.scene];
+        : metadata.type === 'interactive'
+          ? [metadata.script, metadata.fallback]
+          : isImportedVideoSlide(metadata) ? [metadata.media, metadata.poster] : [metadata.scene];
       for (const source of sourceFiles) {
         const path = isImportedVideoSlide(metadata) ? source : `slides/${id}/${source}`;
         if (!(await opened.store.exists(path))) {
@@ -659,16 +661,17 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     const opened = requireProject();
     const body = recordBody(
       request.body,
-      ['type', 'title', 'afterId', 'layout', 'mediaPath', 'posterPath', 'sectionId'],
+      ['type', 'title', 'afterId', 'layout', 'mediaPath', 'posterPath', 'sectionId', 'parameters'],
       ['type', 'title'],
     );
     if (
-      (body.type !== 'text' && body.type !== 'video') ||
+      (body.type !== 'text' && body.type !== 'video' && body.type !== 'interactive') ||
       typeof body.title !== 'string' ||
       (body.afterId !== undefined && body.afterId !== null && typeof body.afterId !== 'string') ||
       (body.mediaPath !== undefined && typeof body.mediaPath !== 'string') ||
       (body.posterPath !== undefined && typeof body.posterPath !== 'string') ||
       (body.sectionId !== undefined && typeof body.sectionId !== 'string') ||
+      (body.parameters !== undefined && body.type !== 'interactive') ||
       ((body.mediaPath === undefined) !== (body.posterPath === undefined))
     ) {
       requestError('Slide type, title, or insertion point is invalid.');
@@ -683,6 +686,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       body.layout,
       imported,
       body.sectionId,
+      body.parameters,
     );
     emit(events, 'slide.status', { slideId: slide.id, status: slide.status });
     emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
@@ -745,11 +749,25 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
       .send(bytes);
   });
 
+  app.get<{ Params: { id: string } }>('/api/slides/:id/fallback', async (request, reply) => {
+    const opened = requireProject();
+    const slide = await opened.project.readSlide(validateSlideId(request.params.id));
+    if (slide.type !== 'interactive') {
+      throw new ProjectError('OUTPUT_MISSING', 'This slide has no interactive fallback image.');
+    }
+    const bytes = Buffer.from(await opened.store.readBinary(`slides/${slide.id}/${slide.fallback}`));
+    return reply
+      .type('image/png')
+      .header('Cache-Control', 'private, no-cache')
+      .header('X-Content-Type-Options', 'nosniff')
+      .send(bytes);
+  });
+
   app.patch<{ Params: { id: string } }>('/api/slides/:id', async (request, reply) => {
     const opened = requireProject();
     const body = recordBody(
       request.body,
-      ['title', 'notes', 'depth', 'caption', 'sceneClass', 'autoplay', 'volume'],
+      ['title', 'notes', 'depth', 'caption', 'sceneClass', 'autoplay', 'volume', 'parameters'],
       [],
     );
     if (Object.keys(body).length === 0) requestError('Slide patch must include at least one field.');

@@ -15,6 +15,7 @@ import {
   GripVertical,
   History,
   LoaderCircle,
+  MousePointer2,
   Plus,
   Pencil,
   Trash2,
@@ -550,6 +551,8 @@ export function SourceExplorer({
             <span className="source-slide-heading">
               {slide.type === 'video' ? (
                 <Film size={13} aria-label="Video slide" />
+              ) : slide.type === 'interactive' ? (
+                <MousePointer2 size={13} aria-label="Interactive slide" />
               ) : (
                 <FileText size={13} aria-label="Text slide" />
               )}
@@ -621,6 +624,13 @@ export function SourceExplorer({
                 onClick={() => setCreating('video')}
               >
                 <Plus size={12} aria-hidden="true" /> Video
+              </Button>
+              <Button
+                size="small"
+                title="New interactive slide"
+                onClick={() => setCreating('interactive')}
+              >
+                <Plus size={12} aria-hidden="true" /> Canvas
               </Button>
               <Button
                 size="small"
@@ -897,7 +907,13 @@ export function SourceExplorer({
       </Tabs>
       <Dialog
         open={creating !== null}
-        title={creating === 'video' ? 'New video slide' : 'New text slide'}
+        title={
+          creating === 'video'
+            ? 'New video slide'
+            : creating === 'interactive'
+              ? 'New interactive slide'
+              : 'New text slide'
+        }
         onClose={() => setCreating(null)}
       >
         <form

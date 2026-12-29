@@ -448,6 +448,7 @@ export function primaryFile(slide: SlideSummary) {
   if (slide.type === 'video' && slide.videoSource === 'imported') {
     return `slides/${slide.id}/slide.json`
   }
+  if (slide.type === 'interactive') return `slides/${slide.id}/slide.js`
   const engine = deckEngine(useWorkspaceStore.getState().project?.manifest)
   return `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : ENGINES[engine].textSource}`
 }

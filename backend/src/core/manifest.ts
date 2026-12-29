@@ -3,6 +3,7 @@ import { canonicalSlideOrder, LATEX_COMPILERS } from './model.js';
 import type {
   DeckEngine,
   DeckSection,
+  InteractiveParameter,
   LatexCompiler,
   ProjectManifest,
   SlideDepth,
@@ -67,6 +68,8 @@ export function parseManifest(contents: string): ProjectManifest {
   }
   const compiler = value.latexCompiler;
   checkLatexCompiler(compiler, value.engine);
+  const engine: DeckEngine | undefined =
+    value.engine === 'beamer' || value.engine === 'typst' ? value.engine : undefined;
 
   const ids = value.slides.map((entry) => {
     if (typeof entry !== 'string') {
@@ -93,12 +96,13 @@ export function parseManifest(contents: string): ProjectManifest {
   }
 
   const settings = value.settings;
+  const videoAutoplay = settings.videoAutoplay;
   if (
     !hasOnlyKeys(settings, ['aspectRatio', 'previewVideoQuality', 'finalVideoQuality', 'videoAutoplay']) ||
     settings.aspectRatio !== '16:9' ||
     settings.previewVideoQuality !== 'low' ||
     settings.finalVideoQuality !== 'high' ||
-    (settings.videoAutoplay !== undefined && typeof settings.videoAutoplay !== 'boolean')
+    (videoAutoplay !== undefined && typeof videoAutoplay !== 'boolean')
   ) {
     throw new ProjectError('INVALID_PROJECT', 'Project settings do not match version 1.');
   }
@@ -107,7 +111,7 @@ export function parseManifest(contents: string): ProjectManifest {
     version: 1,
     title: value.title,
     author: value.author,
-    ...(value.engine === undefined ? {} : { engine: value.engine }),
+    ...(engine === undefined ? {} : { engine }),
     ...(compiler === undefined ? {} : { latexCompiler: compiler }),
     slides: ids,
     ...(value.sections === undefined ? {} : { sections }),
@@ -115,9 +119,7 @@ export function parseManifest(contents: string): ProjectManifest {
       aspectRatio: '16:9',
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
-      ...(settings.videoAutoplay === undefined
-        ? {}
-        : { videoAutoplay: settings.videoAutoplay }),
+      ...(typeof videoAutoplay === 'boolean' ? { videoAutoplay } : {}),
     },
   };
 }
@@ -190,7 +192,9 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   ];
   const allowedKeys = value.type === 'text'
     ? [...commonKeys, 'source', 'override']
-    : [
+    : value.type === 'interactive'
+      ? [...commonKeys, 'script', 'fallback', 'parameters']
+      : [
       ...commonKeys,
       'scene',
       'sceneClass',
@@ -207,16 +211,18 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   }
 
   const id = typeof value.id === 'string' ? validateSlideId(value.id) : '';
+  const durationSec = value.durationSec;
+  const video = value.video;
   if (
     id !== expectedId ||
     typeof value.title !== 'string' ||
     value.title.trim().length === 0 ||
     typeof value.notes !== 'string' ||
-    (value.durationSec !== null &&
-      (typeof value.durationSec !== 'number' ||
-        !Number.isFinite(value.durationSec) ||
-        value.durationSec <= 0)) ||
-    value.video !== null
+    (durationSec !== null &&
+      (typeof durationSec !== 'number' ||
+        !Number.isFinite(durationSec) ||
+        durationSec <= 0)) ||
+    video !== null
   ) {
     throw new ProjectError('INVALID_SLIDE', `Slide ${expectedId} metadata is invalid.`);
   }
@@ -230,22 +236,24 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
     title: value.title,
     notes: value.notes,
     depth,
-    durationSec: value.durationSec,
-    video: value.video,
+    durationSec: typeof durationSec === 'number' ? durationSec : null,
+    video: null,
   };
+  const autoplay = value.autoplay;
+  const volume = value.volume;
   if (
     value.type === 'video' &&
     (
-      value.autoplay !== undefined &&
-      value.autoplay !== null &&
-      typeof value.autoplay !== 'boolean'
+      autoplay !== undefined &&
+      autoplay !== null &&
+      typeof autoplay !== 'boolean'
       ||
-      value.volume !== undefined &&
+      volume !== undefined &&
       (
-        typeof value.volume !== 'number' ||
-        !Number.isFinite(value.volume) ||
-        value.volume < 0 ||
-        value.volume > 1
+        typeof volume !== 'number' ||
+        !Number.isFinite(volume) ||
+        volume < 0 ||
+        volume > 1
       )
     )
   ) {
@@ -253,23 +261,118 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   }
   const playback: { autoplay?: boolean | null; volume?: number } = {};
   if (value.type === 'video') {
-    if (value.autoplay === null || typeof value.autoplay === 'boolean') {
-      playback.autoplay = value.autoplay;
+    if (autoplay === null) {
+      playback.autoplay = null;
+    } else if (typeof autoplay === 'boolean') {
+      playback.autoplay = autoplay;
     }
-    if (typeof value.volume === 'number') playback.volume = value.volume;
+    if (typeof volume === 'number') playback.volume = volume;
   }
   if (value.type === 'text') {
+    const source = value.source;
+    const override = value.override;
     if (
-      typeof value.source !== 'string' ||
-      typeof value.override !== 'string' && value.override !== null
+      typeof source !== 'string' ||
+      typeof override !== 'string' && override !== null
     ) {
       throw new ProjectError('INVALID_SLIDE', `Text slide ${id} needs source and override fields.`);
     }
     return {
       ...base,
       type: 'text',
-      source: validateSlideFilename(value.source),
-      override: value.override === null ? null : validateSlideFilename(value.override),
+      source: validateSlideFilename(source as string),
+      override: override === null ? null : validateSlideFilename(override as string),
+    };
+  }
+
+  if (value.type === 'interactive') {
+    if (
+      typeof value.script !== 'string' ||
+      typeof value.fallback !== 'string' ||
+      !isRecord(value.parameters) ||
+      Object.keys(value.parameters).length > 64
+    ) {
+      throw new ProjectError('INVALID_SLIDE', `Interactive slide ${id} needs script, fallback, and parameter declarations.`);
+    }
+    const parameters: Record<string, InteractiveParameter> = {};
+    for (const [name, declaration] of Object.entries(value.parameters)) {
+      if (
+        !/^[A-Za-z_$][A-Za-z0-9_$]{0,63}$/.test(name) ||
+        ['__proto__', 'constructor', 'prototype'].includes(name) ||
+        !isRecord(declaration)
+      ) {
+        throw new ProjectError('INVALID_SLIDE', `Interactive slide ${id} has an invalid parameter name or declaration.`);
+      }
+      const parameterType = declaration.type;
+      const defaultValue = declaration.default;
+      const minimum = declaration.min;
+      const maximum = declaration.max;
+      const options = declaration.options;
+      if (
+        parameterType === 'number' &&
+        hasOnlyKeys(declaration, ['type', 'default', 'min', 'max']) &&
+        typeof defaultValue === 'number' &&
+        Number.isFinite(defaultValue) &&
+        typeof minimum === 'number' &&
+        Number.isFinite(minimum) &&
+        typeof maximum === 'number' &&
+        Number.isFinite(maximum) &&
+        minimum >= -1_000_000_000_000 &&
+        maximum <= 1_000_000_000_000 &&
+        minimum <= maximum &&
+        defaultValue >= minimum &&
+        defaultValue <= maximum
+      ) {
+        parameters[name] = {
+          type: 'number',
+          default: defaultValue as number,
+          min: minimum as number,
+          max: maximum as number,
+        };
+        continue;
+      }
+      if (
+        parameterType === 'boolean' &&
+        hasOnlyKeys(declaration, ['type', 'default']) &&
+        typeof defaultValue === 'boolean'
+      ) {
+        parameters[name] = { type: 'boolean', default: defaultValue as boolean };
+        continue;
+      }
+      if (
+        parameterType === 'select' &&
+        hasOnlyKeys(declaration, ['type', 'default', 'options']) &&
+        typeof defaultValue === 'string' &&
+        defaultValue.length <= 128 &&
+        Array.isArray(options) &&
+        options.length > 0 &&
+        options.length <= 64 &&
+        options.every((option) =>
+          typeof option === 'string' && option.length > 0 && option.length <= 128
+        ) &&
+        new Set(options).size === options.length &&
+        options.includes(defaultValue)
+      ) {
+        parameters[name] = {
+          type: 'select',
+          default: defaultValue as string,
+          options: [...options] as string[],
+        };
+        continue;
+      }
+      throw new ProjectError('INVALID_SLIDE', `Interactive slide ${id} has an invalid declaration for parameter "${name}".`);
+    }
+    const script = validateSlideFilename(value.script);
+    const fallback = validateSlideFilename(value.fallback);
+    if (!script.endsWith('.js') || !fallback.endsWith('.png')) {
+      throw new ProjectError('INVALID_SLIDE', `Interactive slide ${id} requires a JavaScript source and PNG fallback.`);
+    }
+    return {
+      ...base,
+      type: 'interactive',
+      script,
+      fallback,
+      parameters,
     };
   }
 
@@ -308,6 +411,8 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       value.verifiedSourceHash === null ||
       typeof value.verifiedSourceHash === 'string' && /^[a-f0-9]{64}$/.test(value.verifiedSourceHash))
   ) {
+    const verifiedSourceHash =
+      typeof value.verifiedSourceHash === 'string' ? value.verifiedSourceHash : null;
     return {
       ...base,
       type: 'video',
@@ -315,7 +420,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       sceneClass: value.sceneClass,
       caption: value.caption,
       verified: value.verified,
-      verifiedSourceHash: value.verifiedSourceHash ?? null,
+      verifiedSourceHash,
       ...playback,
     };
   }

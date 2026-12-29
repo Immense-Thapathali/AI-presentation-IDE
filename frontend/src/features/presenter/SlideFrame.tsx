@@ -148,6 +148,19 @@ export function SlideFrame({
       />
     )
   }
+  if (slide.type === 'interactive') {
+    return (
+      <figure className="presenter-video presenter-interactive-fallback">
+        <strong>{slide.title}</strong>
+        <img src={slide.fallback} alt={`${slide.title} static fallback`} />
+        {!preview && (
+          <figcaption>
+            Interactive content is temporarily shown using its static fallback.
+          </figcaption>
+        )}
+      </figure>
+    )
+  }
   return (
     <figure className="presenter-video">
       <strong>{slide.title}</strong>

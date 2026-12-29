@@ -27,6 +27,11 @@ class MemoryStore {
     return Buffer.from(this.files.get(path));
   }
 
+  async fileSize(path) {
+    if (!this.files.has(path)) throw new Error(`Not found: ${path}`);
+    return Buffer.byteLength(this.files.get(path));
+  }
+
   async writeBinaryAtomic(path, contents) {
     normalizeProjectPath(path);
     this.files.set(path, Buffer.from(contents));
@@ -189,6 +194,54 @@ test('slide creation inserts at the requested position and creates source files'
     '002-magnetic-flux',
   ]);
   assert.equal(await store.readText('slides/003-a-new-idea/slide.tex'), '');
+});
+
+test('interactive slide metadata, source and PNG fallback are engine-independent', async () => {
+  for (const engine of ['beamer', 'typst']) {
+    const store = await fixtureStore();
+    const manifest = JSON.parse(await store.readText('slideforge.json'));
+    await store.writeTextAtomic('slideforge.json', JSON.stringify({ ...manifest, engine }));
+    const project = new ProjectService(store);
+    const slides = new SlideService(project, store);
+    const created = await slides.create('interactive', 'Wave Canvas', undefined, undefined, undefined, undefined, {
+      amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+      animated: { type: 'boolean', default: true },
+      palette: { type: 'select', default: 'blue', options: ['blue', 'green'] },
+    });
+    const metadata = await project.readSlide(created.id);
+    assert.equal(metadata.type, 'interactive');
+    assert.equal(metadata.script, 'slide.js');
+    assert.equal(metadata.fallback, 'fallback.png');
+    assert.equal(metadata.parameters.amplitude.default, 1);
+    assert.equal(await store.readText(`slides/${created.id}/slide.js`), '');
+    assert.deepEqual(
+      (await store.readBinary(`slides/${created.id}/fallback.png`)).subarray(0, 8),
+      Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    );
+    const duplicate = await slides.duplicate(created.id);
+    assert.equal(duplicate.type, 'interactive');
+    assert.deepEqual((await project.readSlide(duplicate.id)).parameters, metadata.parameters);
+  }
+});
+
+test('interactive parameter declarations reject unsafe names and out-of-range values', async () => {
+  const store = await fixtureStore();
+  const slides = new SlideService(new ProjectService(store), store);
+  for (const parameters of [
+    JSON.parse('{"__proto__":{"type":"boolean","default":true}}'),
+    { gain: { type: 'number', default: 3, min: 0, max: 2 } },
+    { mode: { type: 'select', default: 'unknown', options: ['one', 'two'] } },
+    { enabled: { type: 'boolean', default: 'yes' } },
+  ]) {
+    await assert.rejects(
+      () => slides.create('interactive', 'Invalid canvas', undefined, undefined, undefined, undefined, parameters),
+      (error) => error instanceof ProjectError && error.code === 'INVALID_SLIDE',
+    );
+  }
+  assert.deepEqual(
+    JSON.parse(await store.readText('slideforge.json')).slides,
+    ['001-title', '002-magnetic-flux'],
+  );
 });
 
 test('failed slide creation keeps partial source visible instead of deleting concurrent data', async () => {

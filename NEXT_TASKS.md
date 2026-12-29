@@ -131,6 +131,74 @@ search setup was found.
   under the click recovers the line; images, most math and generated text land
   on `\begin{frame}`. See `docs/SLIDE_ENGINES.md`.
 
+## [x] 6. Interactive slide format
+
+**Goal:** add an engine-independent HTML Canvas slide type without creating a
+new deck engine.
+
+**Build**
+- [x] Store `slide.js`, `fallback.png`, and bounded number, boolean, and select
+      declarations in the project format.
+- [x] Update Beamer/Typst contracts, REST and MCP slide creation, and both API
+      clients.
+- [x] Preserve and validate interactive assets in `.pos` packages.
+- [x] Use the fallback image for previews and PDF export until sandboxed
+      execution is implemented.
+
+**Done when**
+- Existing projects remain compatible and interactive slides round-trip
+  through `.pos`.
+- Focused backend and frontend tests pass.
+
+## [ ] 7. Sandboxed interactive runtime
+
+**Goal:** execute slide JavaScript without granting access to the parent app.
+
+**Build**
+- [ ] Use an iframe with `sandbox="allow-scripts"` and never
+      `allow-same-origin`; enforce a CSP that blocks network access.
+- [ ] Send validated parameters with `postMessage` and surface JavaScript
+      errors in diagnostics.
+- [ ] Allow a frozen or crashed slide to be reset.
+- [ ] Verify isolation and recovery in browser and Electron.
+
+## [ ] 8. Interactive controls and presenter sync
+
+**Goal:** generate slide controls from declared parameters.
+
+**Build**
+- [ ] Generate number, boolean, and select controls with validated defaults.
+- [ ] Synchronize parameter changes to presenter and audience windows.
+- [ ] Keep fallback PNGs as the PDF representation.
+
+## [ ] 9. Interactive MCP operations
+
+**Goal:** support preflight and interactive preview through MCP.
+
+**Build**
+- [ ] Add `preflight_deck`.
+- [ ] Extend `render_preview` to run interactive slides at parameter values
+      and return JavaScript errors.
+- [ ] Do not add a headless-browser dependency without owner approval.
+
+## [ ] 10. Interactive demos
+
+**Goal:** provide a 2D wave example using amplitude, frequency, and phase.
+
+**Build**
+- [ ] Add one demo interactive slide and focused coverage.
+
+## [ ] 11. Three.js interactive slides
+
+**Goal:** add local, network-independent 3D support after steps 6–10.
+
+**Build**
+- [ ] Bundle the approved Three.js dependency locally and support WebGL.
+- [ ] Add orbit/zoom, touch controls, reset view, and audience camera sync.
+- [ ] Pause off-screen rendering and free GPU resources on slide exit.
+- [ ] Use the fallback PNG when WebGL is unavailable and in PDF export.
+- [ ] Add a 3D wave demo with amplitude, frequency, and phase.
+
 ## After these tasks
 
 Freeze features, run CI on every change, and do a dedicated bug-hunting pass.

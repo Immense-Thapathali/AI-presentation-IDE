@@ -24,6 +24,7 @@ import {
   isSlideLayout,
   layoutSource,
 } from '../../../backend/src/engines/layouts'
+import { parseSlideMetadata } from '../../../backend/src/core/manifest'
 import type {
   AiApplyResult,
   AiContext,
@@ -224,7 +225,7 @@ const aiConflict = () =>
 const emit = (event: ApiEvent) =>
   listeners.forEach((listener) => listener(event))
 const sourcePath = (slide: Pick<SlideSummary, 'id' | 'type'>) =>
-  `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : ENGINES[projectEngine].textSource}`
+  `slides/${slide.id}/${slide.type === 'video' ? 'scene.py' : slide.type === 'interactive' ? 'slide.js' : ENGINES[projectEngine].textSource}`
 const directory = (id: SlideId) => `slides/${id}/`
 const metadata = (slide: SlideSummary) =>
   JSON.stringify(
@@ -243,7 +244,13 @@ const metadata = (slide: SlideSummary) =>
             caption: '',
             verified: false,
           }
-        : { source: ENGINES[projectEngine].textSource, override: null }),
+        : slide.type === 'interactive'
+          ? {
+              script: 'slide.js',
+              fallback: 'fallback.png',
+              parameters: {},
+            }
+          : { source: ENGINES[projectEngine].textSource, override: null }),
     },
     null,
     2,
@@ -680,6 +687,7 @@ export class MockApiClient implements ApiClient {
     mediaPath,
     posterPath,
     sectionId,
+    parameters,
   }: CreateSlideRequest): Promise<SlideSummary> {
     const clean = title.trim()
     if (!clean) throw apiError('VALIDATION_ERROR', 'Title is required.')
@@ -687,6 +695,12 @@ export class MockApiClient implements ApiClient {
       throw apiError(
         'INVALID_SLIDE',
         'Choose a supported layout for a text slide.',
+      )
+    }
+    if (parameters !== undefined && type !== 'interactive') {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Parameter declarations are only valid for interactive slides.',
       )
     }
     if (
@@ -715,6 +729,16 @@ export class MockApiClient implements ApiClient {
           ? { videoSource: 'manim' as const }
           : {}),
     }
+    const interactiveMetadata =
+      type === 'interactive'
+        ? parseSlideMetadata(
+            JSON.stringify({
+              ...JSON.parse(metadata(slide)),
+              parameters: parameters ?? {},
+            }),
+            slide.id,
+          )
+        : null
     const section = sectionId
       ? sections.find((candidate) => candidate.id === sectionId)
       : afterId
@@ -745,9 +769,19 @@ export class MockApiClient implements ApiClient {
         ? layoutSource(projectEngine, layout, clean)
         : type === 'video'
           ? videoStub
-          : textStarter(clean)
+          : type === 'interactive'
+            ? ''
+            : textStarter(clean)
     }
-    files[`${directory(slide.id)}slide.json`] = metadata(slide)
+    files[`${directory(slide.id)}slide.json`] = interactiveMetadata
+      ? `${JSON.stringify(interactiveMetadata, null, 2)}\n`
+      : metadata(slide)
+    if (type === 'interactive') {
+      assets.set(
+        `${directory(slide.id)}fallback.png`,
+        new File([], 'fallback.png', { type: 'image/png' }),
+      )
+    }
     if (mediaPath && posterPath) {
       const parsed = JSON.parse(files[`${directory(slide.id)}slide.json`])
       delete parsed.scene
@@ -770,6 +804,12 @@ export class MockApiClient implements ApiClient {
     request: UpdateSlideRequest,
   ): Promise<SlideSummary> {
     const slide = find(id)
+    if ('parameters' in request && slide.type !== 'interactive') {
+      throw apiError(
+        'INVALID_SLIDE',
+        'Parameter declarations are only valid for interactive slides.',
+      )
+    }
     if (
       ('autoplay' in request || 'volume' in request) &&
       slide.type !== 'video'
@@ -801,7 +841,11 @@ export class MockApiClient implements ApiClient {
     for (const [key, value] of Object.entries(request)) {
       parsed[key] = value
     }
-    files[metadataPath] = `${JSON.stringify(parsed, null, 2)}\n`
+    files[metadataPath] = `${JSON.stringify(
+      parseSlideMetadata(JSON.stringify(parsed), id),
+      null,
+      2,
+    )}\n`
     reloaded()
     return { ...slide }
   }
@@ -816,6 +860,12 @@ export class MockApiClient implements ApiClient {
       type: source.type,
       title: `${source.title} copy`,
       afterId: id,
+      ...(source.type === 'interactive'
+        ? {
+            parameters: JSON.parse(files[`${directory(id)}slide.json`])
+              .parameters,
+          }
+        : {}),
       ...(sourceMetadata.media && sourceMetadata.poster
         ? {
             mediaPath: sourceMetadata.media,
@@ -823,6 +873,8 @@ export class MockApiClient implements ApiClient {
           }
         : {}),
     })
+    const fallback = assets.get(`${directory(id)}fallback.png`)
+    if (fallback) assets.set(`${directory(copy.id)}fallback.png`, fallback)
     for (const [path, content] of Object.entries(files)) {
       if (!path.startsWith(directory(id))) continue
       const name = path.slice(directory(id).length)
@@ -1093,6 +1145,7 @@ export class MockApiClient implements ApiClient {
             ? slide.depth === 'core'
             : slide.depth !== 'appendix')) &&
         (slide.pageCount ||
+          slide.type === 'interactive' ||
           (slide.type === 'video' &&
             options.videoSlides === 'placeholder' &&
             qualities.has(slide.id))),
@@ -1137,6 +1190,11 @@ export class MockApiClient implements ApiClient {
     if (!file)
       throw apiError('OUTPUT_MISSING', 'Imported poster is unavailable.')
     return URL.createObjectURL(file)
+  }
+  interactiveFallbackUrl(id: SlideId) {
+    if (find(id).type !== 'interactive')
+      throw apiError('INVALID_SLIDE', 'Slide is not interactive.')
+    return mockPoster
   }
 
   async buildMetadata(id: SlideId): Promise<BuildMetadata | null> {

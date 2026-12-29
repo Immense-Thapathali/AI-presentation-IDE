@@ -24,6 +24,7 @@ type Slide = Pick<SlideSummary, 'id' | 'title'> & {
 export type BuiltSlide =
   | (Slide & { type: 'text'; pageCount: number })
   | (Slide & { type: 'video'; poster: string })
+  | (Slide & { type: 'interactive'; fallback: string })
 
 export type Cursor = { index: number; page: number }
 export type PageCounts = Record<string, number>
@@ -77,8 +78,14 @@ export function buildDeck(
   outputs: ReadonlyMap<string, BuildCheck>,
   artifactUrl: ArtifactResolver,
   importedUrl?: (id: string, kind: 'media' | 'poster') => string,
+  interactiveFallbackUrl?: (id: string) => string,
 ): BuiltSlide[] {
   return slides.flatMap<BuiltSlide>(({ id, title, type, videoSource }) => {
+    if (type === 'interactive') {
+      if (!interactiveFallbackUrl) return []
+      const fallback = interactiveFallbackUrl(id)
+      return [{ id, title, type, fallback, url: fallback, mock: false }]
+    }
     if (type === 'video' && videoSource === 'imported') {
       if (!importedUrl) return []
       return [

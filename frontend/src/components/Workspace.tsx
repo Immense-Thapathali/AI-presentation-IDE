@@ -658,6 +658,13 @@ export function Workspace() {
       run: () => setCreating('video'),
     },
     {
+      id: 'new-interactive',
+      title: 'New interactive slide',
+      group: 'Slides',
+      disabled: !project,
+      run: () => setCreating('interactive'),
+    },
+    {
       id: 'save-all',
       title: 'Save all sources',
       group: 'Source',
@@ -1137,7 +1144,7 @@ export function Workspace() {
         )}
         <span className="status-segment">
           {selected
-            ? `${selected.type === 'video' ? 'Video' : 'Text'} slide`
+            ? `${selected.type === 'video' ? 'Video' : selected.type === 'interactive' ? 'Interactive' : 'Text'} slide`
             : 'No selection'}
         </span>
         <button

@@ -51,10 +51,13 @@ export function PresentPreflight({
       kind === 'media'
         ? api.importedVideoUrl(id)
         : api.importedVideoPosterUrl(id),
+    (id) => api.interactiveFallbackUrl(id),
   )
   const available = new Set(slides.map(({ id }) => id))
   const warnings = included.filter(
-    (slide) => slide.status !== 'ready' || !available.has(slide.id),
+    (slide) =>
+      slide.type !== 'interactive' &&
+      (slide.status !== 'ready' || !available.has(slide.id)),
   )
 
   const start = () => {

@@ -1,5 +1,5 @@
 {
-  "version": 4,
+  "version": 5,
   "tools": [
     "project_health",
     "toolchain_doctor",
@@ -81,7 +81,7 @@
       "type": "object",
       "required": ["type", "title"],
       "properties": {
-        "type": { "type": "string", "enum": ["text", "video"] },
+        "type": { "type": "string", "enum": ["text", "video", "interactive"] },
         "title": { "type": "string", "minLength": 1 },
         "afterId": { "type": "string" },
         "mediaPath": { "type": "string" },
@@ -91,6 +91,26 @@
           "type": "string",
           "description": "Optional starter source for text slides only. Omit for a blank slide.",
           "enum": ["title-content", "two-column", "figure", "equation", "theorem", "code", "section"]
+        },
+        "parameters": {
+          "type": "object",
+          "propertyNames": { "type": "string" },
+          "additionalProperties": {}
+        }
+      },
+      "update_slide": {
+        "type": "object",
+        "required": ["slideId"],
+        "properties": {
+          "slideId": { "type": "string" },
+          "title": { "type": "string", "minLength": 1 },
+          "notes": { "type": "string" },
+          "depth": { "type": "string", "enum": ["core", "deep-dive", "appendix"] },
+          "parameters": {
+            "type": "object",
+            "propertyNames": { "type": "string" },
+            "additionalProperties": {}
+          }
         }
       }
     }

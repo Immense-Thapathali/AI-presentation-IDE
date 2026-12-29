@@ -79,6 +79,9 @@ export class BuildService {
   async buildSlide(slideId: string, force = false): Promise<Job> {
     await this.requireTrust();
     const slide = await this.project.readSlide(slideId);
+    if (slide.type === 'interactive') {
+      throw new ProjectError('INVALID_SLIDE', 'Interactive slides run in presentation mode and do not have a deck-engine build.');
+    }
     if (isImportedVideoSlide(slide)) {
       throw new ProjectError('INVALID_SLIDE', 'Imported video slides do not need a Manim build.');
     }
@@ -107,6 +110,10 @@ export class BuildService {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
           const progressContext = this.progressContext(context, index, slides.length + 1);
+          if (slide.type === 'interactive') {
+            progressContext.log('stdout', `Using ${slide.id}'s fallback image in the PDF deck.`);
+            continue;
+          }
           if (isImportedVideoSlide(slide)) {
             progressContext.log('stdout', `Using imported video asset for ${slide.id}.`);
             continue;
@@ -139,7 +146,7 @@ export class BuildService {
     const slides = all.filter((slide) =>
       (options.depthFilter === 'full' ||
         (options.depthFilter === 'core' ? slide.depth === 'core' : slide.depth !== 'appendix')) &&
-      (slide.type === 'text' || options.videoSlides === 'placeholder'));
+      (slide.type !== 'video' || options.videoSlides === 'placeholder'));
     if (slides.length === 0) {
       throw new ProjectError('EXPORT_EMPTY', 'No slides match the selected export options.');
     }
@@ -153,6 +160,10 @@ export class BuildService {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
           const progress = this.progressContext(context, index, slides.length + 1);
+          if (slide.type === 'interactive') {
+            progress.log('stdout', `Using ${slide.id}'s fallback image in the PDF export.`);
+            continue;
+          }
           if (isImportedVideoSlide(slide)) {
             progress.log('stdout', `Using imported video asset for ${slide.id} in its PDF placeholder.`);
             continue;
@@ -191,6 +202,14 @@ export class BuildService {
     for (const slide of slides) {
       if (slide.type === 'text') {
         entries.push({ kind: 'pdf', slideId: slide.id, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
+      } else if (slide.type === 'interactive') {
+        entries.push({
+          kind: 'placeholder',
+          slideId: slide.id,
+          title: slide.title,
+          caption: 'Interactive slide; static fallback shown.',
+          poster: await this.store.readBinary(`slides/${slide.id}/${slide.fallback}`),
+        });
       } else if (options.videoSlides === 'placeholder') {
         const posterPath = isImportedVideoSlide(slide)
           ? slide.poster

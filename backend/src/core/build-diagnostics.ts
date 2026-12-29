@@ -12,11 +12,15 @@ export async function parseBuildDiagnostics(
   store: ProjectStore,
   textSource: 'latex' | 'typst' = 'latex',
 ): Promise<Diagnostic[]> {
-  const source: DiagnosticSource = slide.type === 'text' ? textSource : 'manim';
+  const source: DiagnosticSource = slide.type === 'text'
+    ? textSource
+    : slide.type === 'video' ? 'manim' : 'project';
   const defaultFile = `slides/${slide.id}/${
     slide.type === 'text'
       ? slide.source
-      : isImportedVideoSlide(slide) ? 'slide.json' : slide.scene
+      : slide.type === 'interactive'
+        ? slide.script
+        : isImportedVideoSlide(slide) ? 'slide.json' : slide.scene
   }`;
   const lines = log.split(/\r?\n/);
   const diagnostics: Diagnostic[] = [];

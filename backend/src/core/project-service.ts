@@ -59,13 +59,25 @@ export class ProjectService {
       );
       const filenames = metadata.type === 'text'
         ? [metadata.source, metadata.override].filter((name) => name !== null)
-        : isImportedVideoSlide(metadata)
-          ? [metadata.media, metadata.poster]
-          : [metadata.scene];
+        : metadata.type === 'interactive'
+          ? [metadata.script, metadata.fallback]
+          : isImportedVideoSlide(metadata)
+            ? [metadata.media, metadata.poster]
+            : [metadata.scene];
       for (const filename of filenames) {
         const path = isImportedVideoSlide(metadata) ? filename : `slides/${safeId}/${filename}`;
         if (!(await this.store.exists(path))) {
           throw new ProjectError('INVALID_SLIDE', `Slide ${safeId} source file is missing: ${filename}`);
+        }
+      }
+      if (metadata.type === 'interactive') {
+        const path = `slides/${safeId}/${metadata.fallback}`;
+        if (await this.store.fileSize(path) > 16 * 1024 * 1024) {
+          throw new ProjectError('INVALID_SLIDE', `Interactive slide ${safeId} fallback exceeds 16 MiB.`);
+        }
+        const signature = (await this.store.readBinary(path)).slice(0, 8);
+        if (!Buffer.from(signature).equals(Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]))) {
+          throw new ProjectError('INVALID_SLIDE', `Interactive slide ${safeId} fallback is not a PNG image.`);
         }
       }
       if (metadata.type === 'video' && !isImportedVideoSlide(metadata) && metadata.verified) {

@@ -82,6 +82,34 @@ describe('presenter deck', () => {
     ])
   })
 
+  it('keeps interactive slides in the deck using their static fallback without a build', () => {
+    const resolveFallback = vi.fn((id) => `${id}/fallback`)
+    const slides = buildDeck(
+      [
+        summary('canvas', {
+          type: 'interactive',
+          status: 'never-built',
+          pageCount: null,
+        }),
+      ],
+      new Map(),
+      vi.fn(),
+      undefined,
+      resolveFallback,
+    )
+    expect(slides).toEqual([
+      {
+        id: 'canvas',
+        title: 'canvas',
+        type: 'interactive',
+        fallback: 'canvas/fallback',
+        url: 'canvas/fallback',
+        mock: false,
+      },
+    ])
+    expect(resolveFallback).toHaveBeenCalledWith('canvas')
+  })
+
   it('applies depth before selecting available outputs, retaining a previous PDF', () => {
     const summaries = [
       summary('core'),
