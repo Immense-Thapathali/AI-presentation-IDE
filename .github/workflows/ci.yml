@@ -39,8 +39,27 @@ jobs:
         with:
           persist-credentials: false
 
-      - name: Dependency review (PRs and merge queue)
+      # Forks have the dependency graph off by default, which makes the review
+      # API return 403/404. The npm audits below still run in that case.
+      - name: Check dependency review availability
+        id: dependency-graph
         if: github.event_name == 'pull_request' || github.event_name == 'merge_group'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          BASE_SHA: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
+          HEAD_SHA: ${{ github.event.pull_request.head.sha || github.event.merge_group.head_sha }}
+        run: |
+          if gh api "repos/$GITHUB_REPOSITORY/dependency-graph/compare/$BASE_SHA...$HEAD_SHA" --silent 2>error.log; then
+            echo "available=true" >> "$GITHUB_OUTPUT"
+          elif grep -qE 'HTTP (403|404)' error.log; then
+            echo "::warning::Dependency review skipped. Enable the dependency graph in Settings > Advanced Security to turn it on."
+          else
+            cat error.log
+            exit 1
+          fi
+
+      - name: Dependency review (PRs and merge queue)
+        if: steps.dependency-graph.outputs.available == 'true'
         uses: actions/dependency-review-action@bbc44d14a204704ccc493733616cd1e93a0321ec # v5.0.1
         with:
           base-ref: ${{ github.event.pull_request.base.sha || github.event.merge_group.base_sha }}
