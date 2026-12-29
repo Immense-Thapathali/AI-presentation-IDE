@@ -44,9 +44,19 @@ PDFs except as an optional placeholder page.
 Interactive slides are engine-independent members of the same ordered deck.
 Their `slide.js`, `fallback.png`, and validated parameter declarations live
 under `slides/<id>/`; the project package includes these files like other
-authoring sources. The fallback is used when interactive rendering is
-unavailable and for PDF export. Existing manifests and slide metadata remain
-valid without interactive slides.
+authoring sources. During presentation, the source runs in a sandboxed iframe
+and a dedicated worker with an offscreen canvas; the opaque iframe origin cannot
+read the parent app, and its content security policy blocks network access.
+Runtime failures appear as `interactive` diagnostics and can be reset. The
+fallback is used when isolated rendering is unavailable and for PDF export.
+Presenter parameter changes are scoped to the current presentation session and
+do not modify the saved declaration defaults. Optional `renderer` metadata
+defaults to `canvas`; `webgl` selects the locally bundled Three.js runtime.
+WebGL slides support orbit and zoom input, synchronize camera state during a
+presentation, and use their fallback if WebGL cannot initialize. The runtime
+pauses animation-frame callbacks while the canvas is off screen and terminates
+the worker when leaving the slide.
+Existing manifests and slide metadata remain valid without interactive slides.
 
 ## API conventions
 
@@ -64,9 +74,11 @@ valid without interactive slides.
   checked; sanitized names are created atomically under `assets/` and
   collisions are rejected.
 - Interactive slide metadata declares bounded `number`, `boolean`, and `select`
-  parameters with defaults. Parameter names are portable JavaScript identifiers;
-  numeric bounds and select options are validated when metadata is read or
-  written. Interactive slides do not change the selected deck engine.
+  parameters with defaults. Optional `renderer` is `canvas` or `webgl` and
+  defaults to `canvas`; WebGL uses the app-bundled Three.js runtime and does not
+  grant slide code network access. Parameter names are portable JavaScript
+  identifiers; numeric bounds and select options are validated when metadata is
+  read or written. Interactive slides do not change the selected deck engine.
 - Imported videos are version-1 video slides with optional `media` and
   `poster` project-relative asset paths. Existing video slides without those
   fields remain Manim slides. `GET /api/slides/{id}/media` serves an imported
@@ -91,14 +103,14 @@ valid without interactive slides.
 
 SSE event names use JSON payloads in the `data` field:
 
-| Event | Payload schema |
-|---|---|
-| `job.created`, `job.updated` | `JobEventData` |
-| `job.log` | `JobLogEventData` |
-| `slide.status` | `SlideStatusEventData` |
-| `diagnostics.updated` | `DiagnosticsUpdatedEventData` |
-| `file.changed` | `FileChangedEventData` |
-| `project.reloaded` | `ProjectReloadedEventData` |
+| Event                        | Payload schema                |
+| ---------------------------- | ----------------------------- |
+| `job.created`, `job.updated` | `JobEventData`                |
+| `job.log`                    | `JobLogEventData`             |
+| `slide.status`               | `SlideStatusEventData`        |
+| `diagnostics.updated`        | `DiagnosticsUpdatedEventData` |
+| `file.changed`               | `FileChangedEventData`        |
+| `project.reloaded`           | `ProjectReloadedEventData`    |
 
 ## MCP tools
 
@@ -127,7 +139,11 @@ they must not provide arbitrary filesystem access.
 - `build_slide`
 - `build_all`
 - `render_video` (quality: `low` or `high`)
-- `render_preview` (built real output only; PDF pages or up to three video frames)
+- `preflight_deck` (read-only project trust, toolchain, and slide readiness)
+- `create_deck`
+- `export_pdf` (interactive slides use their static fallback PNG)
+- `render_preview` (built real output only; PDF pages, up to three video frames,
+  or a sandboxed interactive slide at validated parameter values)
 - `mark_video_verified`
 - `get_diagnostics`
 - `get_job`
@@ -139,6 +155,14 @@ they must not provide arbitrary filesystem access.
 rejects mock, stale, missing, failed, oversized, or unrenderable outputs rather
 than substituting placeholders. Text/PDF input is capped at 32 MB, video at
 64 MB, each FFmpeg operation at 15 seconds, and each PDF stage at 10 seconds.
+Interactive preview requires an installed Playwright Chromium runtime. Install
+it with `npx playwright-core install chromium`. It runs in
+an opaque `sandbox="allow-scripts"` iframe under a no-network CSP; a dedicated
+worker keeps synchronous slide code from blocking the MCP process. Preview
+execution is time- and image-size-bounded, and failures return the slide's
+fallback PNG with bounded JavaScript error text. WebGL previews use the
+locally bundled Three.js modules and also fall back if WebGL initialization
+fails.
 `get_diagnostics` returns
 severity, project-relative source location and a short source excerpt when
 available; mock mode reports that LaTeX/Manim validation is unavailable.

@@ -91,10 +91,22 @@ export const listFilesSchema = z.object({
   limit: z.number().int().min(1).max(10_000).optional(),
 });
 export const diagnosticsSchema = z.object({ slideId: z.string().optional() });
+export const preflightDeckSchema = emptySchema;
 export const renderPreviewSchema = z.object({
   slideId: z.string().min(1),
   page: z.number().int().min(1).max(100).optional(),
   frameCount: z.number().int().min(1).max(3).optional(),
+  parameters: z.record(
+    z.string(),
+    z.union([z.number(), z.boolean(), z.string().max(128)]),
+  ).superRefine((parameters, context) => {
+    if (Object.keys(parameters).length > 64) {
+      context.addIssue({
+        code: 'custom',
+        message: 'Interactive preview accepts at most 64 parameter values.',
+      });
+    }
+  }).optional(),
 });
 export const jobIdSchema = z.object({ jobId: z.string().min(1) });
 

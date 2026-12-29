@@ -294,7 +294,20 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci
 
+      - name: Install Chromium for interactive MCP previews
+        if: matrix.node-version == '22'
+        run: npx playwright-core install --with-deps chromium
+
+      - name: Enable Chromium user-namespace sandbox support
+        if: matrix.node-version == '22'
+        run: |
+          if [ -e /proc/sys/kernel/apparmor_restrict_unprivileged_userns ]; then
+            sudo sysctl -w kernel.apparmor_restrict_unprivileged_userns=0
+          fi
+
       - name: Typecheck, lint, build, and test backend
+        env:
+          KERNOVA_REQUIRE_MCP_CHROMIUM: ${{ matrix.node-version == '22' && '1' || '0' }}
         run: npm run check --workspace @kernova-slides/backend
 
       - name: Verify backend build output

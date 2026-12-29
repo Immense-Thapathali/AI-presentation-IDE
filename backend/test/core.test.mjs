@@ -165,6 +165,27 @@ test('manifest and slide metadata reject inconsistent and unsafe values', () => 
   }), '001-title'), ProjectError);
 });
 
+test('interactive metadata accepts only the supported renderer modes', () => {
+  const slide = {
+    id: '001-wave',
+    type: 'interactive',
+    title: 'Wave',
+    notes: '',
+    depth: 'core',
+    durationSec: null,
+    video: null,
+    script: 'slide.js',
+    fallback: 'fallback.png',
+    parameters: {},
+    renderer: 'webgl',
+  };
+  assert.equal(parseSlideMetadata(JSON.stringify(slide), slide.id).renderer, 'webgl');
+  assert.throws(
+    () => parseSlideMetadata(JSON.stringify({ ...slide, renderer: 'remote' }), slide.id),
+    (error) => error instanceof ProjectError && error.code === 'INVALID_SLIDE',
+  );
+});
+
 test('project service reads manifest and slide summaries in manifest order', async () => {
   const store = await fixtureStore();
   const project = await new ProjectService(store).open();

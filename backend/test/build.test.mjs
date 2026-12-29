@@ -531,7 +531,9 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
   assert.equal(finished.status, 'succeeded');
 
   const project = await app.inject({ method: 'GET', url: '/api/project' });
-  assert.ok(project.json().slides.every((slide) => slide.status === 'ready'));
+  assert.ok(project.json().slides.every((slide) =>
+    slide.type === 'interactive' || slide.status === 'ready',
+  ));
 
   const metadata = JSON.parse(
     await readFile(path.join(projectPath, 'slides/003-faradays-law/slide.json'), 'utf8'),
@@ -609,7 +611,9 @@ test('mock build-all generates labelled PDFs, video artifacts, diagnostics, and 
   });
   t.after(() => realBuilderApp.close());
   const realBuilderProject = await realBuilderApp.inject({ method: 'GET', url: '/api/project' });
-  assert.ok(realBuilderProject.json().slides.every((slide) => slide.status === 'stale'));
+  assert.ok(realBuilderProject.json().slides.every((slide) =>
+    slide.type === 'interactive' ? slide.status === 'never-built' : slide.status === 'stale',
+  ));
 });
 
 async function deckAndExportScenario(t, builderMode, tools) {
@@ -628,7 +632,11 @@ async function deckAndExportScenario(t, builderMode, tools) {
     .filter((slide) => slide.type === 'text')
     .reduce((sum, slide) => sum + slide.pageCount, 0);
   const videoSlides = project.slides.filter((slide) => slide.type === 'video');
-  assert.equal(deck.getPageCount(), textPages + videoSlides.length);
+  const interactiveSlides = project.slides.filter((slide) => slide.type === 'interactive');
+  assert.equal(
+    deck.getPageCount(),
+    textPages + videoSlides.length + interactiveSlides.length,
+  );
 
   const exportWith = async (payload) => {
     const accepted = await app.inject({ method: 'POST', url: '/api/export/pdf', payload });
@@ -647,7 +655,10 @@ async function deckAndExportScenario(t, builderMode, tools) {
   const corePages = project.slides
     .filter((slide) => slide.type === 'text' && slide.depth === 'core')
     .reduce((sum, slide) => sum + slide.pageCount, 0);
-  assert.equal(core.getPageCount(), corePages);
+  const coreInteractiveSlides = project.slides.filter(
+    (slide) => slide.type === 'interactive' && slide.depth === 'core',
+  );
+  assert.equal(core.getPageCount(), corePages + coreInteractiveSlides.length);
   assert.ok(core.getPageCount() < full.getPageCount());
 }
 
