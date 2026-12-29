@@ -21,8 +21,7 @@ export interface InteractivePreview {
 
 export function interactivePreviewAvailable(): Promise<boolean> {
   if (process.getuid?.() === 0) {
-    runtimeFailure =
-      "Chromium sandboxing is unavailable when the MCP server runs as root.";
+    runtimeFailure = "Chromium sandboxing is unavailable when the MCP server runs as root.";
     return Promise.resolve(false);
   }
   runtimeAvailable ??= chromium
