@@ -275,6 +275,10 @@ jobs:
       - name: Install workspace dependencies
         run: npm ci
 
+      - name: Install Chromium for interactive MCP previews
+        if: matrix.node-version == '22'
+        run: npx playwright-core install --with-deps chromium
+
       - name: Typecheck, lint, build, and test backend
         run: npm run check --workspace @kernova-slides/backend
 

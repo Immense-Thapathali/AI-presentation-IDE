@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.14.0 — sandboxed interactive MCP preview
+
+- Extend MCP `render_preview` with validated parameter overrides for
+  interactive slides.
+- Interactive preview uses a local Playwright Chromium runtime, a script-only
+  opaque iframe, network-blocking CSP, bounded execution, and the project's
+  fallback PNG when runtime errors occur.
+
 ## 1.13.0 — MCP deck preflight
 
 - Add read-only `preflight_deck` to report project trust, toolchain readiness,

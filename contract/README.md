@@ -135,7 +135,8 @@ they must not provide arbitrary filesystem access.
 - `preflight_deck` (read-only project trust, toolchain, and slide readiness)
 - `create_deck`
 - `export_pdf` (interactive slides use their static fallback PNG)
-- `render_preview` (built real output only; PDF pages or up to three video frames)
+- `render_preview` (built real output only; PDF pages, up to three video frames,
+  or a sandboxed interactive slide at validated parameter values)
 - `mark_video_verified`
 - `get_diagnostics`
 - `get_job`
@@ -147,8 +148,12 @@ they must not provide arbitrary filesystem access.
 rejects mock, stale, missing, failed, oversized, or unrenderable outputs rather
 than substituting placeholders. Text/PDF input is capped at 32 MB, video at
 64 MB, each FFmpeg operation at 15 seconds, and each PDF stage at 10 seconds.
-MCP cannot yet execute interactive JavaScript for parameterized previews; that
-requires an approved isolated browser runtime.
+Interactive preview requires an installed Playwright Chromium runtime. Install
+it with `npx playwright-core install chromium`. It runs in
+an opaque `sandbox="allow-scripts"` iframe under a no-network CSP; a dedicated
+worker keeps synchronous slide code from blocking the MCP process. Preview
+execution is time- and image-size-bounded, and failures return the slide's
+fallback PNG with bounded JavaScript error text.
 `get_diagnostics` returns
 severity, project-relative source location and a short source excerpt when
 available; mock mode reports that LaTeX/Manim validation is unavailable.
