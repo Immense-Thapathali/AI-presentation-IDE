@@ -132,57 +132,6 @@ test('a newly created directory project and its uploaded asset round trip throug
     payload: { path, title: 'New native presentation' },
   });
 
-  test('interactive slide source, declarations, and fallback survive POS save and reopen', async (t) => {
-    const root = await mkdtemp(join(tmpdir(), 'pos-interactive-'));
-    t.after(() => rm(root, { recursive: true, force: true }));
-    const directory = join(root, 'demo');
-    await cp(new URL('../../fixtures/demo-lecture', import.meta.url), directory, { recursive: true });
-    const archive = join(root, 'interactive.pos');
-    let app = await createServer({ projectPath: directory, logger: false });
-    t.after(() => app.close());
-    const create = await app.inject({
-      method: 'POST',
-      url: '/api/slides',
-      payload: {
-        type: 'interactive',
-        title: 'Wave canvas',
-        parameters: {
-          amplitude: { type: 'number', default: 1, min: 0, max: 4 },
-        },
-      },
-    });
-    assert.equal(create.statusCode, 201, create.body);
-    const slideId = create.json().id;
-    const fallback = await app.inject({ method: 'GET', url: `/api/slides/${slideId}/fallback` });
-    assert.equal(fallback.statusCode, 200);
-    assert.equal(fallback.headers['content-type'], 'image/png');
-    assert.deepEqual(fallback.rawPayload.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
-    const saved = await app.inject({
-      method: 'POST',
-      url: '/api/project/package',
-      payload: { path: archive },
-    });
-    assert.equal(saved.statusCode, 200, saved.body);
-    await app.close();
-
-    app = await createServer({ projectPath: archive, logger: false });
-    const metadata = await app.inject({
-      method: 'GET',
-      url: `/api/files?path=${encodeURIComponent(`slides/${slideId}/slide.json`)}`,
-    });
-    assert.equal(metadata.statusCode, 200, metadata.body);
-    assert.deepEqual(JSON.parse(metadata.json().content).parameters.amplitude, {
-      type: 'number',
-      default: 1,
-      min: 0,
-      max: 4,
-    });
-    const reopenedFallback = await app.inject({
-      method: 'GET',
-      url: `/api/slides/${slideId}/fallback`,
-    });
-    assert.deepEqual(reopenedFallback.rawPayload, fallback.rawPayload);
-  });
   assert.equal(created.statusCode, 201, created.body);
   const image = Buffer.from('89504e470d0a1a0a0000000d49484452', 'hex');
   const upload = await app.inject({
@@ -210,4 +159,56 @@ test('a newly created directory project and its uploaded asset round trip throug
   assert.deepEqual(await readFile(join(unpacked, upload.json().path)), image);
   const jobs = await app.inject('/api/jobs');
   assert.deepEqual(jobs.json().jobs, []);
+});
+
+test('interactive slide source, declarations, and fallback survive POS save and reopen', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pos-interactive-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'demo');
+  await cp(new URL('../../fixtures/demo-lecture', import.meta.url), directory, { recursive: true });
+  const archive = join(root, 'interactive.pos');
+  let app = await createServer({ projectPath: directory, logger: false });
+  t.after(() => app.close());
+  const create = await app.inject({
+    method: 'POST',
+    url: '/api/slides',
+    payload: {
+      type: 'interactive',
+      title: 'Wave canvas',
+      parameters: {
+        amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+      },
+    },
+  });
+  assert.equal(create.statusCode, 201, create.body);
+  const slideId = create.json().id;
+  const fallback = await app.inject({ method: 'GET', url: `/api/slides/${slideId}/fallback` });
+  assert.equal(fallback.statusCode, 200);
+  assert.equal(fallback.headers['content-type'], 'image/png');
+  assert.deepEqual(fallback.rawPayload.subarray(0, 8), Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]));
+  const saved = await app.inject({
+    method: 'POST',
+    url: '/api/project/package',
+    payload: { path: archive },
+  });
+  assert.equal(saved.statusCode, 200, saved.body);
+  await app.close();
+
+  app = await createServer({ projectPath: archive, logger: false });
+  const metadata = await app.inject({
+    method: 'GET',
+    url: `/api/files?path=${encodeURIComponent(`slides/${slideId}/slide.json`)}`,
+  });
+  assert.equal(metadata.statusCode, 200, metadata.body);
+  assert.deepEqual(JSON.parse(metadata.json().content).parameters.amplitude, {
+    type: 'number',
+    default: 1,
+    min: 0,
+    max: 4,
+  });
+  const reopenedFallback = await app.inject({
+    method: 'GET',
+    url: `/api/slides/${slideId}/fallback`,
+  });
+  assert.deepEqual(reopenedFallback.rawPayload, fallback.rawPayload);
 });
