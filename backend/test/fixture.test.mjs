@@ -10,11 +10,11 @@ import { videoSceneSourceHash } from '../.build/core/video-verification.js';
 const root = fileURLToPath(new URL('../../fixtures/demo-lecture/', import.meta.url));
 process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
-test('demo lecture has six ordered slides with source files separated from build output', async () => {
+test('demo lecture has seven ordered slides with source files separated from build output', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'slideforge.json'), 'utf8'));
-  assert.equal(manifest.slides.length, 6);
+  assert.equal(manifest.slides.length, 7);
   assert.equal(manifest.slides[0], '001-title');
-  assert.equal(manifest.slides.at(-1), '006-summary');
+  assert.equal(manifest.slides.at(-1), '007-interactive-wave');
 
   const metadata = await Promise.all(manifest.slides.map(async (id) => {
     const directory = path.join(root, 'slides', id);
@@ -23,12 +23,28 @@ test('demo lecture has six ordered slides with source files separated from build
     if (slide.type === 'text') {
       await readFile(path.join(directory, slide.source), 'utf8');
       if (slide.override) await readFile(path.join(directory, slide.override), 'utf8');
+    } else if (slide.type === 'interactive') {
+      const source = await readFile(path.join(directory, slide.script), 'utf8');
+      const fallback = await readFile(path.join(directory, slide.fallback));
+      assert.match(source, /Math\.sin/);
+      assert.match(source, /onParametersChanged/);
+      assert.deepEqual(Object.keys(slide.parameters), ['amplitude', 'frequency', 'phase']);
+      assert.equal(slide.parameters.amplitude.default, 0.8);
+      assert.equal(slide.parameters.frequency.default, 2);
+      assert.equal(slide.parameters.phase.default, 0);
+      assert.deepEqual(
+        fallback.subarray(0, 8),
+        Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+      );
+      assert.equal(fallback.readUInt32BE(16), 960);
+      assert.equal(fallback.readUInt32BE(20), 540);
     } else {
       await readFile(path.join(directory, slide.scene), 'utf8');
     }
     return slide;
   }));
   assert.equal(metadata.filter((slide) => slide.type === 'video').length, 1);
+  assert.equal(metadata.filter((slide) => slide.type === 'interactive').length, 1);
   assert.equal(metadata.find((slide) => slide.id === '004-coil-demo').verified, false);
 
   const magneticFigure = await readFile(
@@ -54,7 +70,7 @@ test('project service opens the checked-in demo lecture fixture from disk', asyn
   const store = await NodeProjectStore.open(root);
   const project = await new ProjectService(store).open();
   assert.equal(project.manifest.title, 'Electromagnetic Induction');
-  assert.equal(project.slides.length, 6);
+  assert.equal(project.slides.length, 7);
   assert.equal(project.slides[3].type, 'video');
 });
 

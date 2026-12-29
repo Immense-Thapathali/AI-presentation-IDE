@@ -219,6 +219,20 @@ test('interactive render_preview uses validated values and returns fallback with
     parameters: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`p${index}`, index])),
   }));
 
+  const demoPreview = await client.callTool({
+    name: 'render_preview',
+    arguments: {
+      slideId: '007-interactive-wave',
+      parameters: { amplitude: 1.1, frequency: 3, phase: 0.6 },
+    },
+  });
+  assert.equal(demoPreview.isError, false, JSON.stringify(demoPreview.structuredContent));
+  assert.equal(demoPreview.structuredContent.parameters.amplitude, 1.1);
+  assert.equal(demoPreview.structuredContent.parameters.frequency, 3);
+  assert.equal(demoPreview.structuredContent.parameters.phase, 0.6);
+  assert.deepEqual(demoPreview.structuredContent.javascriptErrors, []);
+  assert.equal(demoPreview.structuredContent.usedFallback, false);
+
   const brokenSource = await client.callTool({
     name: 'write_file',
     arguments: { path: `slides/${slideId}/slide.js`, content: "throw new Error('preview failure');" },
