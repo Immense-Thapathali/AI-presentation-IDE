@@ -160,9 +160,9 @@ export async function renderVideoPreview(
 }
 
 export function previewSummary(slide: SlideMetadata, pageNumber: number, frameCount: number): string {
-  return slide.type === 'text'
-    ? `Rendered page ${pageNumber} of slide ${slide.id}.`
-    : `Rendered ${frameCount} representative frame(s) of slide ${slide.id}.`;
+  if (slide.type === 'text') return `Rendered page ${pageNumber} of slide ${slide.id}.`;
+  if (slide.type === 'interactive') return `Rendered interactive slide ${slide.id}.`;
+  return `Rendered ${frameCount} representative frame(s) of slide ${slide.id}.`;
 }
 
 function parseDuration(stderr: string): number | null {

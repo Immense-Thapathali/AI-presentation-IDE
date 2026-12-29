@@ -2,9 +2,24 @@ import { useEffect, useRef } from 'react'
 import type { ViewState } from './model'
 import { openChannel, type SessionMessage } from './session'
 
-export function usePresenterChannel(id: string, state: ViewState) {
+export function usePresenterChannel(
+  id: string,
+  state: ViewState,
+  onInteractiveParameters: (slideId: string, values: unknown) => void,
+  onInteractiveCamera: (slideId: string, camera: unknown) => void,
+) {
   const channelRef = useRef<BroadcastChannel | null>(null)
   const latest = useRef<ViewState | null>(null)
+  const updateParameters = useRef(onInteractiveParameters)
+  const updateCamera = useRef(onInteractiveCamera)
+
+  useEffect(() => {
+    updateParameters.current = onInteractiveParameters
+  }, [onInteractiveParameters])
+
+  useEffect(() => {
+    updateCamera.current = onInteractiveCamera
+  }, [onInteractiveCamera])
 
   useEffect(() => {
     const channel = openChannel(id)
@@ -20,6 +35,17 @@ export function usePresenterChannel(id: string, state: ViewState) {
     }
     const handleRequest = (event: MessageEvent<SessionMessage>) => {
       if (event.data?.type === 'request') publish()
+      else if (
+        event.data?.type === 'interactive-parameters' &&
+        typeof event.data.slideId === 'string'
+      ) {
+        updateParameters.current(event.data.slideId, event.data.values)
+      } else if (
+        event.data?.type === 'interactive-camera' &&
+        typeof event.data.slideId === 'string'
+      ) {
+        updateCamera.current(event.data.slideId, event.data.camera)
+      }
     }
     const end = () =>
       channel.postMessage({ type: 'ended' } satisfies SessionMessage)

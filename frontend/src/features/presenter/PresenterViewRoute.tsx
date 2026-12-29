@@ -1,9 +1,10 @@
-import { useEffect, useState } from 'react'
+import { useEffect, useRef, useState } from 'react'
 import { Badge, Button } from '../../ui'
 import { ElapsedTimer } from './ElapsedTimer'
 import type { ViewState } from './model'
 import { openChannel, type SessionMessage } from './session'
 import { SlideFrame } from './SlideFrame'
+import { InteractiveParameterControls } from './InteractiveParameterControls'
 import './presenter.css'
 
 type Connection =
@@ -22,6 +23,7 @@ export function PresenterViewRoute() {
 function PresenterMonitor({ id }: { id: string | null }) {
   const [connection, setConnection] = useState<Connection>('waiting')
   const [view, setView] = useState<ViewState | null>(null)
+  const channelRef = useRef<BroadcastChannel | null>(null)
   useEffect(() => {
     if (!id) return
     const channel = openChannel(id)
@@ -32,6 +34,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
       )
       return () => window.clearTimeout(unavailable)
     }
+    channelRef.current = channel
     const timeout = window.setTimeout(() => setConnection('disconnected'), 4000)
     const receive = (event: MessageEvent<SessionMessage>) => {
       if (event.data?.type === 'state') {
@@ -52,6 +55,7 @@ function PresenterMonitor({ id }: { id: string | null }) {
     return () => {
       window.clearTimeout(timeout)
       window.removeEventListener('pageshow', onPageShow)
+      channelRef.current = null
       channel.close()
     }
   }, [id])
@@ -120,9 +124,34 @@ function PresenterMonitor({ id }: { id: string | null }) {
           </header>
           <div className="presenter-monitor-frame">
             <div className="presenter-monitor-slide">
-              <SlideFrame key={current.slide.id} frame={current} preview />
+              <SlideFrame
+                key={current.slide.id}
+                frame={current}
+                preview
+                interactiveActive
+                onInteractiveCameraChange={(slideId, camera) =>
+                  channelRef.current?.postMessage({
+                    type: 'interactive-camera',
+                    slideId,
+                    camera,
+                  } satisfies SessionMessage)
+                }
+              />
             </div>
           </div>
+          {current.slide.type === 'interactive' && (
+            <InteractiveParameterControls
+              declarations={current.interactiveParameters ?? {}}
+              values={current.interactiveValues ?? {}}
+              onChange={(name, value) =>
+                channelRef.current?.postMessage({
+                  type: 'interactive-parameters',
+                  slideId: current.slide.id,
+                  values: { [name]: value },
+                } satisfies SessionMessage)
+              }
+            />
+          )}
         </section>
         <section
           className="presenter-monitor-panel presenter-monitor-next"
@@ -137,7 +166,12 @@ function PresenterMonitor({ id }: { id: string | null }) {
           <div className="presenter-monitor-frame">
             <div className="presenter-monitor-slide">
               {next ? (
-                <SlideFrame key={next.slide.id} frame={next} preview />
+                <SlideFrame
+                  key={next.slide.id}
+                  frame={next}
+                  preview
+                  interactiveActive={false}
+                />
               ) : (
                 <p className="presenter-frame-empty">End of presentation</p>
               )}

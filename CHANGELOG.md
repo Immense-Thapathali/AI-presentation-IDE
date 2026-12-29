@@ -4,8 +4,24 @@
 
 - Add an engine-independent interactive slide foundation with editable JavaScript,
   a validated PNG fallback, bounded typed parameters, Beamer/Typst contract and
-  API support, and `.pos` preservation. Interactive slides currently use their
-  fallback in previews and PDF export; sandboxed execution is tracked separately.
+  API support, and `.pos` preservation. Interactive slides use the fallback for
+  PDF export and when isolated rendering is unavailable.
+- Run interactive JavaScript in a script-only opaque iframe and dedicated worker
+  with a network-blocking CSP and validated `postMessage` parameters. Surface
+  JavaScript failures in diagnostics and allow resetting a stuck slide without
+  blocking the app renderer.
+- Generate bounded number, boolean, and select controls for interactive
+  parameters, and synchronize presentation-session values between the presenter
+  and audience canvases without changing saved defaults.
+- Add a read-only MCP deck preflight and retain the existing PDF export tool.
+  Add sandboxed Chromium interactive previews with validated parameter
+  overrides, bounded JavaScript errors, and fallback PNGs on runtime failure.
+  PDF export continues to use the static fallback image.
+- Add an interactive 2D wave to the demo presentation with amplitude,
+  frequency, and phase controls, plus a poster fallback for PDF exports.
+- Add local Three.js WebGL rendering for interactive slides, with mouse/touch
+  orbit and zoom, synchronized camera state, reset controls, off-screen
+  animation pause, GPU cleanup, and a 3D wave demo with a PDF fallback poster.
 - Add predictable presentation playback: persisted deck-wide autoplay, per-video
   overrides and volume, pause-on-navigation, replay controls, and a visible
   manual Play fallback when browser autoplay policy blocks a clip. Saved audio

@@ -98,11 +98,14 @@ export type InteractiveParameter =
   | { type: 'boolean'; default: boolean }
   | { type: 'select'; default: string; options: string[] };
 
+export type InteractiveRenderer = 'canvas' | 'webgl';
+
 export interface InteractiveSlide extends SlideBase {
   type: 'interactive';
   script: string;
   fallback: string;
   parameters: Record<string, InteractiveParameter>;
+  renderer?: InteractiveRenderer;
 }
 
 export type SlideMetadata = TextSlide | VideoSlide | ImportedVideoSlide | InteractiveSlide;

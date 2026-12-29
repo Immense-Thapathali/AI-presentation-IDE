@@ -34,6 +34,8 @@ interface WorkspaceState {
     latexCompiler?: LatexCompiler,
   ) => Promise<void>
   setSelectedId: (id: SlideId | null) => void
+  reportInteractiveDiagnostic: (id: SlideId, message: string) => void
+  clearInteractiveDiagnostic: (id: SlideId) => void
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
 }
 
@@ -176,6 +178,13 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   projectEpoch: 0,
   async load(projectPath) {
     if (get().loading) return
+    const retainInteractiveDiagnostics =
+      projectPath === undefined || projectPath === get().loadedPath
+    const previousInteractiveDiagnostics = retainInteractiveDiagnostics
+      ? Object.values(get().diagnostics)
+          .flat()
+          .filter((diagnostic) => diagnostic.source === 'interactive')
+      : []
     set({ loading: true, error: null })
     try {
       const health = await api.health()
@@ -189,16 +198,21 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
       const refreshError = [jobs, problems].find(
         (result) => result.status === 'rejected',
       )
+      const refreshedDiagnostics =
+        problems.status === 'fulfilled' ? groupDiagnostics(problems.value) : {}
+      for (const diagnostic of previousInteractiveDiagnostics) {
+        if (!diagnostic.slideId) continue
+        const current = (refreshedDiagnostics[diagnostic.slideId] ??= [])
+        if (!current.some((item) => item.id === diagnostic.id))
+          current.push(diagnostic)
+      }
       set({
         health,
         project,
         jobs: jobs.status === 'fulfilled' ? (jobs.value ?? []) : [],
         buildUnavailable: jobs.status === 'fulfilled' && jobs.value === null,
         logs: [],
-        diagnostics:
-          problems.status === 'fulfilled'
-            ? groupDiagnostics(problems.value)
-            : {},
+        diagnostics: refreshedDiagnostics,
         eventError:
           refreshError?.status === 'rejected'
             ? `Could not refresh workspace details: ${setError(refreshError.reason)}`
@@ -249,6 +263,43 @@ export const useWorkspaceStore = create<WorkspaceState>((set, get) => ({
   },
   setSelectedId(selectedId) {
     set({ selectedId })
+  },
+  reportInteractiveDiagnostic(id, message) {
+    set((state) => {
+      const current = state.diagnostics[id] ?? []
+      return {
+        diagnostics: {
+          ...state.diagnostics,
+          [id]: [
+            ...current.filter(
+              (diagnostic) => diagnostic.id !== `${id}-interactive`,
+            ),
+            {
+              id: `${id}-interactive`,
+              slideId: id,
+              severity: 'error',
+              source: 'interactive',
+              message,
+              file: `slides/${id}/slide.js`,
+            },
+          ],
+        },
+      }
+    })
+  },
+  clearInteractiveDiagnostic(id) {
+    set((state) => {
+      const current = state.diagnostics[id]
+      if (!current?.some((diagnostic) => diagnostic.id === `${id}-interactive`))
+        return {}
+      const diagnostics = { ...state.diagnostics }
+      const remaining = current.filter(
+        (diagnostic) => diagnostic.id !== `${id}-interactive`,
+      )
+      if (remaining.length) diagnostics[id] = remaining
+      else delete diagnostics[id]
+      return { diagnostics }
+    })
   },
   clearError() {
     set({ error: null })

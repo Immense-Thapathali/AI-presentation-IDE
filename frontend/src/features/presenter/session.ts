@@ -1,4 +1,5 @@
 import type { Deck, ViewState } from './model'
+import type { InteractiveCamera } from './interactiveRuntime'
 
 let activeDeck: Deck | null = null
 
@@ -18,7 +19,19 @@ export function beginPresentation(input: Omit<Deck, 'id' | 'startedAt'>) {
 }
 
 export type SessionMessage =
-  { type: 'request' } | { type: 'state'; state: ViewState } | { type: 'ended' }
+  | { type: 'request' }
+  | { type: 'state'; state: ViewState }
+  | { type: 'ended' }
+  | {
+      type: 'interactive-parameters'
+      slideId: string
+      values: Record<string, number | boolean | string>
+    }
+  | {
+      type: 'interactive-camera'
+      slideId: string
+      camera: InteractiveCamera
+    }
 
 export function openChannel(id: string) {
   try {

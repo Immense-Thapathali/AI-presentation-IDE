@@ -8,7 +8,9 @@
     "003-faradays-law",
     "004-coil-demo",
     "005-lenzs-law",
-    "006-summary"
+    "006-summary",
+    "007-interactive-wave",
+    "008-interactive-wave-3d"
   ],
   "settings": {
     "aspectRatio": "16:9",

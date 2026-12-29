@@ -9,7 +9,7 @@ import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
 import { BuildService } from '../core/build-service.js';
 import { requireRealBuilderTools } from '../builders/real-builder.js';
-import { directoryTrustKey, isNewOrEmptyDirectory, trustProject } from '../core/project-trust.js';
+import { directoryTrustKey, isNewOrEmptyDirectory, isProjectTrusted, trustProject } from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { deckEngine, isImportedVideoSlide, latexCompiler } from '../core/model.js';
@@ -32,6 +32,10 @@ import {
   renderTextPreview,
   renderVideoPreview,
 } from './preview.js';
+import {
+  interactivePreviewAvailable,
+  renderInteractivePreview,
+} from './interactive-preview.js';
 
 export interface McpContext {
   server: McpServer;
@@ -374,6 +378,78 @@ export async function createMcpContext(
         sourceDiagnostics: context.builderMode === 'real',
       },
       summary: `Project ${snapshot.manifest.title} has ${snapshot.slides.length} slides.`,
+    };
+  });
+
+  register('preflight_deck', 'Check presentation and export readiness without starting builds. Reports project trust, builder/toolchain readiness, per-slide build status, and explicit fallback limitations for interactive slides. Does not execute slide code.', schemas.preflightDeckSchema, async () => {
+    const snapshot = await context.builds.projectSnapshot();
+    const engine = deckEngine(snapshot.manifest);
+    const compiler = engine === 'beamer' ? latexCompiler(snapshot.manifest) : null;
+    const interactiveReady = await interactivePreviewAvailable();
+    const trusted = await isProjectTrusted(
+      await directoryTrustKey(context.rootRealPath),
+    );
+    const toolchain = diagnoseToolchain(context.toolchain, engine, compiler);
+    const realBuildReady =
+      context.builderMode === 'real' && trusted && toolchain.ready;
+    const slides = snapshot.slides.map((slide) => {
+      const needsBuild =
+        slide.type !== 'interactive' &&
+        !(slide.type === 'video' && slide.videoSource === 'imported');
+      const outputReady = !needsBuild || slide.status === 'ready';
+      const limitation =
+        slide.type === 'interactive'
+          ? interactiveReady
+            ? 'MCP renders this slide in isolated Chromium; PDF uses fallback.png.'
+            : 'MCP preview needs an installed isolated Chromium runtime; PDF uses fallback.png.'
+          : slide.type === 'video' && slide.videoSource === 'imported'
+            ? 'Uses imported media for presentation and a poster placeholder in PDF export.'
+            : null;
+      return {
+        id: slide.id,
+        title: slide.title,
+        type: slide.type,
+        status: slide.status,
+        needsBuild,
+        readyForPresentation: outputReady,
+        limitation,
+      };
+    });
+    const warnings = [];
+    if (context.builderMode === 'mock') {
+      warnings.push('Mock builder output is not a real presentation build.');
+    } else {
+      if (!trusted) {
+        warnings.push('Real builds are disabled until this project is explicitly trusted.');
+      }
+      if (!toolchain.ready) warnings.push(...toolchain.fixes);
+    }
+    if (!interactiveReady && slides.some((slide) => slide.type === 'interactive')) {
+      warnings.push('Interactive MCP preview is unavailable until a sandbox-capable Chromium runtime is installed.');
+    }
+    for (const slide of slides) {
+      if (slide.needsBuild && !slide.readyForPresentation) {
+        warnings.push(
+          `Slide ${slide.id} is ${slide.status}; build or repair its output before presenting.`,
+        );
+      }
+    }
+    return {
+      engine,
+      latexCompiler: compiler,
+      builderMode: context.builderMode,
+      projectTrusted: trusted,
+      realBuildReady,
+      presentationReady:
+        slides.length > 0 && slides.every((slide) => slide.readyForPresentation),
+      exportPdfAvailable: slides.length > 0,
+      interactivePreviewAvailable: interactiveReady,
+      toolchain: { ready: toolchain.ready, tools: toolchain.tools, fixes: toolchain.fixes },
+      slides,
+      warnings,
+      summary: warnings.length
+        ? `Deck has ${warnings.length} readiness warning(s).`
+        : 'Deck is ready for presentation and export.',
     };
   });
 
@@ -737,34 +813,75 @@ export async function createMcpContext(
     return { job: final, summary: `Video render job ${final.id} is ${final.status}.` };
   });
 
-  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each and FFmpeg operations to 15 seconds each.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3 }) => {
+  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Interactive Canvas and WebGL slides run in a script-only opaque iframe with a network-blocking CSP; WebGL uses the locally bundled Three.js modules. Preview results include validated parameter values and bounded JavaScript errors. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each, FFmpeg operations to 15 seconds, and interactive rendering to 5 seconds.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3, parameters }) => {
     const id = validateSlideId(slideId);
-    const artifact = await context.builds.previewArtifact(id);
+    const slide = await context.project.readSlide(id);
     let images;
-    if (artifact.slide.type === 'text') {
-      if (!artifact.output) throw new ProjectError('OUTPUT_MISSING', 'The built PDF output is unavailable.');
-      images = [await renderTextPreview(artifact.output, page)];
-    } else {
-      if (!artifact.videoPath) throw new ProjectError('OUTPUT_MISSING', 'The built video output is unavailable.');
-      images = await renderVideoPreview(
-        artifact.videoPath,
-        context.toolchain.ffmpeg.path,
-        frameCount,
+    let outputVersion: string;
+    let builtAt: string | null = null;
+    let quality: string | null = null;
+    let previewParameters: Record<string, number | boolean | string> | undefined;
+    let javascriptErrors: string[] | undefined;
+    let usedFallback: boolean | undefined;
+    if (slide.type === 'interactive') {
+      const source = await context.store.readText(`slides/${id}/${slide.script}`);
+      const fallback = await context.store.readBinary(`slides/${id}/${slide.fallback}`);
+      const preview = await renderInteractivePreview(
+        source,
+        slide.parameters,
+        parameters,
+        fallback,
+        slide.renderer ?? 'canvas',
       );
+      images = [preview.frame];
+      previewParameters = preview.parameters;
+      javascriptErrors = preview.errors;
+      usedFallback = preview.usedFallback;
+      outputVersion = createHash('sha256')
+        .update(source, 'utf8')
+        .update(JSON.stringify(preview.parameters), 'utf8')
+        .digest('hex');
+    } else {
+      if (parameters) {
+        throw new ProjectError(
+          'INVALID_REQUEST',
+          'Parameter values are supported only for interactive slide previews.',
+        );
+      }
+      const artifact = await context.builds.previewArtifact(id);
+      outputVersion = artifact.inputHash;
+      builtAt = artifact.builtAt;
+      quality = artifact.slide.type === 'video' ? artifact.quality : null;
+      if (artifact.slide.type === 'text') {
+        if (!artifact.output) throw new ProjectError('OUTPUT_MISSING', 'The built PDF output is unavailable.');
+        images = [await renderTextPreview(artifact.output, page)];
+      } else {
+        if (!artifact.videoPath) throw new ProjectError('OUTPUT_MISSING', 'The built video output is unavailable.');
+        images = await renderVideoPreview(
+          artifact.videoPath,
+          context.toolchain.ffmpeg.path,
+          frameCount,
+        );
+      }
     }
     const firstImage = images[0];
     if (!firstImage) throw new ProjectError('PREVIEW_FAILED', 'No preview image was produced.');
     return {
       slideId: id,
-      type: artifact.slide.type,
-      outputVersion: artifact.inputHash,
-      builtAt: artifact.builtAt,
-      quality: artifact.slide.type === 'video' ? artifact.quality : null,
-      page: artifact.slide.type === 'text' ? page : null,
+      type: slide.type,
+      outputVersion,
+      builtAt,
+      quality,
+      page: slide.type === 'text' ? page : null,
       dimensions: { width: firstImage.width, height: firstImage.height },
       frames: images.map(({ timestamp, width, height }) => ({ timestamp, width, height })),
       images: images.map(({ data, mimeType }) => ({ data, mimeType })),
-      summary: previewSummary(artifact.slide, page, images.length),
+      ...(previewParameters ? { parameters: previewParameters } : {}),
+      ...(javascriptErrors ? { javascriptErrors } : {}),
+      ...(usedFallback === undefined ? {} : { usedFallback }),
+      summary: javascriptErrors?.length
+        ? `${previewSummary(slide, page, images.length)} Used fallback.png. JavaScript error: ${javascriptErrors[0]}`
+        : previewSummary(slide, page, images.length),
     };
   });
 

@@ -381,8 +381,213 @@ function createWindow(configuredUrl = frontendUrl) {
           })`,
         );
         if (!demoOpened) throw new Error("The demo project did not open.");
+        let interactiveId;
+        const networkRequests = [];
+        const networkFilter = {
+          urls: ["https://interactive.example.test/*"],
+        };
+        const networkListener = (details, callback) => {
+          networkRequests.push(details.url);
+          callback({ cancel: true });
+        };
+        const backendRequest = async (route, method = "GET", body) => {
+          const response = await fetch(
+            `http://127.0.0.1:${backendPort}${route}`,
+            {
+              method,
+              headers: body
+                ? { "content-type": "application/json" }
+                : undefined,
+              body: body ? JSON.stringify(body) : undefined,
+            },
+          );
+          if (!response.ok)
+            throw new Error(
+              `Desktop smoke API ${route} failed (${response.status}).`,
+            );
+          return response.status === 204 ? null : response.json();
+        };
+        const waitForRenderer = async (
+          expression,
+          message,
+          timeout = 10000,
+        ) => {
+          const deadline = Date.now() + timeout;
+          while (Date.now() < deadline) {
+            let timer;
+            const result = await Promise.race([
+              window.webContents.executeJavaScript(expression),
+              new Promise((_, reject) => {
+                timer = setTimeout(
+                  () =>
+                    reject(
+                      new Error("The Electron renderer stopped responding."),
+                    ),
+                  1500,
+                );
+              }),
+            ]).finally(() => clearTimeout(timer));
+            if (result) return result;
+            await new Promise((resolve) => setTimeout(resolve, 100));
+          }
+          throw new Error(message);
+        };
+        const clickRendererButton = async (label) => {
+          const quoted = JSON.stringify(label);
+          const clicked = await window.webContents.executeJavaScript(
+            `(() => {
+              const button = [...document.querySelectorAll('button')]
+                .find((item) => item.textContent?.trim() === ${quoted});
+              if (!button) return false;
+              button.click();
+              return true;
+            })()`,
+          );
+          if (!clicked)
+            throw new Error(`The desktop renderer did not show "${label}".`);
+        };
+        const startPresentation = async () => {
+          await waitForRenderer(
+            `location.pathname === '/workspace'
+              && [...document.querySelectorAll('button')]
+                .some((item) => item.textContent?.includes('Electron isolation smoke'))`,
+            "The workspace was not ready for interactive smoke testing.",
+          );
+          await clickRendererButton("Present");
+          await waitForRenderer(
+            `[...document.querySelectorAll('button')]
+              .some((item) => item.textContent?.trim() === 'Start presentation')`,
+            "Presentation preflight did not open.",
+          );
+          await clickRendererButton("Start presentation");
+          await waitForRenderer(
+            `location.pathname === '/present'`,
+            "The presentation did not start.",
+          );
+          await window.webContents.executeJavaScript(
+            `window.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'End', bubbles: true
+            }))`,
+          );
+        };
+        try {
+          window.webContents.session.webRequest.onBeforeRequest(
+            networkFilter,
+            networkListener,
+          );
+          const created = await backendRequest("/api/slides", "POST", {
+            type: "interactive",
+            title: "Electron isolation smoke",
+          });
+          interactiveId = created.id;
+          const sourcePath = `slides/${interactiveId}/slide.js`;
+          const currentSource = await backendRequest(
+            `/api/files?path=${encodeURIComponent(sourcePath)}`,
+          );
+          const replaceSource = async (content) =>
+            backendRequest("/api/files", "PUT", {
+              path: sourcePath,
+              content,
+              expectedHash: currentSource.expectedHash,
+            });
+          await replaceSource(
+            `if ('window' in self || 'document' in self || 'parent' in self || 'top' in self) {
+  throw new Error('Main application access is available');
+}
+ctx.fillRect(0, 0, canvas.width, canvas.height);
+fetch('https://interactive.example.test/probe').then(() => {
+  throw new Error('NETWORK_ALLOWED');
+}).catch((error) => {
+  if (error.message === 'NETWORK_ALLOWED') throw error;
+});`,
+          );
+          await startPresentation();
+          const frameExpression = `(() => {
+            const frame = document.querySelector(
+              'iframe[title="Electron isolation smoke interactive canvas"]'
+            );
+            if (!frame) return null;
+            return {
+              sandbox: frame.getAttribute('sandbox'),
+              opaque: frame.contentDocument === null,
+              ready: frame.getAttribute('data-ready') === 'true'
+            };
+          })()`;
+          const frame = await waitForRenderer(
+            `(${frameExpression})?.ready ? ${frameExpression} : null`,
+            "The isolated Electron canvas did not initialize.",
+          );
+          if (frame.sandbox !== "allow-scripts" || !frame.opaque) {
+            throw new Error("The Electron interactive frame was not isolated.");
+          }
+          await new Promise((resolve) => setTimeout(resolve, 300));
+          if (networkRequests.length)
+            throw new Error(
+              "Interactive content made a network request in Electron.",
+            );
+
+          await window.webContents.executeJavaScript(
+            `window.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Escape', bubbles: true
+            }))`,
+          );
+          await waitForRenderer(
+            `location.pathname === '/workspace'`,
+            "The Electron presentation did not exit.",
+          );
+          const updatedSource = await backendRequest(
+            `/api/files?path=${encodeURIComponent(sourcePath)}`,
+          );
+          await backendRequest("/api/files", "PUT", {
+            path: sourcePath,
+            content: "while (true) {}",
+            expectedHash: updatedSource.expectedHash,
+          });
+          await startPresentation();
+          await waitForRenderer(
+            `Boolean(document.querySelector(
+              'iframe[title="Electron isolation smoke interactive canvas"]'
+            ))`,
+            "The frozen Electron slide did not load.",
+          );
+          const responsive = await waitForRenderer(
+            `document.querySelector('iframe[title="Electron isolation smoke interactive canvas"]')
+              ?.getAttribute('sandbox') === 'allow-scripts'`,
+            "The Electron renderer stopped responding to the frozen slide.",
+            2000,
+          );
+          if (!responsive)
+            throw new Error("The Electron renderer did not remain responsive.");
+          await waitForRenderer(
+            `[...document.querySelectorAll('button')]
+              .some((item) => item.textContent?.trim() === 'Reset interactive slide')`,
+            "The frozen Electron slide did not offer reset.",
+            7000,
+          );
+          await clickRendererButton("Reset interactive slide");
+          await window.webContents.executeJavaScript(
+            `window.dispatchEvent(new KeyboardEvent('keydown', {
+              key: 'Escape', bubbles: true
+            }))`,
+          );
+          await waitForRenderer(
+            `location.pathname === '/workspace'`,
+            "The Electron renderer did not recover from the frozen slide.",
+          );
+        } finally {
+          window.webContents.session.webRequest.onBeforeRequest(
+            networkFilter,
+            null,
+          );
+          if (interactiveId) {
+            await backendRequest(
+              `/api/slides/${encodeURIComponent(interactiveId)}`,
+              "DELETE",
+            );
+          }
+        }
         process.stdout.write(
-          "Packaged renderer and demo-project smoke test passed.\n",
+          "Packaged renderer, interactive isolation, network blocking, and freeze recovery smoke test passed.\n",
         );
         app.quit();
       } catch (error) {

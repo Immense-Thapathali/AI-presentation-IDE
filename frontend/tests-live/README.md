@@ -1,6 +1,6 @@
 # F6 live acceptance (B3)
 
-Start the B3 backend in mock-builder mode on `127.0.0.1:4317` with a fresh, disposable copy of its six-slide `demo-lecture` fixture. The test edits the copy's Faraday source, simulates external edits and deletion, then leaves the resulting source/build outputs in place. Set `VITE_DEMO_PROJECT_PATH` to the same disposable copy for the live UI; omitting it can make the test target the checked-in fixture.
+Start the B3 backend in mock-builder mode on `127.0.0.1:4317` with a fresh, disposable copy of its seven-slide `demo-lecture` fixture. The test edits the copy's Faraday source, simulates external edits and deletion, then leaves the resulting source/build outputs in place. Set `VITE_DEMO_PROJECT_PATH` to the same disposable copy for the live UI; omitting it can make the test target the checked-in fixture.
 
 From `frontend/`, with Playwright Chromium installed:
 

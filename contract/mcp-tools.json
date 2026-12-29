@@ -1,6 +1,7 @@
 {
-  "version": 5,
+  "version": 7,
   "tools": [
+    "preflight_deck",
     "project_health",
     "toolchain_doctor",
     "list_slides",
@@ -35,9 +36,7 @@
     "create_deck",
     "export_pdf"
   ],
-  "optionalTools": [
-    "terminal_run"
-  ],
+  "optionalTools": ["terminal_run"],
   "inputSchemas": {
     "update_project_settings": {
       "type": "object",
@@ -90,26 +89,57 @@
         "layout": {
           "type": "string",
           "description": "Optional starter source for text slides only. Omit for a blank slide.",
-          "enum": ["title-content", "two-column", "figure", "equation", "theorem", "code", "section"]
+          "enum": [
+            "title-content",
+            "two-column",
+            "figure",
+            "equation",
+            "theorem",
+            "code",
+            "section"
+          ]
         },
         "parameters": {
           "type": "object",
           "propertyNames": { "type": "string" },
           "additionalProperties": {}
         }
-      },
-      "update_slide": {
-        "type": "object",
-        "required": ["slideId"],
-        "properties": {
-          "slideId": { "type": "string" },
-          "title": { "type": "string", "minLength": 1 },
-          "notes": { "type": "string" },
-          "depth": { "type": "string", "enum": ["core", "deep-dive", "appendix"] },
-          "parameters": {
-            "type": "object",
-            "propertyNames": { "type": "string" },
-            "additionalProperties": {}
+      }
+    },
+    "update_slide": {
+      "type": "object",
+      "required": ["slideId"],
+      "properties": {
+        "slideId": { "type": "string" },
+        "title": { "type": "string", "minLength": 1 },
+        "notes": { "type": "string" },
+        "depth": {
+          "type": "string",
+          "enum": ["core", "deep-dive", "appendix"]
+        },
+        "parameters": {
+          "type": "object",
+          "propertyNames": { "type": "string" },
+          "additionalProperties": {}
+        }
+      }
+    },
+    "render_preview": {
+      "type": "object",
+      "required": ["slideId"],
+      "properties": {
+        "slideId": { "type": "string", "minLength": 1 },
+        "page": { "type": "integer", "minimum": 1, "maximum": 100 },
+        "frameCount": { "type": "integer", "minimum": 1, "maximum": 3 },
+        "parameters": {
+          "type": "object",
+          "propertyNames": { "type": "string" },
+          "additionalProperties": {
+            "anyOf": [
+              { "type": "number" },
+              { "type": "boolean" },
+              { "type": "string", "maxLength": 128 }
+            ]
           }
         }
       }
