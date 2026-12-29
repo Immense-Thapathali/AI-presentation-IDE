@@ -374,6 +374,13 @@
   background: var(--stage-bg);
 }
 
+.presenter-interactive-actions {
+  position: absolute;
+  z-index: 2;
+  top: var(--space-3);
+  right: var(--space-3);
+}
+
 .presenter-interactive-stage img {
   pointer-events: none;
 }

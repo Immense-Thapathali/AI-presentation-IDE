@@ -129,6 +129,13 @@ function PresenterMonitor({ id }: { id: string | null }) {
                 frame={current}
                 preview
                 interactiveActive
+                onInteractiveCameraChange={(slideId, camera) =>
+                  channelRef.current?.postMessage({
+                    type: 'interactive-camera',
+                    slideId,
+                    camera,
+                  } satisfies SessionMessage)
+                }
               />
             </div>
           </div>

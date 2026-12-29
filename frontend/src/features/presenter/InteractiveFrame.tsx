@@ -4,13 +4,23 @@ import { useWorkspaceStore } from '../../store/workspace'
 import { Button } from '../../ui'
 import {
   buildInteractiveSrcDoc,
+  interactiveRenderer,
   interactiveParameterValues,
+  parseInteractiveCamera,
+  type InteractiveCamera,
+  type InteractiveRenderer,
   type InteractiveValues,
 } from './interactiveRuntime'
 
 type PreparedSlide = {
   source: string
+  renderer: InteractiveRenderer
   parameters: InteractiveValues
+}
+
+type PreparedDocument = {
+  prepared: PreparedSlide
+  source: string
 }
 
 function messageText(value: unknown) {
@@ -45,15 +55,20 @@ function ActiveInteractiveFrame({
   title,
   fallback,
   parameters,
+  camera,
+  onCameraChange,
   onReset,
 }: {
   id: string
   title: string
   fallback: string
   parameters?: InteractiveValues
+  camera?: InteractiveCamera
+  onCameraChange?: (camera: InteractiveCamera) => void
   onReset: () => void
 }) {
   const [prepared, setPrepared] = useState<PreparedSlide | null>(null)
+  const [srcDoc, setSrcDoc] = useState<PreparedDocument | null>(null)
   const [error, setError] = useState('')
   const [ready, setReady] = useState(false)
   const iframe = useRef<HTMLIFrameElement>(null)
@@ -75,6 +90,7 @@ function ActiveInteractiveFrame({
         try {
           setPrepared({
             source: source.content,
+            renderer: interactiveRenderer(metadata.content),
             parameters: interactiveParameterValues(metadata.content),
           })
         } catch (caught) {
@@ -100,6 +116,27 @@ function ActiveInteractiveFrame({
   }, [id, reportDiagnostic])
 
   useEffect(() => {
+    if (!prepared) return
+    let current = true
+    void buildInteractiveSrcDoc(prepared.source, prepared.renderer).then(
+      (source) => {
+        if (current) setSrcDoc({ prepared, source })
+      },
+      (caught: unknown) => {
+        if (!current) return
+        const message = messageText(
+          caught instanceof Error ? caught.message : caught,
+        )
+        setError(message)
+        reportDiagnostic(id, message)
+      },
+    )
+    return () => {
+      current = false
+    }
+  }, [id, prepared, reportDiagnostic])
+
+  useEffect(() => {
     const receive = (event: MessageEvent<unknown>) => {
       if (
         event.source !== iframe.current?.contentWindow ||
@@ -109,7 +146,11 @@ function ActiveInteractiveFrame({
       ) {
         return
       }
-      const data = event.data as { type?: unknown; message?: unknown }
+      const data = event.data as {
+        type?: unknown
+        message?: unknown
+        camera?: unknown
+      }
       if (data.type === 'interactive-ready') {
         setReady(true)
         setError('')
@@ -119,11 +160,14 @@ function ActiveInteractiveFrame({
         setReady(false)
         setError(message)
         reportDiagnostic(id, message)
+      } else if (data.type === 'interactive-camera') {
+        const nextCamera = parseInteractiveCamera(data.camera)
+        if (nextCamera) onCameraChange?.(nextCamera)
       }
     }
     window.addEventListener('message', receive)
     return () => window.removeEventListener('message', receive)
-  }, [clearDiagnostic, id, reportDiagnostic])
+  }, [clearDiagnostic, id, onCameraChange, reportDiagnostic])
 
   const initialize = () => {
     if (!prepared) return
@@ -144,6 +188,23 @@ function ActiveInteractiveFrame({
     )
   }, [parameters, ready])
 
+  useEffect(() => {
+    if (!ready || !camera) return
+    iframe.current?.contentWindow?.postMessage(
+      { type: 'interactive-camera', camera },
+      '*',
+    )
+  }, [camera, ready])
+
+  useEffect(
+    () => () =>
+      iframe.current?.contentWindow?.postMessage(
+        { type: 'interactive-dispose' },
+        '*',
+      ),
+    [],
+  )
+
   const retry = () => {
     clearDiagnostic(id)
     onReset()
@@ -159,17 +220,33 @@ function ActiveInteractiveFrame({
           className="presenter-interactive-poster"
           hidden={ready}
         />
-        {prepared && (
+        {prepared && srcDoc?.prepared === prepared && (
           <iframe
             ref={iframe}
             title={`${title} interactive canvas`}
             sandbox="allow-scripts"
             referrerPolicy="no-referrer"
-            srcDoc={buildInteractiveSrcDoc(prepared.source)}
+            srcDoc={srcDoc.source}
             className="presenter-interactive-frame"
             data-ready={ready ? 'true' : 'false'}
             onLoad={initialize}
           />
+        )}
+        {prepared?.renderer === 'webgl' && (
+          <div className="presenter-interactive-actions">
+            <Button
+              size="small"
+              onClick={() =>
+                iframe.current?.contentWindow?.postMessage(
+                  { type: 'interactive-reset-view' },
+                  '*',
+                )
+              }
+              disabled={!ready}
+            >
+              Reset view
+            </Button>
+          </div>
         )}
         {error && (
           <div className="presenter-interactive-error" role="alert">
@@ -193,12 +270,16 @@ export function InteractiveFrame({
   fallback,
   active,
   parameters,
+  camera,
+  onCameraChange,
 }: {
   id: string
   title: string
   fallback: string
   active: boolean
   parameters?: InteractiveValues
+  camera?: InteractiveCamera
+  onCameraChange?: (camera: InteractiveCamera) => void
 }) {
   const [attempt, setAttempt] = useState(0)
   if (!active) return <StaticFallback title={title} fallback={fallback} />
@@ -209,6 +290,8 @@ export function InteractiveFrame({
       title={title}
       fallback={fallback}
       parameters={parameters}
+      camera={camera}
+      onCameraChange={onCameraChange}
       onReset={() => setAttempt((value) => value + 1)}
     />
   )

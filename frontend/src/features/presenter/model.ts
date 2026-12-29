@@ -8,6 +8,7 @@ import {
   interactiveParameterDefaults,
   interactiveParameterDeclarations,
   type InteractiveParameterDeclarations,
+  type InteractiveCamera,
   type InteractiveValues,
 } from './interactiveRuntime'
 
@@ -41,6 +42,7 @@ export type SlideDetails = {
   volume: number
   interactiveParameters: InteractiveParameterDeclarations
   interactiveValues: InteractiveValues
+  interactiveCamera?: InteractiveCamera
 }
 export type Deck = {
   id: string
@@ -60,6 +62,7 @@ export type Frame = {
   playbackReady?: boolean
   interactiveParameters?: InteractiveParameterDeclarations
   interactiveValues?: InteractiveValues
+  interactiveCamera?: InteractiveCamera
 }
 
 export type ViewState = {

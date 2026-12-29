@@ -1,10 +1,16 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import {
   buildInteractiveSrcDoc,
+  interactiveRenderer,
   interactiveParameterDeclarations,
   interactiveParameterValues,
+  parseInteractiveCamera,
   updateInteractiveParameterValues,
 } from './interactiveRuntime'
+
+vi.mock('./threeSources', () => ({
+  threeModuleSource: 'var THREE = { Scene: function Scene() {} };',
+}))
 
 describe('interactive runtime preparation', () => {
   it('passes validated typed defaults and allows omitted declarations', () => {
@@ -94,12 +100,58 @@ describe('interactive runtime preparation', () => {
     ).toThrow(/Unknown/)
   })
 
-  it('escapes slide source and blocks network capabilities in the iframe CSP', () => {
-    const srcDoc = buildInteractiveSrcDoc('const payload = "</script><img>";')
+  it('defaults to Canvas, validates WebGL metadata, and parses bounded camera state', () => {
+    expect(interactiveRenderer(JSON.stringify({ type: 'interactive' }))).toBe(
+      'canvas',
+    )
+    expect(
+      interactiveRenderer(
+        JSON.stringify({ type: 'interactive', renderer: 'webgl' }),
+      ),
+    ).toBe('webgl')
+    expect(() =>
+      interactiveRenderer(JSON.stringify({ renderer: 'remote' })),
+    ).toThrow(/renderer/)
+    expect(() =>
+      interactiveRenderer(JSON.stringify({ renderer: null })),
+    ).toThrow(/renderer/)
+    expect(
+      parseInteractiveCamera({
+        position: [1, 2, 3],
+        target: [0, 0, 0],
+      }),
+    ).toEqual({ position: [1, 2, 3], target: [0, 0, 0] })
+    expect(
+      parseInteractiveCamera({
+        position: [Number.NaN, 2, 3],
+        target: [0, 0, 0],
+      }),
+    ).toBeNull()
+  })
+
+  it('escapes slide source and blocks network capabilities in the iframe CSP', async () => {
+    const srcDoc = await buildInteractiveSrcDoc(
+      'const payload = "</script><img>";',
+    )
     expect(srcDoc).toContain("connect-src 'none'")
     expect(srcDoc).toContain('worker-src blob:')
     expect(srcDoc).toContain('\\u003c/script>')
     expect(srcDoc).toContain('transferControlToOffscreen')
+    expect(srcDoc).not.toContain('allow-same-origin')
+  })
+
+  it('loads WebGL through local blob modules and pauses hidden animation frames', async () => {
+    const srcDoc = await buildInteractiveSrcDoc(
+      'const scene = new THREE.Scene();',
+      'webgl',
+    )
+    expect(srcDoc).toContain("script-src 'unsafe-inline' blob:")
+    expect(srcDoc).toContain('var THREE = { Scene: function Scene() {} };')
+    expect(srcDoc).toContain("renderer === 'webgl' ? threeModuleSource : ''")
+    expect(srcDoc).toContain("new Worker(workerUrl, { type: 'classic' })")
+    expect(srcDoc).toContain("type: 'visibility'")
+    expect(srcDoc).toContain("type: 'interactive-camera'")
+    expect(srcDoc).toContain('new IntersectionObserver')
     expect(srcDoc).not.toContain('allow-same-origin')
   })
 })

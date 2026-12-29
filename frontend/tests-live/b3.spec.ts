@@ -142,7 +142,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     await expect(row.getByText('succeeded', { exact: true })).toBeVisible()
   }
 
-  await test.step('open the seven-slide demo through Welcome and connect SSE', async () => {
+  await test.step('open the eight-slide demo through Welcome and connect SSE', async () => {
     await page.goto('/')
     await expect(page.getByText(/^Live API$/i)).toBeVisible()
     const [opened, stream] = await Promise.all([
@@ -162,6 +162,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
           '005-lenzs-law',
           '006-summary',
           '007-interactive-wave',
+          '008-interactive-wave-3d',
         ],
       },
     })

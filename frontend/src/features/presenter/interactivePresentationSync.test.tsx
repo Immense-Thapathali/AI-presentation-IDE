@@ -12,6 +12,10 @@ import { PresentRoute } from './PresentRoute'
 import { PresenterViewRoute } from './PresenterViewRoute'
 import { setPresentation } from './session'
 
+vi.mock('./threeSources', () => ({
+  threeModuleSource: 'var THREE = {};',
+}))
+
 type MessageListener = (event: MessageEvent) => void
 
 class TestBroadcastChannel {
@@ -45,7 +49,7 @@ class TestBroadcastChannel {
   }
 }
 
-describe('interactive parameter presentation sync', () => {
+describe('interactive presentation sync', () => {
   afterEach(() => {
     cleanup()
     setPresentation(null)
@@ -55,8 +59,9 @@ describe('interactive parameter presentation sync', () => {
     TestBroadcastChannel.instances = []
   })
 
-  it('synchronizes presenter controls with both active interactive canvases', async () => {
+  it('synchronizes WebGL parameters and presenter camera with both canvases', async () => {
     const metadata = JSON.stringify({
+      renderer: 'webgl',
       parameters: {
         amplitude: { type: 'number', default: 1, min: 0, max: 4 },
         frequency: { type: 'number', default: 2, min: 1, max: 5 },
@@ -102,12 +107,21 @@ describe('interactive parameter presentation sync', () => {
       expect(screen.getAllByTitle('Wave interactive canvas')).toHaveLength(2),
     )
     const frames = screen.getAllByTitle('Wave interactive canvas')
+    const [audienceFrame, presenterFrame] = frames
+    if (
+      !(audienceFrame instanceof HTMLIFrameElement) ||
+      !(presenterFrame instanceof HTMLIFrameElement) ||
+      !audienceFrame.contentWindow ||
+      !presenterFrame.contentWindow
+    ) {
+      throw new Error('Expected audience and presenter interactive iframes.')
+    }
     act(() => {
-      for (const frame of frames) {
+      for (const frame of [audienceFrame, presenterFrame]) {
         window.dispatchEvent(
           new MessageEvent('message', {
             origin: 'null',
-            source: (frame as HTMLIFrameElement).contentWindow,
+            source: frame.contentWindow,
             data: { type: 'interactive-ready' },
           }),
         )
@@ -117,6 +131,29 @@ describe('interactive parameter presentation sync', () => {
       expect(
         frames.every((frame) => frame.getAttribute('data-ready') === 'true'),
       ).toBe(true),
+    )
+    const audiencePostMessage = vi.spyOn(
+      audienceFrame.contentWindow,
+      'postMessage',
+    )
+    const camera = {
+      position: [1, 2, 3],
+      target: [0, 0, 0],
+    }
+    act(() => {
+      window.dispatchEvent(
+        new MessageEvent('message', {
+          origin: 'null',
+          source: presenterFrame.contentWindow,
+          data: { type: 'interactive-camera', camera },
+        }),
+      )
+    })
+    await waitFor(() =>
+      expect(audiencePostMessage).toHaveBeenCalledWith(
+        { type: 'interactive-camera', camera },
+        '*',
+      ),
     )
     act(() => {
       fireEvent.change(controls, { target: { value: '2.5' } })

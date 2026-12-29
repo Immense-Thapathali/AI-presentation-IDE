@@ -1,4 +1,5 @@
 import type { Deck, ViewState } from './model'
+import type { InteractiveCamera } from './interactiveRuntime'
 
 let activeDeck: Deck | null = null
 
@@ -25,6 +26,11 @@ export type SessionMessage =
       type: 'interactive-parameters'
       slideId: string
       values: Record<string, number | boolean | string>
+    }
+  | {
+      type: 'interactive-camera'
+      slideId: string
+      camera: InteractiveCamera
     }
 
 export function openChannel(id: string) {

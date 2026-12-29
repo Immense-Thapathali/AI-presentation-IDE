@@ -50,7 +50,12 @@ read the parent app, and its content security policy blocks network access.
 Runtime failures appear as `interactive` diagnostics and can be reset. The
 fallback is used when isolated rendering is unavailable and for PDF export.
 Presenter parameter changes are scoped to the current presentation session and
-do not modify the saved declaration defaults.
+do not modify the saved declaration defaults. Optional `renderer` metadata
+defaults to `canvas`; `webgl` selects the locally bundled Three.js runtime.
+WebGL slides support orbit and zoom input, synchronize camera state during a
+presentation, and use their fallback if WebGL cannot initialize. The runtime
+pauses animation-frame callbacks while the canvas is off screen and terminates
+the worker when leaving the slide.
 Existing manifests and slide metadata remain valid without interactive slides.
 
 ## API conventions
@@ -69,9 +74,11 @@ Existing manifests and slide metadata remain valid without interactive slides.
   checked; sanitized names are created atomically under `assets/` and
   collisions are rejected.
 - Interactive slide metadata declares bounded `number`, `boolean`, and `select`
-  parameters with defaults. Parameter names are portable JavaScript identifiers;
-  numeric bounds and select options are validated when metadata is read or
-  written. Interactive slides do not change the selected deck engine.
+  parameters with defaults. Optional `renderer` is `canvas` or `webgl` and
+  defaults to `canvas`; WebGL uses the app-bundled Three.js runtime and does not
+  grant slide code network access. Parameter names are portable JavaScript
+  identifiers; numeric bounds and select options are validated when metadata is
+  read or written. Interactive slides do not change the selected deck engine.
 - Imported videos are version-1 video slides with optional `media` and
   `poster` project-relative asset paths. Existing video slides without those
   fields remain Manim slides. `GET /api/slides/{id}/media` serves an imported
@@ -96,14 +103,14 @@ Existing manifests and slide metadata remain valid without interactive slides.
 
 SSE event names use JSON payloads in the `data` field:
 
-| Event | Payload schema |
-|---|---|
-| `job.created`, `job.updated` | `JobEventData` |
-| `job.log` | `JobLogEventData` |
-| `slide.status` | `SlideStatusEventData` |
-| `diagnostics.updated` | `DiagnosticsUpdatedEventData` |
-| `file.changed` | `FileChangedEventData` |
-| `project.reloaded` | `ProjectReloadedEventData` |
+| Event                        | Payload schema                |
+| ---------------------------- | ----------------------------- |
+| `job.created`, `job.updated` | `JobEventData`                |
+| `job.log`                    | `JobLogEventData`             |
+| `slide.status`               | `SlideStatusEventData`        |
+| `diagnostics.updated`        | `DiagnosticsUpdatedEventData` |
+| `file.changed`               | `FileChangedEventData`        |
+| `project.reloaded`           | `ProjectReloadedEventData`    |
 
 ## MCP tools
 
@@ -153,7 +160,9 @@ it with `npx playwright-core install chromium`. It runs in
 an opaque `sandbox="allow-scripts"` iframe under a no-network CSP; a dedicated
 worker keeps synchronous slide code from blocking the MCP process. Preview
 execution is time- and image-size-bounded, and failures return the slide's
-fallback PNG with bounded JavaScript error text.
+fallback PNG with bounded JavaScript error text. WebGL previews use the
+locally bundled Three.js modules and also fall back if WebGL initialization
+fails.
 `get_diagnostics` returns
 severity, project-relative source location and a short source excerpt when
 available; mock mode reports that LaTeX/Manim validation is unavailable.

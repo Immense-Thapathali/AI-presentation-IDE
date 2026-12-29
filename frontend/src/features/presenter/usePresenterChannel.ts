@@ -6,14 +6,20 @@ export function usePresenterChannel(
   id: string,
   state: ViewState,
   onInteractiveParameters: (slideId: string, values: unknown) => void,
+  onInteractiveCamera: (slideId: string, camera: unknown) => void,
 ) {
   const channelRef = useRef<BroadcastChannel | null>(null)
   const latest = useRef<ViewState | null>(null)
   const updateParameters = useRef(onInteractiveParameters)
+  const updateCamera = useRef(onInteractiveCamera)
 
   useEffect(() => {
     updateParameters.current = onInteractiveParameters
   }, [onInteractiveParameters])
+
+  useEffect(() => {
+    updateCamera.current = onInteractiveCamera
+  }, [onInteractiveCamera])
 
   useEffect(() => {
     const channel = openChannel(id)
@@ -34,6 +40,11 @@ export function usePresenterChannel(
         typeof event.data.slideId === 'string'
       ) {
         updateParameters.current(event.data.slideId, event.data.values)
+      } else if (
+        event.data?.type === 'interactive-camera' &&
+        typeof event.data.slideId === 'string'
+      ) {
+        updateCamera.current(event.data.slideId, event.data.camera)
       }
     }
     const end = () =>

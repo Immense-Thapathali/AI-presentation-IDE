@@ -233,6 +233,22 @@ test('interactive render_preview uses validated values and returns fallback with
   assert.deepEqual(demoPreview.structuredContent.javascriptErrors, []);
   assert.equal(demoPreview.structuredContent.usedFallback, false);
 
+  const webglPreview = await client.callTool({
+    name: 'render_preview',
+    arguments: {
+      slideId: '008-interactive-wave-3d',
+      parameters: { amplitude: 1.2, frequency: 2.5, phase: -0.4 },
+    },
+  });
+  assert.equal(webglPreview.isError, false, JSON.stringify(webglPreview.structuredContent));
+  assert.deepEqual(webglPreview.structuredContent.javascriptErrors, []);
+  assert.equal(webglPreview.structuredContent.usedFallback, false);
+  assert.equal(webglPreview.structuredContent.parameters.amplitude, 1.2);
+  assert.equal(
+    webglPreview.content.find((item) => item.type === 'image')?.mimeType,
+    'image/png',
+  );
+
   const brokenSource = await client.callTool({
     name: 'write_file',
     arguments: { path: `slides/${slideId}/slide.js`, content: "throw new Error('preview failure');" },

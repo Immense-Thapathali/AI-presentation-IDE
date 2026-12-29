@@ -25,7 +25,11 @@ import {
   type SlideDetails,
   type ViewState,
 } from './model'
-import { updateInteractiveParameterValues } from './interactiveRuntime'
+import {
+  parseInteractiveCamera,
+  updateInteractiveParameterValues,
+  type InteractiveCamera,
+} from './interactiveRuntime'
 import { PresenterDialog } from './PresenterDialog'
 import { getPresentation, setPresentation } from './session'
 import { SlideFrame } from './SlideFrame'
@@ -90,6 +94,9 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   const [details, setDetails] = useState<Record<string, SlideDetails>>({})
   const [interactiveValuesBySlide, setInteractiveValuesBySlide] = useState<
     Record<string, Record<string, number | boolean | string>>
+  >({})
+  const [interactiveCameraBySlide, setInteractiveCameraBySlide] = useState<
+    Record<string, InteractiveCamera>
   >({})
   const [blackout, setBlackout] = useState(false)
   const [showNotes, setShowNotes] = useState(false)
@@ -170,6 +177,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           interactiveValuesBySlide[slide.id] ??
           details[slide.id]?.interactiveValues ??
           {},
+        interactiveCamera: interactiveCameraBySlide[slide.id],
       },
       next: nextSlide
         ? {
@@ -186,6 +194,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
               interactiveValuesBySlide[nextSlide.id] ??
               details[nextSlide.id]?.interactiveValues ??
               {},
+            interactiveCamera: interactiveCameraBySlide[nextSlide.id],
           }
         : null,
       notes: details[slide.id]?.notes ?? '',
@@ -197,6 +206,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     cursor,
     deck,
     details,
+    interactiveCameraBySlide,
     interactiveValuesBySlide,
     nextSlide,
     slide,
@@ -226,7 +236,27 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     },
     [details, slide.id],
   )
-  usePresenterChannel(deck.id, view, updateInteractiveParameters)
+  const updateInteractiveCamera = useCallback(
+    (slideId: string, value: unknown) => {
+      if (slide.type !== 'interactive' || slide.id !== slideId) return
+      const camera = parseInteractiveCamera(value)
+      if (!camera) {
+        setNotice('Invalid interactive camera values were ignored.')
+        return
+      }
+      setInteractiveCameraBySlide((previous) => ({
+        ...previous,
+        [slideId]: camera,
+      }))
+    },
+    [slide.id, slide.type],
+  )
+  usePresenterChannel(
+    deck.id,
+    view,
+    updateInteractiveParameters,
+    updateInteractiveCamera,
+  )
 
   const upcomingPdf = nextSlide?.type === 'text' ? nextSlide.url : undefined
   const upcomingVideo = nextSlide?.type === 'video' ? nextSlide.url : undefined
@@ -516,6 +546,13 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
                 (view.current.autoplay ?? deck.videoAutoplay ?? false)
               }
               onVolumeChange={saveVideoVolume}
+              onInteractiveCameraChange={(slideId, camera) => {
+                if (slideId !== slide.id) return
+                setInteractiveCameraBySlide((previous) => ({
+                  ...previous,
+                  [slideId]: camera,
+                }))
+              }}
               onPdfLoad={onPdfLoad}
             />
           </AnnotationStage>

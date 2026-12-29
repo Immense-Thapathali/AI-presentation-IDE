@@ -10,11 +10,11 @@ import { videoSceneSourceHash } from '../.build/core/video-verification.js';
 const root = fileURLToPath(new URL('../../fixtures/demo-lecture/', import.meta.url));
 process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
 
-test('demo lecture has seven ordered slides with source files separated from build output', async () => {
+test('demo lecture has eight ordered slides with source files separated from build output', async () => {
   const manifest = JSON.parse(await readFile(path.join(root, 'slideforge.json'), 'utf8'));
-  assert.equal(manifest.slides.length, 7);
+  assert.equal(manifest.slides.length, 8);
   assert.equal(manifest.slides[0], '001-title');
-  assert.equal(manifest.slides.at(-1), '007-interactive-wave');
+  assert.equal(manifest.slides.at(-1), '008-interactive-wave-3d');
 
   const metadata = await Promise.all(manifest.slides.map(async (id) => {
     const directory = path.join(root, 'slides', id);
@@ -44,7 +44,8 @@ test('demo lecture has seven ordered slides with source files separated from bui
     return slide;
   }));
   assert.equal(metadata.filter((slide) => slide.type === 'video').length, 1);
-  assert.equal(metadata.filter((slide) => slide.type === 'interactive').length, 1);
+  assert.equal(metadata.filter((slide) => slide.type === 'interactive').length, 2);
+  assert.equal(metadata.find((slide) => slide.id === '008-interactive-wave-3d').renderer, 'webgl');
   assert.equal(metadata.find((slide) => slide.id === '004-coil-demo').verified, false);
 
   const magneticFigure = await readFile(
@@ -70,7 +71,7 @@ test('project service opens the checked-in demo lecture fixture from disk', asyn
   const store = await NodeProjectStore.open(root);
   const project = await new ProjectService(store).open();
   assert.equal(project.manifest.title, 'Electromagnetic Induction');
-  assert.equal(project.slides.length, 7);
+  assert.equal(project.slides.length, 8);
   assert.equal(project.slides[3].type, 'video');
 });
 

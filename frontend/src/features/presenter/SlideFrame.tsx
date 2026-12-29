@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { LazyPdfViewer } from '../output'
 import { Button } from '../../ui'
 import { InteractiveFrame } from './InteractiveFrame'
+import type { InteractiveCamera } from './interactiveRuntime'
 import type { Frame } from './model'
 
 function FrameError({ onRetry }: { onRetry: () => void }) {
@@ -22,6 +23,7 @@ export function SlideFrame({
   onPdfLoad,
   autoplay = false,
   onVolumeChange,
+  onInteractiveCameraChange,
   interactiveActive,
 }: {
   frame: Frame
@@ -29,6 +31,10 @@ export function SlideFrame({
   onPdfLoad?: (id: string, pages: number) => void
   autoplay?: boolean
   onVolumeChange?: (slideId: string, volume: number) => void
+  onInteractiveCameraChange?: (
+    slideId: string,
+    camera: InteractiveCamera,
+  ) => void
   interactiveActive?: boolean
 }) {
   const { slide, cursor, caption } = frame
@@ -159,6 +165,10 @@ export function SlideFrame({
         fallback={slide.fallback}
         active={interactiveActive ?? !preview}
         parameters={frame.interactiveValues}
+        camera={frame.interactiveCamera}
+        onCameraChange={(camera) =>
+          onInteractiveCameraChange?.(slide.id, camera)
+        }
       />
     )
   }

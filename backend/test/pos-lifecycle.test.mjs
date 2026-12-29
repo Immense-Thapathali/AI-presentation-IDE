@@ -182,6 +182,12 @@ test('interactive slide source, declarations, and fallback survive POS save and 
   });
   assert.equal(create.statusCode, 201, create.body);
   const slideId = create.json().id;
+  const metadataPath = join(directory, 'slides', slideId, 'slide.json');
+  const metadataBeforePackage = JSON.parse(await readFile(metadataPath, 'utf8'));
+  await writeFile(
+    metadataPath,
+    JSON.stringify({ ...metadataBeforePackage, renderer: 'webgl' }),
+  );
   const fallback = await app.inject({ method: 'GET', url: `/api/slides/${slideId}/fallback` });
   assert.equal(fallback.statusCode, 200);
   assert.equal(fallback.headers['content-type'], 'image/png');
@@ -206,6 +212,7 @@ test('interactive slide source, declarations, and fallback survive POS save and 
     min: 0,
     max: 4,
   });
+  assert.equal(JSON.parse(metadata.json().content).renderer, 'webgl');
   const reopenedFallback = await app.inject({
     method: 'GET',
     url: `/api/slides/${slideId}/fallback`,

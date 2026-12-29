@@ -38,10 +38,7 @@
     },
     "override": {
       "description": "Optional per-slide TeX override filename, normally override.tex.",
-      "oneOf": [
-        { "$ref": "#/$defs/slideFilename" },
-        { "type": "null" }
-      ]
+      "oneOf": [{ "$ref": "#/$defs/slideFilename" }, { "type": "null" }]
     },
     "scene": {
       "description": "Video slide Manim source filename, normally scene.py.",
@@ -101,6 +98,11 @@
         ]
       },
       "additionalProperties": { "$ref": "#/$defs/interactiveParameter" }
+    },
+    "renderer": {
+      "description": "Interactive renderer. Absent or canvas uses 2D; webgl uses local Three.js.",
+      "type": "string",
+      "enum": ["canvas", "webgl"]
     }
   },
   "allOf": [
@@ -120,7 +122,8 @@
             { "required": ["caption"] },
             { "required": ["verified"] },
             { "required": ["autoplay"] },
-            { "required": ["volume"] }
+            { "required": ["volume"] },
+            { "required": ["renderer"] }
           ]
         }
       }
@@ -141,7 +144,8 @@
                 { "required": ["source"] },
                 { "required": ["override"] },
                 { "required": ["media"] },
-                { "required": ["poster"] }
+                { "required": ["poster"] },
+                { "required": ["renderer"] }
               ]
             }
           },
@@ -154,7 +158,8 @@
                 { "required": ["scene"] },
                 { "required": ["sceneClass"] },
                 { "required": ["verified"] },
-                { "required": ["verifiedSourceHash"] }
+                { "required": ["verifiedSourceHash"] },
+                { "required": ["renderer"] }
               ]
             }
           }
@@ -196,9 +201,21 @@
           "required": ["type", "default", "min", "max"],
           "properties": {
             "type": { "const": "number" },
-            "default": { "type": "number", "minimum": -1000000000000, "maximum": 1000000000000 },
-            "min": { "type": "number", "minimum": -1000000000000, "maximum": 1000000000000 },
-            "max": { "type": "number", "minimum": -1000000000000, "maximum": 1000000000000 }
+            "default": {
+              "type": "number",
+              "minimum": -1000000000000,
+              "maximum": 1000000000000
+            },
+            "min": {
+              "type": "number",
+              "minimum": -1000000000000,
+              "maximum": 1000000000000
+            },
+            "max": {
+              "type": "number",
+              "minimum": -1000000000000,
+              "maximum": 1000000000000
+            }
           }
         },
         {

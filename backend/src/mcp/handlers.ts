@@ -813,7 +813,7 @@ export async function createMcpContext(
     return { job: final, summary: `Video render job ${final.id} is ${final.status}.` };
   });
 
-  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Interactive slides run in a script-only opaque iframe with a network-blocking CSP and return validated parameter values plus bounded JavaScript errors. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each, FFmpeg operations to 15 seconds, and interactive rendering to 5 seconds.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3, parameters }) => {
+  register('render_preview', 'Render existing real build output as MCP image content. Text previews select one PDF page; video previews return 1-3 representative frames. Interactive Canvas and WebGL slides run in a script-only opaque iframe with a network-blocking CSP; WebGL uses the locally bundled Three.js modules. Preview results include validated parameter values and bounded JavaScript errors. Mock output, stale/missing builds and failed builds are rejected. Input limit: 32 MB PDF or 64 MB video; PDF stages are limited to 10 seconds each, FFmpeg operations to 15 seconds, and interactive rendering to 5 seconds.', schemas.renderPreviewSchema, async ({ slideId, page = 1, frameCount = 3, parameters }) => {
     const id = validateSlideId(slideId);
     const slide = await context.project.readSlide(id);
     let images;
@@ -826,7 +826,13 @@ export async function createMcpContext(
     if (slide.type === 'interactive') {
       const source = await context.store.readText(`slides/${id}/${slide.script}`);
       const fallback = await context.store.readBinary(`slides/${id}/${slide.fallback}`);
-      const preview = await renderInteractivePreview(source, slide.parameters, parameters, fallback);
+      const preview = await renderInteractivePreview(
+        source,
+        slide.parameters,
+        parameters,
+        fallback,
+        slide.renderer ?? 'canvas',
+      );
       images = [preview.frame];
       previewParameters = preview.parameters;
       javascriptErrors = preview.errors;

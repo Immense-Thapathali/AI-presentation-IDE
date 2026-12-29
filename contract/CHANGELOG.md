@@ -1,5 +1,12 @@
 # Contract changelog
 
+## 1.15.0 — local WebGL interactive slides
+
+- Add optional interactive slide `renderer` metadata (`canvas` by default,
+  `webgl` for the locally bundled Three.js runtime).
+- Specify camera synchronization, off-screen animation pause, WebGL fallback,
+  and worker cleanup behavior without changing the slide type or deck engines.
+
 ## 1.14.0 — sandboxed interactive MCP preview
 
 - Extend MCP `render_preview` with validated parameter overrides for

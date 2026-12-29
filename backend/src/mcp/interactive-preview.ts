@@ -1,5 +1,10 @@
+import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import { chromium } from "playwright-core";
-import type { InteractiveParameter } from "../core/model.js";
+import type {
+  InteractiveParameter,
+  InteractiveRenderer,
+} from "../core/model.js";
 import { ProjectError } from "../core/errors.js";
 import type { Browser } from "playwright-core";
 import type { PreviewFrame } from "./preview.js";
@@ -11,6 +16,7 @@ const WIDTH = 960;
 const HEIGHT = 540;
 let runtimeAvailable: Promise<boolean> | undefined;
 let runtimeFailure: string | null = null;
+let threeSources: Promise<string> | undefined;
 
 export interface InteractivePreview {
   frame: PreviewFrame;
@@ -21,7 +27,8 @@ export interface InteractivePreview {
 
 export function interactivePreviewAvailable(): Promise<boolean> {
   if (process.getuid?.() === 0) {
-    runtimeFailure = "Chromium sandboxing is unavailable when the MCP server runs as root.";
+    runtimeFailure =
+      "Chromium sandboxing is unavailable when the MCP server runs as root.";
     return Promise.resolve(false);
   }
   runtimeAvailable ??= chromium
@@ -47,6 +54,7 @@ export async function renderInteractivePreview(
   declarations: Record<string, InteractiveParameter>,
   overrides: Record<string, number | boolean | string> | undefined,
   fallback: Uint8Array,
+  renderer: InteractiveRenderer = "canvas",
 ): Promise<InteractivePreview> {
   if (!(await interactivePreviewAvailable())) {
     throw new ProjectError(
@@ -74,6 +82,8 @@ export async function renderInteractivePreview(
     );
   }
   const parameters = validatedParameters(declarations, overrides);
+  const localThree =
+    renderer === "webgl" ? await localThreeSources() : undefined;
   const errors: string[] = [];
   let browser: Browser;
   try {
@@ -160,7 +170,7 @@ export async function renderInteractivePreview(
           stage?.append(iframe);
         }),
       {
-        sourceDoc: interactiveSourceDocument(source),
+        sourceDoc: interactiveSourceDocument(source, renderer, localThree),
         values: parameters,
         timeoutMs: MAX_RENDER_MS,
       },
@@ -226,6 +236,35 @@ export async function renderInteractivePreview(
   }
 }
 
+async function localThreeSources(): Promise<string> {
+  threeSources ??= (async () => {
+    const modulePath = fileURLToPath(import.meta.resolve("three"));
+    const result = await build({
+      entryPoints: [modulePath],
+      bundle: true,
+      format: "iife",
+      globalName: "THREE",
+      minify: true,
+      platform: "browser",
+      target: "es2022",
+      write: false,
+    });
+    const bundle = result.outputFiles[0]?.text;
+    if (!bundle)
+      throw new Error("esbuild did not produce the local Three.js bundle.");
+    return bundle;
+  })();
+  try {
+    return await threeSources;
+  } catch (cause) {
+    throw new ProjectError(
+      "PREVIEW_UNAVAILABLE",
+      "The locally bundled Three.js runtime could not be loaded.",
+      { cause },
+    );
+  }
+}
+
 function pngDimension(png: Buffer, offset: number): number {
   if (png.byteLength < 24) {
     throw new ProjectError(
@@ -288,11 +327,21 @@ function validatedParameters(
   return parameters;
 }
 
-function interactiveSourceDocument(source: string): string {
+function interactiveSourceDocument(
+  source: string,
+  renderer: InteractiveRenderer,
+  three?: string,
+): string {
   const sourceLiteral = JSON.stringify(source).replaceAll("<", "\\u003c");
+  const moduleLiteral =
+    renderer === "webgl" && three
+      ? JSON.stringify(three).replaceAll("<", "\\u003c")
+      : "''";
   const policy = [
     "default-src 'none'",
-    "script-src 'unsafe-inline'",
+    renderer === "webgl"
+      ? "script-src 'unsafe-inline' blob:"
+      : "script-src 'unsafe-inline'",
     "worker-src blob:",
     "style-src 'unsafe-inline'",
     "img-src data: blob:",
@@ -310,14 +359,22 @@ function interactiveSourceDocument(source: string): string {
 <body><canvas width="${WIDTH}" height="${HEIGHT}" aria-label="Interactive slide canvas"></canvas><script>
 (() => {
   const source = ${sourceLiteral};
+  const renderer = ${JSON.stringify(renderer)};
+  const threeModuleSource = ${moduleLiteral};
   const canvas = document.querySelector('canvas');
   const send = (type, message) => parent.postMessage({ type, message }, '*');
   let worker = null;
+  let workerUrl = '';
   let reported = false;
+  const releaseModuleUrls = () => {
+    if (workerUrl) URL.revokeObjectURL(workerUrl);
+    workerUrl = '';
+  };
   const report = (message) => {
     if (reported) return;
     reported = true;
     worker?.terminate();
+    releaseModuleUrls();
     send('interactive-error', String(message).slice(0, 4000));
   };
   window.onerror = (_message, _file, _line, _column, error) => {
@@ -335,6 +392,8 @@ function interactiveSourceDocument(source: string): string {
       return;
     }
     const workerSource = \`
+\${renderer === "webgl" ? threeModuleSource : ""}
+const rendererMode = \${JSON.stringify(renderer)};
 let canvas;
 let ctx;
 let parameters = Object.create(null);
@@ -344,31 +403,43 @@ const reportError = (error) => self.postMessage({ type: 'error', message: error?
 self.addEventListener('error', (event) => { reportError(event.error || event.message); event.preventDefault(); });
 self.addEventListener('unhandledrejection', (event) => reportError(event.reason));
 self.addEventListener('message', (event) => {
-  if (event.data?.type !== 'init') return;
-  canvas = event.data.canvas;
-  ctx = canvas.getContext('2d');
-  parameters = Object.freeze(event.data.parameters);
-  if (!ctx) { reportError('Canvas 2D context is unavailable.'); return; }
-  try {
-    const startSlide = () => { \${source} };
-    startSlide();
-    self.postMessage({ type: 'ready' });
-  } catch (error) {
-    reportError(error);
+  if (event.data?.type === 'init') {
+    canvas = event.data.canvas;
+    ctx = rendererMode === 'webgl' ? null : canvas.getContext('2d');
+    parameters = Object.freeze(event.data.parameters);
+    if (rendererMode !== 'webgl' && !ctx) { reportError('Canvas 2D context is unavailable.'); return; }
+    try {
+      const startSlide = () => { \${source} };
+      startSlide();
+      if (typeof self.onResize === 'function') self.onResize({ width: canvas.width, height: canvas.height });
+      self.postMessage({ type: 'ready' });
+    } catch (error) {
+      reportError(error);
+    }
+  } else if (event.data?.type === 'parameters' && event.data.parameters) {
+    parameters = Object.freeze(event.data.parameters);
+    try {
+      if (typeof self.onParametersChanged === 'function') self.onParametersChanged(parameters);
+    } catch (error) {
+      reportError(error);
+    }
   }
 });
 \`;
-    const workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
-    worker = new Worker(workerUrl);
-    URL.revokeObjectURL(workerUrl);
+    workerUrl = URL.createObjectURL(new Blob([workerSource], { type: 'text/javascript' }));
+    worker = new Worker(workerUrl, { type: 'classic' });
     worker.onmessage = (message) => {
       if (message.data?.type === 'ready') {
+        releaseModuleUrls();
         send('interactive-ready', '');
       } else if (message.data?.type === 'error') {
         report(message.data.message);
       }
     };
-    worker.onerror = (error) => report(error.message || 'Interactive script failed.');
+    worker.onerror = (error) => report(
+      error.message || error.error?.stack || error.error?.message ||
+      (error.filename ? \`Interactive worker failed to load: \${error.filename}\` : 'Interactive script failed.'),
+    );
     const offscreen = canvas.transferControlToOffscreen();
     worker.postMessage(
       { type: 'init', canvas: offscreen, parameters: event.data.parameters },

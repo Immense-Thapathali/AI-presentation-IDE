@@ -1,9 +1,14 @@
+import { readFile } from 'node:fs/promises'
 import { expect, test, type Page } from '@playwright/test'
 
 async function createInteractiveSlide(
   page: Page,
   title: string,
   source: string,
+  setup: {
+    renderer?: 'canvas' | 'webgl'
+    parameters?: Record<string, unknown>
+  } = {},
 ) {
   await page.goto('/workspace')
   await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
@@ -16,6 +21,30 @@ async function createInteractiveSlide(
   const directory = page.locator(`[data-path="slides/${id}"]`)
   await page.getByRole('tab', { name: 'Files' }).click()
   await directory.click()
+  if (setup.renderer || setup.parameters) {
+    await page.locator(`[data-path="slides/${id}/slide.json"]`).click()
+    const metadataEditor = page.getByRole('textbox', {
+      name: `Source editor: slides/${id}/slide.json`,
+    })
+    await metadataEditor.fill(
+      JSON.stringify({
+        id,
+        title,
+        type: 'interactive',
+        notes: '',
+        depth: 'core',
+        durationSec: null,
+        video: null,
+        script: 'slide.js',
+        fallback: 'fallback.png',
+        ...(setup.renderer ? { renderer: setup.renderer } : {}),
+        parameters: setup.parameters ?? {},
+      }),
+    )
+    const metadataSave = page.getByRole('button', { name: 'Save', exact: true })
+    await metadataSave.click()
+    await expect(metadataSave).toBeDisabled()
+  }
   await page.locator(`[data-path="slides/${id}/slide.js"]`).click()
   const editor = page.getByRole('textbox', {
     name: `Source editor: slides/${id}/slide.js`,
@@ -102,6 +131,72 @@ test('an infinite slide cannot freeze navigation and can be reset', async ({
   await expect(frame).toBeVisible()
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/\/workspace$/)
+})
+
+test('WebGL interactive slides render locally and support camera controls', async ({
+  page,
+}) => {
+  test.setTimeout(60_000)
+  const title = 'WebGL Wave'
+  const parameters = {
+    amplitude: { type: 'number', default: 0.8, min: 0, max: 1.5 },
+    frequency: { type: 'number', default: 2, min: 0.5, max: 4 },
+    phase: { type: 'number', default: 0, min: -3.14159, max: 3.14159 },
+  }
+  const source = await readFile(
+    new URL(
+      '../../fixtures/demo-lecture/slides/008-interactive-wave-3d/slide.js',
+      import.meta.url,
+    ),
+    'utf8',
+  )
+  await createInteractiveSlide(page, title, source, {
+    renderer: 'webgl',
+    parameters,
+  })
+
+  const frameTitle = `${title} interactive canvas`
+  const audienceFrame = page.locator(`iframe[title="${frameTitle}"]`)
+  const errorAlert = page.getByRole('alert')
+  await expect
+    .poll(
+      async () => {
+        if ((await audienceFrame.getAttribute('data-ready')) === 'true')
+          return 'ready'
+        const errors = await errorAlert.allTextContents()
+        return errors.length ? `error: ${errors.join(' ')}` : 'starting'
+      },
+      { timeout: 30_000 },
+    )
+    .toBe('ready')
+  await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible()
+
+  const audienceCanvas = page
+    .frameLocator(`iframe[title="${frameTitle}"]`)
+    .locator('canvas')
+  const before = (await audienceCanvas.screenshot()).toString('base64')
+  const bounds = await audienceCanvas.boundingBox()
+  if (!bounds) throw new Error('Audience WebGL canvas has no visible bounds.')
+  await page.mouse.move(
+    bounds.x + bounds.width / 2,
+    bounds.y + bounds.height / 2,
+  )
+  await page.mouse.down()
+  await page.mouse.move(
+    bounds.x + bounds.width * 0.75,
+    bounds.y + bounds.height / 2,
+    { steps: 4 },
+  )
+  await page.mouse.up()
+  await expect
+    .poll(() =>
+      audienceCanvas.screenshot().then((image) => image.toString('base64')),
+    )
+    .not.toBe(before)
+
+  await page.getByRole('button', { name: 'Reset view' }).click()
+  await expect(page.getByRole('button', { name: 'Reset view' })).toBeVisible()
+  await page.keyboard.press('Escape')
 })
 
 test('JavaScript errors appear in presentation and workspace diagnostics', async ({
