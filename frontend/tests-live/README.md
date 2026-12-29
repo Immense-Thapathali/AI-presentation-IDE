@@ -9,7 +9,7 @@ VITE_DEMO_PROJECT_PATH=/path/to/disposable/demo-lecture \
   SLIDEFORGE_LIVE_DISPOSABLE=1 npx playwright test -c playwright.live.config.ts
 ```
 
-The config starts only Vite in live API mode on `127.0.0.1:4174`, using the standard backend proxy. The default Playwright config does not run this test. Optionally set `SLIDEFORGE_LIVE_SCREENSHOTS=1` to save passing evidence under `docs/progress/screens/f6-live-*.png`.
+The config starts only Vite in live API mode on `127.0.0.1:4174`, using the standard backend proxy. The default Playwright config does not run this test. Optionally set `SLIDEFORGE_LIVE_SCREENSHOTS=1` to save passing evidence under the ignored `test-results/live/` directory. For a refreshed documentation gallery with automatic app startup and shutdown, run `npm run screenshots` from the repository root.
 
 This workflow uses real HTTP and SSE with the B3 mock builder. It verifies clean-buffer refresh, dirty-buffer conflict resolution, hash-guarded saves, and recovery after external deletion. It does not assert real LaTeX/Manim rendering, video verification, final-quality rendering, or export.
 

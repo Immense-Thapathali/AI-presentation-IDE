@@ -104,7 +104,7 @@ test('renders built mock PDF and exposes keyboard-resizable panels at 1100px', a
   expect(await page.evaluate(() => document.documentElement.scrollWidth)).toBe(
     1100,
   )
-  await page.screenshot({ path: '../docs/progress/screens/f2-workspace.png' })
+  await page.screenshot({ path: test.info().outputPath('f2-workspace.png') })
 })
 
 test('keeps workspace actions and split navigation reachable at 850px', async ({
@@ -180,7 +180,7 @@ test('opens a nested file, saves a change and jumps to its mock diagnostic', asy
   await page.getByRole('button', { name: /MOCK_ERROR/ }).click()
   await expect(editor).toBeFocused()
   await expect(page.getByLabel('error on this line').first()).toBeVisible()
-  await page.screenshot({ path: '../docs/progress/screens/f3-problems.png' })
+  await page.screenshot({ path: test.info().outputPath('f3-problems.png') })
 })
 
 test('creates and reorders a slide from the explorer', async ({ page }) => {
@@ -584,7 +584,7 @@ test('builds a mock video and renders final quality', async ({ page }) => {
         .evaluate((video: HTMLVideoElement) => video.readyState),
     )
     .toBeGreaterThan(0)
-  await page.screenshot({ path: '../docs/progress/screens/f3-video.png' })
+  await page.screenshot({ path: test.info().outputPath('f3-video.png') })
 })
 
 test('presents built output and handles keyboard movement and blackout', async ({
@@ -605,9 +605,9 @@ test('presents built output and handles keyboard movement and blackout', async (
   await page.keyboard.press('ArrowRight')
   await expect(page.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
   await expect(monitor.getByText('Slide 2 / 2', { exact: true })).toBeVisible()
-  await page.screenshot({ path: '../docs/progress/screens/f4-presenter.png' })
+  await page.screenshot({ path: test.info().outputPath('f4-presenter.png') })
   await monitor.screenshot({
-    path: '../docs/progress/screens/f4-presenter-view.png',
+    path: test.info().outputPath('f4-presenter-view.png'),
   })
   await page.keyboard.press('b')
   await expect(
@@ -647,5 +647,5 @@ test('finds export in the command palette and downloads only after completion', 
     dialog.getByRole('link', { name: /download/i }).click(),
   ])
   expect(download.suggestedFilename()).toMatch(/\.pdf$/)
-  await page.screenshot({ path: '../docs/progress/screens/f5-export.png' })
+  await page.screenshot({ path: test.info().outputPath('f5-export.png') })
 })

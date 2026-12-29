@@ -23,7 +23,7 @@ test('welcome opens mock demo state', async ({ page }) => {
   ).toBeVisible()
   await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await page.screenshot({
-    path: '../docs/progress/screens/f1-welcome.png',
+    path: test.info().outputPath('f1-welcome.png'),
     fullPage: true,
   })
   await page.getByRole('button', { name: /Open demo project/ }).click()

@@ -131,6 +131,19 @@ provided.
 In the live workspace, **Build all** runs the project build job, reports its
 progress, and refreshes slide statuses when it completes.
 
+### Refresh UI screenshots
+
+With dependencies installed, run `npx playwright install chromium` once, then
+`npm run screenshots`. The command starts a disposable local app, captures the
+homepage, new project form, editor, toolbar, AI panel, build console, dialogs,
+presentation and presenter view, and shuts the app down afterward. Ports 5173
+and 4317 must be free. It uses labelled mock builds and an offline fake AI
+provider; no API key or real toolchain is needed.
+
+The screenshot gallery and actual run report are saved in
+[`build-logs/`](./build-logs/README.md). Failures exit nonzero and retain a trace
+and failure screenshot in `frontend/test-results/screenshots/`.
+
 ### AI assistant
 
 The **AI assistant** panel proposes edits to the selected text slide (Beamer or

@@ -1,0 +1,201 @@
+{
+  "capturedAt": "2026-12-29T16:05:56.279Z",
+  "sourceCommit": "59bf435cd3395faa19650d8b763cb0e9b214ace4",
+  "workingTreeDirty": true,
+  "viewport": {
+    "width": 1600,
+    "height": 900
+  },
+  "builder": "mock",
+  "aiProvider": "fake",
+  "job": {
+    "id": "bd9ff950-abab-464c-bfdb-24c6bb4dabdb",
+    "kind": "build-all",
+    "slideId": null,
+    "quality": null,
+    "status": "succeeded",
+    "progress": 1,
+    "startedAt": "2026-12-29T16:05:47.945Z",
+    "finishedAt": "2026-12-29T16:05:48.599Z"
+  },
+  "health": {
+    "builderMode": "mock",
+    "builderModeReason": "Mock builder mode was explicitly requested.",
+    "tools": {
+      "python": {
+        "found": false,
+        "state": "missing",
+        "version": null,
+        "path": null,
+        "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+      },
+      "manim": {
+        "found": false,
+        "state": "missing",
+        "version": null,
+        "path": null,
+        "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+      },
+      "latex": {
+        "found": false,
+        "state": "missing",
+        "version": null,
+        "path": null,
+        "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+      },
+      "latexCompilers": {
+        "pdflatex": {
+          "found": false,
+          "state": "missing",
+          "version": null,
+          "path": null,
+          "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+        },
+        "xelatex": {
+          "found": false,
+          "state": "missing",
+          "version": null,
+          "path": null,
+          "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+        },
+        "lualatex": {
+          "found": false,
+          "state": "missing",
+          "version": null,
+          "path": null,
+          "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. System-installed Python and LaTeX are not used."
+        }
+      },
+      "ffmpeg": {
+        "found": true,
+        "state": "ready",
+        "version": "ffmpeg version 7.0.2-static https://johnvansickle.com/ffmpeg/  Copyright (c) 2000-2024 the FFmpeg developers",
+        "path": "/root/copilot-worktrees/KernovaSlides/node_modules/ffmpeg-static/ffmpeg",
+        "error": null
+      },
+      "typst": {
+        "found": false,
+        "state": "missing",
+        "version": null,
+        "path": null,
+        "error": "Run npm run toolchain:setup to install the managed linux-x64 toolchain. Typst decks need the pinned Typst 0.15.1 and vendored packages."
+      }
+    }
+  },
+  "buildLines": [
+    "Starting labelled mock build for 001-maxwell-s-equations-the-rules-of-electromagnetism.",
+    "Starting labelled mock build for 002-a-field-theory-with-four-rules.",
+    "Starting labelled mock build for 003-source-first-the-four-local-laws.",
+    "Starting labelled mock build for 004-gauss-law-charge-is-an-electric-source.",
+    "Starting labelled mock build for 005-gauss-law-for-magnetism-no-isolated-poles.",
+    "Starting labelled mock build for 006-faraday-law-changing-b-induces-e.",
+    "Starting labelled mock build for 007-ampere-maxwell-law-current-and-changing-e-make-b.",
+    "Starting labelled mock build for 008-together-the-laws-make-electromagnetic-waves.",
+    "Starting labelled mock build for 009-watch-the-fields-travel-together.",
+    "Starting labelled mock build for 010-one-system-four-takeaways.",
+    "Assembled 10-page deck from 10 slide(s)."
+  ],
+  "browserErrors": [
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)",
+    "Warning: Encountered two children with the same key, `%s`. Keys should be unique so that components maintain their identity across updates. Non-unique keys may cause children to be duplicated and/or omitted — the behavior is unsupported and could change in a future version.%s 2837be73-3815-4976-b65e-2a0b91bbcc6f \n    at ul\n    at div\n    at Tabs (http://127.0.0.1:5173/src/ui/index.tsx:35:24)\n    at section\n    at BuildConsole (http://127.0.0.1:5173/src/features/output/BuildConsole.tsx:59:32)\n    at div\n    at div\n    at div\n    at Il (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3428:25)\n    at div\n    at yl (http://127.0.0.1:5173/node_modules/.vite/deps/react-resizable-panels.js?v=bc478a7e:3071:25)\n    at div\n    at Workspace (http://127.0.0.1:5173/src/components/Workspace.tsx:288:162)\n    at Suspense\n    at ScreenBoundary (http://127.0.0.1:5173/src/App.tsx:15:1)\n    at App (http://127.0.0.1:5173/src/App.tsx:54:2)"
+  ],
+  "pageErrors": [],
+  "screenshots": [
+    {
+      "file": "01-homepage-light.png",
+      "description": "Homepage, light theme"
+    },
+    {
+      "file": "02-new-project-page.png",
+      "description": "New project form with the Typst engine selected"
+    },
+    {
+      "file": "03-homepage-dark.png",
+      "description": "Homepage, dark theme"
+    },
+    {
+      "file": "04-editor-workspace-light.png",
+      "description": "Light workspace with source editor, navigator and saved fixture preview"
+    },
+    {
+      "file": "05-command-buttons-toolbar.png",
+      "description": "Command bar: save, build, layouts, panels, export and presentation"
+    },
+    {
+      "file": "06-ai-assistant-panel.png",
+      "description": "Offline fake AI provider: consent, request and proposed diff; not applied"
+    },
+    {
+      "file": "07-build-jobs-mock-output.png",
+      "description": "Successful Build all; mock output"
+    },
+    {
+      "file": "08-build-log-console.png",
+      "description": "Build log from the actual mock build"
+    },
+    {
+      "file": "09-problems-tab.png",
+      "description": "Problems and mock-builder diagnostics"
+    },
+    {
+      "file": "10-command-palette.png",
+      "description": "Command palette"
+    },
+    {
+      "file": "11-settings.png",
+      "description": "Settings dialog"
+    },
+    {
+      "file": "12-export-dialog.png",
+      "description": "PDF handout export options"
+    },
+    {
+      "file": "13-files-explorer.png",
+      "description": "Project files explorer"
+    },
+    {
+      "file": "14-editor-workspace-dark.png",
+      "description": "Editor workspace, dark theme"
+    },
+    {
+      "file": "15-present-preflight.png",
+      "description": "Presentation readiness and options"
+    },
+    {
+      "file": "16-presentation.png",
+      "description": "Running presentation with mock-built slide"
+    },
+    {
+      "file": "17-presenter-view.png",
+      "description": "Presenter monitor with current and next slides"
+    },
+    {
+      "file": "18-new-slide-layouts.png",
+      "description": "New text slide dialog and layout choices"
+    },
+    {
+      "file": "19-code-only.png",
+      "description": "Code-only editor layout"
+    },
+    {
+      "file": "20-preview-only.png",
+      "description": "Preview-only layout with mock output"
+    },
+    {
+      "file": "21-toolchain.png",
+      "description": "Detected local toolchain availability"
+    },
+    {
+      "file": "22-keyboard-shortcuts.png",
+      "description": "Keyboard shortcuts reference"
+    }
+  ]
+}

@@ -420,10 +420,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
 
   await Promise.all(
     screenshots.map(({ name, bytes }) =>
-      writeFile(
-        new URL(`../../docs/progress/screens/${name}`, import.meta.url),
-        bytes,
-      ),
+      writeFile(test.info().outputPath(name), bytes),
     ),
   )
 })

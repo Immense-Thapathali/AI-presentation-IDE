@@ -18,6 +18,7 @@
   "scripts": {
     "brand:generate": "python3 scripts/generate-kernova-brand-assets.py frontend/public",
     "dev": "node scripts/dev.mjs all",
+    "screenshots": "playwright test --config frontend/playwright.screenshots.config.ts",
     "dev:fe": "npm run dev --workspace @kernova-slides/frontend",
     "dev:be": "node scripts/dev.mjs backend",
     "desktop:dev": "node scripts/desktop-dev.mjs",
