@@ -144,6 +144,10 @@ The screenshot gallery and actual run report are saved in
 [`build-logs/`](./build-logs/README.md). Failures exit nonzero and retain a trace
 and failure screenshot in `frontend/test-results/screenshots/`.
 
+The [Refresh screenshots](./.github/workflows/screenshots.yml) workflow does
+this automatically after every merge to `main` and commits the updated
+`build-logs/`. You can also start it from the Actions tab.
+
 ### AI assistant
 
 The **AI assistant** panel proposes edits to the selected text slide (Beamer or

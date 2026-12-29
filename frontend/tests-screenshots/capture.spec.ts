@@ -1,5 +1,5 @@
 import { execFileSync } from 'node:child_process'
-import { copyFile, mkdir, writeFile } from 'node:fs/promises'
+import { copyFile, mkdir, rm, writeFile } from 'node:fs/promises'
 import path from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { expect, test, type Locator, type Page } from '@playwright/test'
@@ -300,6 +300,9 @@ Failures exit nonzero; Playwright saves a failure screenshot and trace in
 \`frontend/test-results/screenshots/\`. Ordinary tests keep their evidence under
 ignored \`test-results/\`, not this gallery. Review and commit refreshed artifacts
 when wanted; this command never commits or pushes.
+
+On GitHub, the [Refresh screenshots](../.github/workflows/screenshots.yml)
+workflow runs this after every merge to \`main\` and commits the result.
 `
   const index = `# Current app screenshots
 
@@ -339,6 +342,8 @@ ${screenshots.map(({ file, description }) => `| [${file}](./screenshots/${file})
 ${buildLines.join('\n')}
 \`\`\`
 `
+  // Drop images for views that are no longer captured.
+  await rm(path.join(output, 'screenshots'), { recursive: true, force: true })
   await mkdir(path.join(output, 'screenshots'), { recursive: true })
   for (const { file } of screenshots) {
     await copyFile(
