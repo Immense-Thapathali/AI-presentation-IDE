@@ -4,6 +4,13 @@ import {
   type ArtifactResolver,
   type BuildCheck,
 } from '../output/artifacts'
+import {
+  interactiveParameterDefaults,
+  interactiveParameterDeclarations,
+  type InteractiveParameterDeclarations,
+  type InteractiveCamera,
+  type InteractiveValues,
+} from './interactiveRuntime'
 
 export const PRESENT_ROUTE = '/present'
 export const PRESENTER_VIEW_ROUTE = '/presenter-view'
@@ -33,6 +40,9 @@ export type SlideDetails = {
   caption: string
   autoplay: boolean | null
   volume: number
+  interactiveParameters: InteractiveParameterDeclarations
+  interactiveValues: InteractiveValues
+  interactiveCamera?: InteractiveCamera
 }
 export type Deck = {
   id: string
@@ -50,6 +60,9 @@ export type Frame = {
   autoplay: boolean | null
   volume: number
   playbackReady?: boolean
+  interactiveParameters?: InteractiveParameterDeclarations
+  interactiveValues?: InteractiveValues
+  interactiveCamera?: InteractiveCamera
 }
 
 export type ViewState = {
@@ -156,6 +169,14 @@ export function parseSlideDetails(content: string): SlideDetails {
       >
       const playbackAutoplay: boolean | null =
         autoplay === true ? true : autoplay === false ? false : null
+      let interactiveParameters: InteractiveParameterDeclarations = {}
+      let interactiveValues: InteractiveValues = {}
+      try {
+        interactiveParameters = interactiveParameterDeclarations(content)
+        interactiveValues = interactiveParameterDefaults(interactiveParameters)
+      } catch {
+        // The interactive frame reports invalid parameter metadata as a diagnostic.
+      }
       return {
         notes: typeof notes === 'string' ? notes : '',
         caption: typeof caption === 'string' ? caption : '',
@@ -167,10 +188,19 @@ export function parseSlideDetails(content: string): SlideDetails {
           volume <= 1
             ? volume
             : 1,
+        interactiveParameters,
+        interactiveValues,
       }
     }
   } catch {
     // Missing or malformed metadata does not block built output.
   }
-  return { notes: '', caption: '', autoplay: null, volume: 1 }
+  return {
+    notes: '',
+    caption: '',
+    autoplay: null,
+    volume: 1,
+    interactiveParameters: {},
+    interactiveValues: {},
+  }
 }

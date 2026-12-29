@@ -16,6 +16,10 @@ import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js';
 import { McpServer } from '@modelcontextprotocol/sdk/server/mcp.js';
 import { createMcpContext } from '../.build/mcp/handlers.js';
 import { renderPreviewSchema } from '../.build/mcp/schemas.js';
+import {
+  interactivePreviewAvailable,
+  interactivePreviewFailure,
+} from '../.build/mcp/interactive-preview.js';
 import { hashInputs } from '../.build/core/hash-service.js';
 import { NodeProjectStore } from '../.build/core/node-project-store.mjs';
 process.env.KERNOVA_TRUST_ALL_PROJECTS = '1';
@@ -103,10 +107,165 @@ test('registered MCP tools match the contract', async (t) => {
   const contract = JSON.parse(await readFile(path.join(repositoryRoot, 'contract/mcp-tools.json'), 'utf8'));
   assert.deepEqual(names, [...contract.tools].sort());
   assert.deepEqual(contract.optionalTools, ['terminal_run']);
-  assert.equal(names.length, 33);
+  assert.equal(names.length, 34);
   const create = listed.tools.find((tool) => tool.name === 'create_slide').inputSchema;
   assert.deepEqual(create.required, contract.inputSchemas.create_slide.required);
   assert.deepEqual(create.properties, contract.inputSchemas.create_slide.properties);
+  const preview = listed.tools.find((tool) => tool.name === 'render_preview').inputSchema;
+  assert.deepEqual(preview.required, contract.inputSchemas.render_preview.required);
+  assert.deepEqual(preview.properties, contract.inputSchemas.render_preview.properties);
+});
+
+test('preflight_deck reports output readiness and interactive preview limits', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture, { builderMode: 'real' });
+  const created = await client.callTool({
+    name: 'create_slide',
+    arguments: { type: 'interactive', title: 'Canvas demo' },
+  });
+  assert.equal(created.isError, false);
+
+  const preflight = await client.callTool({
+    name: 'preflight_deck',
+    arguments: {},
+  });
+  assert.equal(preflight.isError, false);
+  assert.equal(preflight.structuredContent?.engine, 'beamer');
+  assert.equal(preflight.structuredContent?.builderMode, 'real');
+  assert.equal(preflight.structuredContent?.projectTrusted, true);
+  assert.equal(preflight.structuredContent?.realBuildReady, false);
+  assert.equal(
+    preflight.structuredContent?.interactivePreviewAvailable,
+    await interactivePreviewAvailable(),
+  );
+  const interactive = preflight.structuredContent?.slides.find(
+    (slide) => slide.id === created.structuredContent.slide.id,
+  );
+  assert.equal(interactive?.needsBuild, false);
+  assert.equal(interactive?.readyForPresentation, true);
+  assert.match(interactive?.limitation, /PDF uses fallback\.png/);
+  assert.doesNotMatch(JSON.stringify(preflight.structuredContent), /\/root\/|Users\\/);
+
+  if (!(await interactivePreviewAvailable())) {
+    const preview = await client.callTool({
+      name: 'render_preview',
+      arguments: { slideId: created.structuredContent.slide.id },
+    });
+    assert.equal(preview.isError, true);
+    assert.equal(preview.structuredContent?.error.code, 'PREVIEW_UNAVAILABLE');
+    assert.match(preview.structuredContent?.error.message, /Playwright Chromium runtime|run as root/);
+  }
+});
+
+test('interactive render_preview uses validated values and returns fallback with JavaScript errors', async (t) => {
+  if (!(await interactivePreviewAvailable())) {
+    const reason = interactivePreviewFailure() ?? 'A sandbox-capable Chromium runtime is unavailable.';
+    if (process.env.KERNOVA_REQUIRE_MCP_CHROMIUM === '1') assert.fail(reason);
+    t.skip(reason);
+    return;
+  }
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const created = await client.callTool({
+    name: 'create_slide',
+    arguments: {
+      type: 'interactive',
+      title: 'Preview wave',
+      parameters: {
+        amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+        color: { type: 'select', default: '#e74c3c', options: ['#e74c3c', '#3498db'] },
+      },
+    },
+  });
+  assert.equal(created.isError, false);
+  const slideId = created.structuredContent.slide.id;
+  const source = await client.callTool({
+    name: 'write_file',
+    arguments: {
+      path: `slides/${slideId}/slide.js`,
+      content: 'ctx.fillStyle = parameters.color; ctx.fillRect(0, 0, canvas.width, canvas.height);',
+    },
+  });
+  assert.equal(source.isError, false);
+  const preview = await client.callTool({
+    name: 'render_preview',
+    arguments: {
+      slideId,
+      parameters: { amplitude: 2, color: '#3498db' },
+    },
+  });
+  assert.equal(preview.isError, false, JSON.stringify(preview.structuredContent));
+  assert.equal(preview.structuredContent.type, 'interactive');
+  assert.equal(preview.structuredContent.parameters.amplitude, 2);
+  assert.equal(preview.structuredContent.parameters.color, '#3498db');
+  assert.deepEqual(preview.structuredContent.javascriptErrors, []);
+  assert.equal(preview.structuredContent.usedFallback, false);
+  assert.deepEqual(preview.structuredContent.dimensions, { width: 960, height: 540 });
+  const image = preview.content.find((item) => item.type === 'image');
+  assert.equal(image?.mimeType, 'image/png');
+  assert.deepEqual(
+    Buffer.from(image.data, 'base64').subarray(0, 8),
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  );
+
+  const invalidParameters = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId, parameters: { amplitude: 5 } },
+  });
+  assert.equal(invalidParameters.isError, true);
+  assert.equal(invalidParameters.structuredContent?.error.code, 'INVALID_REQUEST');
+  assert.throws(() => renderPreviewSchema.parse({
+    slideId,
+    parameters: Object.fromEntries(Array.from({ length: 65 }, (_, index) => [`p${index}`, index])),
+  }));
+
+  const demoPreview = await client.callTool({
+    name: 'render_preview',
+    arguments: {
+      slideId: '007-interactive-wave',
+      parameters: { amplitude: 1.1, frequency: 3, phase: 0.6 },
+    },
+  });
+  assert.equal(demoPreview.isError, false, JSON.stringify(demoPreview.structuredContent));
+  assert.equal(demoPreview.structuredContent.parameters.amplitude, 1.1);
+  assert.equal(demoPreview.structuredContent.parameters.frequency, 3);
+  assert.equal(demoPreview.structuredContent.parameters.phase, 0.6);
+  assert.deepEqual(demoPreview.structuredContent.javascriptErrors, []);
+  assert.equal(demoPreview.structuredContent.usedFallback, false);
+
+  const webglPreview = await client.callTool({
+    name: 'render_preview',
+    arguments: {
+      slideId: '008-interactive-wave-3d',
+      parameters: { amplitude: 1.2, frequency: 2.5, phase: -0.4 },
+    },
+  });
+  assert.equal(webglPreview.isError, false, JSON.stringify(webglPreview.structuredContent));
+  assert.deepEqual(webglPreview.structuredContent.javascriptErrors, []);
+  assert.equal(webglPreview.structuredContent.usedFallback, false);
+  assert.equal(webglPreview.structuredContent.parameters.amplitude, 1.2);
+  assert.equal(
+    webglPreview.content.find((item) => item.type === 'image')?.mimeType,
+    'image/png',
+  );
+
+  const brokenSource = await client.callTool({
+    name: 'write_file',
+    arguments: { path: `slides/${slideId}/slide.js`, content: "throw new Error('preview failure');" },
+  });
+  assert.equal(brokenSource.isError, false);
+  const failedPreview = await client.callTool({
+    name: 'render_preview',
+    arguments: { slideId },
+  });
+  assert.equal(failedPreview.isError, false);
+  assert.match(failedPreview.structuredContent.javascriptErrors[0], /preview failure/);
+  assert.equal(failedPreview.structuredContent.usedFallback, true);
+  assert.match(failedPreview.content.find((item) => item.type === 'text').text, /fallback\.png/);
+  assert.deepEqual(
+    Buffer.from(failedPreview.content.find((item) => item.type === 'image').data, 'base64').subarray(0, 8),
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+  );
 });
 
 test('MCP create_slide seeds a layout only for text slides', async (t) => {
@@ -439,7 +598,7 @@ test('stdio MCP smoke lists tools and reports project health', async (t) => {
   t.after(async () => client.close());
   assert.equal(client.getServerVersion()?.name, 'kernova-slides');
   const listed = await client.listTools();
-  assert.equal(listed.tools.length, 33);
+  assert.equal(listed.tools.length, 34);
   const health = await client.callTool({ name: 'project_health', arguments: {} });
   assert.equal(health.isError, false);
   assert.equal(health.structuredContent?.projectName, 'Electromagnetic Induction');

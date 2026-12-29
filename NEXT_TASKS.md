@@ -23,6 +23,7 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 **Goal:** drag, paste or pick an image and have it appear in the slide.
 
 **Current state**
+
 - `/api/files` reads and writes UTF-8 text only (`backend/src/server/app.ts`),
   and the server body limit is 2 MiB.
 - `ProjectStore.writeBinaryAtomic` already exists.
@@ -30,6 +31,7 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 - `.pos` packages already carry files under `assets/`.
 
 **Build**
+
 - [x] First confirm how real builds resolve `assets/` paths in each engine, for
       single-slide previews and full deck builds. Fix resolution if needed.
 - [x] Add an upload endpoint that writes to `assets/`, with its own size limit.
@@ -41,6 +43,7 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 - [x] Insert `\includegraphics` for Beamer or `image()` for Typst at the cursor.
 
 **Done when**
+
 - An imported image renders in a real build with both engines.
 - It survives a `.pos` save and reopen.
 - Tests cover oversized files, wrong types, name collisions and path traversal.
@@ -51,11 +54,13 @@ Out of scope for now: desktop packaging, PPTX export, real-time collaboration.
 Depends on task 1 only for image-related prompts.
 
 **Current state**
+
 - AI works only through external MCP agents (`backend/src/mcp/`).
 - `CheckpointService` in `backend/src/mcp/checkpoints.ts` can create, list and
   restore checkpoints. It is not exposed in the UI.
 
 **Build**
+
 - [x] Put a provider interface in the backend, starting with one provider and a
       fake one for tests. Ask the owner which provider to use before starting.
 - [x] Keep API keys in the backend only. Never put them in the project, `.pos`
@@ -69,6 +74,7 @@ Depends on task 1 only for image-related prompts.
 - [x] Add "Fix this error" to build problems.
 
 **Done when**
+
 - Edit, reject, accept and undo work on Beamer and Typst slides.
 - Unsaved editor changes are never lost.
 - Generated source is not run in real mode without user action.
@@ -81,6 +87,7 @@ Depends on task 1 only for image-related prompts.
 **Goal:** start a slide without writing boilerplate.
 
 **Build**
+
 - [x] Offer layouts in the new-slide flow: title and content, two-column,
       figure with caption, equation, theorem, code and section.
 - [x] Provide a Beamer and a Typst version of each.
@@ -88,6 +95,7 @@ Depends on task 1 only for image-related prompts.
 - [x] Use only packages already in the managed toolchain.
 
 **Done when**
+
 - Every layout compiles in both engines without overfull warnings in Beamer.
 - Blank slides are still available, and existing API clients still work.
 
@@ -99,12 +107,14 @@ Depends on task 1 only for image-related prompts.
 search setup was found.
 
 **Build**
+
 - [x] Find and replace in the current file.
 - [x] Autocomplete for common Beamer and Typst commands, and `assets/` paths.
 - [x] Project-wide text search that opens the matching file and line.
 - [x] Skip binaries, build output and `.slideforge/`; cap the result count.
 
 **Done when**
+
 - All three work from the keyboard and are listed in the shortcuts help.
 - New shortcuts do not clash with existing ones.
 
@@ -113,6 +123,7 @@ search setup was found.
 **Goal:** click the preview and jump to the matching source line.
 
 **Build**
+
 - [x] Beamer: use SyncTeX, and map wrapper-file lines back to `slide.tex`.
 - [x] Typst: investigate whether the pinned CLI exposes source positions. If it
       does not, ship Beamer alone and record the limitation here.
@@ -120,10 +131,12 @@ search setup was found.
 - [x] Hide or explain the action for mock builds and stale previews.
 
 **Done when**
+
 - Clicking text in a real Beamer preview opens the right file near the right line.
 - Clicking an unmapped area does nothing harmful.
 
 **Limitations**
+
 - Typst decks are not supported. Pinned Typst 0.15.1 has no source map for PDF
   output: `typst compile` has no such option, and introspection (`typst eval`)
   reports page positions of elements but no source file or line.
@@ -137,15 +150,17 @@ search setup was found.
 new deck engine.
 
 **Build**
+
 - [x] Store `slide.js`, `fallback.png`, and bounded number, boolean, and select
       declarations in the project format.
 - [x] Update Beamer/Typst contracts, REST and MCP slide creation, and both API
       clients.
 - [x] Preserve and validate interactive assets in `.pos` packages.
-- [x] Use the fallback image for previews and PDF export until sandboxed
-      execution is implemented.
+- [x] Use the fallback image for PDF export and when isolated rendering is
+      unavailable.
 
 **Done when**
+
 - Existing projects remain compatible and interactive slides round-trip
   through `.pos`.
 - Focused backend and frontend tests pass.
@@ -155,49 +170,79 @@ new deck engine.
 **Goal:** execute slide JavaScript without granting access to the parent app.
 
 **Build**
-- [ ] Use an iframe with `sandbox="allow-scripts"` and never
+
+- [x] Use an iframe with `sandbox="allow-scripts"` and never
       `allow-same-origin`; enforce a CSP that blocks network access.
-- [ ] Send validated parameters with `postMessage` and surface JavaScript
+- [x] Send validated parameters with `postMessage` and surface JavaScript
       errors in diagnostics.
-- [ ] Allow a frozen or crashed slide to be reset.
-- [ ] Verify isolation and recovery in browser and Electron.
+- [x] Allow a frozen or crashed slide to be reset; run user code in a dedicated
+      worker so synchronous loops cannot block the app renderer.
+- [x] Verify sandbox isolation, blocked network access, diagnostics, and freeze
+      recovery in Chromium browser E2E tests.
+- [ ] Verify isolation and recovery in Electron.
+
+**Validation limitation**
+
+- The Electron smoke test is implemented, but this Linux session runs as root.
+  Electron refuses to launch with its sandbox enabled; disabling the sandbox
+  would invalidate the security check, so Electron behavior remains unverified.
 
 ## [ ] 8. Interactive controls and presenter sync
 
 **Goal:** generate slide controls from declared parameters.
 
 **Build**
-- [ ] Generate number, boolean, and select controls with validated defaults.
-- [ ] Synchronize parameter changes to presenter and audience windows.
-- [ ] Keep fallback PNGs as the PDF representation.
 
-## [ ] 9. Interactive MCP operations
+- [x] Generate bounded number, boolean, and select controls from validated
+      declarations.
+- [x] Synchronize presenter control changes to the audience and presenter
+      interactive canvases.
+- [x] Keep fallback PNGs as the PDF representation.
+
+Parameter edits are per-presentation session values; saved declaration defaults
+remain unchanged.
+
+## [x] 9. Interactive MCP operations
 
 **Goal:** support preflight and interactive preview through MCP.
 
 **Build**
-- [ ] Add `preflight_deck`.
-- [ ] Extend `render_preview` to run interactive slides at parameter values
-      and return JavaScript errors.
-- [ ] Do not add a headless-browser dependency without owner approval.
 
-## [ ] 10. Interactive demos
+- [x] Add `preflight_deck` with project trust, toolchain, and per-slide
+      readiness reporting.
+- [x] Reuse the existing `export_pdf` MCP tool; interactive slides retain their
+      fallback PNG in PDF output.
+- [x] Extend `render_preview` to run interactive slides at validated parameter
+      values and return JavaScript errors or the fallback PNG on runtime errors.
+- [x] Use sandboxed Playwright Chromium with network-blocking context routing;
+      the Node 22 CI job installs Chromium and verifies a real preview.
+- [ ] Keep Electron isolation and recovery testing in task 7; Electron remains
+      unverified in this Linux root session.
+
+## [x] 10. Interactive demos
 
 **Goal:** provide a 2D wave example using amplitude, frequency, and phase.
 
 **Build**
-- [ ] Add one demo interactive slide and focused coverage.
+
+- [x] Add an interactive 2D wave to the default demo deck with amplitude,
+      frequency, and phase controls, a static PNG fallback, and coverage for
+      fixture validity, MCP rendering, and PDF deck assembly.
 
 ## [ ] 11. Three.js interactive slides
 
 **Goal:** add local, network-independent 3D support after steps 6–10.
 
 **Build**
-- [ ] Bundle the approved Three.js dependency locally and support WebGL.
-- [ ] Add orbit/zoom, touch controls, reset view, and audience camera sync.
-- [ ] Pause off-screen rendering and free GPU resources on slide exit.
-- [ ] Use the fallback PNG when WebGL is unavailable and in PDF export.
-- [ ] Add a 3D wave demo with amplitude, frequency, and phase.
+
+- [x] Bundle the approved Three.js dependency locally and support WebGL.
+- [x] Add mouse/touch orbit and zoom, reset view, and audience camera sync.
+- [x] Pause off-screen animation-frame callbacks and free GPU resources on exit.
+- [x] Use the fallback PNG when WebGL is unavailable and in PDF export.
+- [x] Add a 3D wave demo with amplitude, frequency, and phase.
+
+**Validation limitation:** Electron isolation and recovery remain unverified in
+this Linux root session; see task 7.
 
 ## After these tasks
 

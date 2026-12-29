@@ -4,6 +4,7 @@ import type {
   DeckEngine,
   DeckSection,
   InteractiveParameter,
+  InteractiveRenderer,
   LatexCompiler,
   ProjectManifest,
   SlideDepth,
@@ -193,7 +194,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   const allowedKeys = value.type === 'text'
     ? [...commonKeys, 'source', 'override']
     : value.type === 'interactive'
-      ? [...commonKeys, 'script', 'fallback', 'parameters']
+      ? [...commonKeys, 'script', 'fallback', 'parameters', 'renderer']
       : [
       ...commonKeys,
       'scene',
@@ -286,11 +287,15 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
   }
 
   if (value.type === 'interactive') {
+    const renderer = value.renderer;
+    const validRenderer: InteractiveRenderer | undefined =
+      renderer === 'canvas' || renderer === 'webgl' ? renderer : undefined;
     if (
       typeof value.script !== 'string' ||
       typeof value.fallback !== 'string' ||
       !isRecord(value.parameters) ||
-      Object.keys(value.parameters).length > 64
+      Object.keys(value.parameters).length > 64 ||
+      renderer !== undefined && validRenderer === undefined
     ) {
       throw new ProjectError('INVALID_SLIDE', `Interactive slide ${id} needs script, fallback, and parameter declarations.`);
     }
@@ -373,6 +378,7 @@ export function parseSlideMetadata(contents: string, expectedId: string): SlideM
       script,
       fallback,
       parameters,
+      ...(validRenderer === undefined ? {} : { renderer: validRenderer }),
     };
   }
 

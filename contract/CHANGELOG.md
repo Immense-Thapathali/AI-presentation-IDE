@@ -1,5 +1,34 @@
 # Contract changelog
 
+## 1.15.0 — local WebGL interactive slides
+
+- Add optional interactive slide `renderer` metadata (`canvas` by default,
+  `webgl` for the locally bundled Three.js runtime).
+- Specify camera synchronization, off-screen animation pause, WebGL fallback,
+  and worker cleanup behavior without changing the slide type or deck engines.
+
+## 1.14.0 — sandboxed interactive MCP preview
+
+- Extend MCP `render_preview` with validated parameter overrides for
+  interactive slides.
+- Interactive preview uses a local Playwright Chromium runtime, a script-only
+  opaque iframe, network-blocking CSP, bounded execution, and the project's
+  fallback PNG when runtime errors occur.
+
+## 1.13.0 — MCP deck preflight
+
+- Add read-only `preflight_deck` to report project trust, toolchain readiness,
+  slide output status, and presentation/export limitations.
+- List the existing `create_deck` and `export_pdf` tools in the MCP contract.
+- Document that interactive JavaScript preview is unavailable in MCP until an
+  approved isolated browser runtime is provided; PDF export continues to use
+  the slide's fallback PNG.
+
+## 1.12.0 — interactive runtime diagnostics
+
+- Add `interactive` to diagnostic sources for JavaScript errors reported by
+  sandboxed interactive slides. Existing diagnostic sources are unchanged.
+
 ## 1.11.0 — interactive slide project format
 
 - Add engine-independent `interactive` slides with `slide.js`, `fallback.png`,
