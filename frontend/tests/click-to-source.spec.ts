@@ -8,8 +8,13 @@ test('clicking a mock PDF preview explains that click-to-source is unavailable',
   const preview = page.getByRole('img', { name: /Magnetic Flux.*, page/ })
   // The mock project may not have a saved build for this slide yet.
   const build = page.getByRole('button', { name: 'Build slide' })
-  await expect(preview.or(build)).toBeVisible()
-  if (await build.isVisible()) await build.click()
+  await expect
+    .poll(async () => (await preview.isVisible()) || (await build.isVisible()))
+    .toBe(true)
+  if (!(await preview.isVisible())) {
+    await build.click()
+    await expect(preview).toBeVisible()
+  }
   await preview.click()
   await expect(
     page.getByRole('status').filter({
