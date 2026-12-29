@@ -44,7 +44,7 @@ on:
   workflow_dispatch:
     inputs:
       macos_15_arm_only:
-        description: Verify only Apple silicon on macOS 15 when macos-latest is unavailable
+        description: Verify only Apple silicon on macOS 15
         type: boolean
         default: false
 
@@ -61,7 +61,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        os: ${{ fromJSON(inputs.macos_15_arm_only && '["macos-15"]' || '["windows-latest","ubuntu-latest","macos-latest","macos-15-intel"]') }}
+        os: ${{ fromJSON(inputs.macos_15_arm_only && '["macos-15"]' || '["windows-latest","ubuntu-latest","macos-15","macos-15-intel"]') }}
     runs-on: ${{ matrix.os }}
     timeout-minutes: 120
     steps:

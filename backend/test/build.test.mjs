@@ -49,6 +49,9 @@ function isRunning(pid) {
   }
 }
 
+// Cold-cache real builds can exceed two minutes on hosted Intel Macs.
+const REAL_BUILD_TIMEOUT_MS = 300_000;
+
 async function waitForJob(app, id, timeoutMs = 20_000) {
   const deadline = Date.now() + timeoutMs;
   while (Date.now() < deadline) {
@@ -162,12 +165,12 @@ test('real Beamer and Typst compile an uploaded PNG in previews and full decks',
       : `== Imported asset\n#image("/${assetPath}")\n`;
     await writeFile(path.join(projectPath, 'slides', slideId, getEngine(engine).sourceFilename), source);
     const single = await startBuild(app, { scope: 'slide', slideId });
-    const result = await waitForJob(app, single.id, 120_000);
+    const result = await waitForJob(app, single.id, REAL_BUILD_TIMEOUT_MS);
     assert.equal(result.status, 'succeeded', JSON.stringify(result));
     const preview = await app.inject(`/artifacts/${slideId}/build/slide.pdf`);
     assert.equal(preview.statusCode, 200, preview.body);
     const deck = await startBuild(app, { scope: 'all', force: true });
-    const all = await waitForJob(app, deck.id, 120_000);
+    const all = await waitForJob(app, deck.id, REAL_BUILD_TIMEOUT_MS);
     assert.equal(all.status, 'succeeded', JSON.stringify(all));
     assert.equal((await PDFDocument.load(await readFile(path.join(projectPath, 'build/deck.pdf')))).getPageCount(), 1);
   }
@@ -289,11 +292,11 @@ test('explicit real mode builds trusted LaTeX figures and Manim sources from an 
   };
 
   const titleBuild = await startBuild(app, { scope: 'slide', slideId: '001-title' });
-  const titleJob = await waitForJob(app, titleBuild.id, 120_000);
+  const titleJob = await waitForJob(app, titleBuild.id, REAL_BUILD_TIMEOUT_MS);
   assert.equal(titleJob.status, 'succeeded', JSON.stringify(titleJob));
 
   const tikzBuild = await startBuild(app, { scope: 'slide', slideId: '002-magnetic-flux' });
-  const tikzJob = await waitForJob(app, tikzBuild.id, 120_000);
+  const tikzJob = await waitForJob(app, tikzBuild.id, REAL_BUILD_TIMEOUT_MS);
   const tikzDiagnostics = await app.inject({
     method: 'GET',
     url: '/api/diagnostics?slideId=002-magnetic-flux',
@@ -305,7 +308,7 @@ test('explicit real mode builds trusted LaTeX figures and Manim sources from an 
   assert.ok((await artifact('002-magnetic-flux/build/figures/flux.pdf')).subarray(0, 4).equals(Buffer.from('%PDF')));
 
   const pythonFigureBuild = await startBuild(app, { scope: 'slide', slideId: '003-faradays-law' });
-  const pythonFigureJob = await waitForJob(app, pythonFigureBuild.id, 120_000);
+  const pythonFigureJob = await waitForJob(app, pythonFigureBuild.id, REAL_BUILD_TIMEOUT_MS);
   const pythonFigureDiagnostics = await app.inject({
     method: 'GET',
     url: '/api/diagnostics?slideId=003-faradays-law',
@@ -324,7 +327,7 @@ test('explicit real mode builds trusted LaTeX figures and Manim sources from an 
     payload: { quality: 'low' },
   });
   assert.equal(renderResponse.statusCode, 202, renderResponse.body);
-  const renderJob = await waitForJob(app, renderResponse.json().id, 120_000);
+  const renderJob = await waitForJob(app, renderResponse.json().id, REAL_BUILD_TIMEOUT_MS);
   assert.equal(renderJob.status, 'succeeded', JSON.stringify(renderJob));
   const video = await artifact('004-coil-demo/build/scene.low.mp4');
   assert.ok(video.subarray(4, 8).equals(Buffer.from('ftyp')));
