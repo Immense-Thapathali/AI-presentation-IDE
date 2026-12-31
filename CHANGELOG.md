@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Run the Electron smoke test in CI on Linux with Electron's sandbox enabled,
+  covering interactive slide isolation, network blocking, and freeze recovery.
+  Fix a race in the test that lost its key press before the presenter was ready.
 - Add an engine-independent interactive slide foundation with editable JavaScript,
   a validated PNG fallback, bounded typed parameters, Beamer/Typst contract and
   API support, and `.pos` preservation. Interactive slides use the fallback for
