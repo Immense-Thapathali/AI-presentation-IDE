@@ -27,6 +27,7 @@
 .ai-panel h2 {
   margin: 0;
   font-size: var(--font-size-md);
+  font-weight: 600;
 }
 .ai-body {
   flex: 1;
@@ -97,7 +98,7 @@
   display: block;
 }
 .ai-diff span[data-kind='add'] {
-  background: color-mix(in srgb, var(--success) 18%, transparent);
+  background: color-mix(in srgb, var(--accent) 18%, transparent);
 }
 .ai-diff span[data-kind='remove'] {
   background: color-mix(in srgb, var(--danger) 18%, transparent);

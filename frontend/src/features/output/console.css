@@ -96,8 +96,9 @@
 }
 
 .console-empty {
-  display: flex;
-  justify-content: center;
+  display: grid;
+  min-height: calc(100% - 44px);
+  place-items: center;
   padding: var(--space-3);
 }
 .console-empty .empty-state {
@@ -281,9 +282,6 @@
 }
 .console-job progress::-moz-progress-bar {
   background: var(--accent);
-}
-.console-job[data-status='succeeded'] progress::-webkit-progress-value {
-  background: var(--verified);
 }
 .console-job[data-status='failed'] progress::-webkit-progress-value {
   background: var(--error);

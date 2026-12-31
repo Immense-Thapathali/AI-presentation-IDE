@@ -1,10 +1,10 @@
 import { lazy, Suspense, useCallback, useEffect, useRef, useState } from 'react'
 import {
-  Code,
-  Columns2,
+  BetweenHorizontalStart,
+  Copy,
   Download,
-  Eye,
   Hammer,
+  ImagePlus,
   Layers,
   Moon,
   FolderOpen,
@@ -14,7 +14,9 @@ import {
   Search,
   Settings,
   Sparkles,
+  SquarePlus,
   Sun,
+  Trash2,
   TriangleAlert,
 } from 'lucide-react'
 import {
@@ -37,6 +39,7 @@ import {
 } from '../api'
 import { useWorkspace } from '../hooks/useWorkspace'
 import { navigate } from '../routing'
+import { RibbonButton, RibbonGroup, ViewSwitch } from './Ribbon'
 import {
   Badge,
   BrandMark,
@@ -100,41 +103,18 @@ const statusText: Record<SlideSummary['status'], string> = {
   failed: 'Failed',
 }
 
-const viewOptions = [
-  { value: 'split', label: 'Split', name: 'Split', Icon: Columns2 },
-  { value: 'code', label: 'Code', name: 'Code only', Icon: Code },
-  { value: 'preview', label: 'Preview', name: 'Preview only', Icon: Eye },
-] as const
-
-function ViewSwitch({
-  value,
-  onChange,
-}: {
-  value: ViewPreset
-  onChange: (value: ViewPreset) => void
-}) {
+function WorkspaceSkeleton() {
   return (
-    <div className="view-switch" role="radiogroup" aria-label="View preset">
-      {viewOptions.map(({ value: option, label, name, Icon }) => (
-        <Tooltip key={option} label={name} side="bottom">
-          {(description) => (
-            <label className="view-option">
-              <input
-                type="radio"
-                name="view-preset"
-                aria-label={name}
-                checked={value === option}
-                onChange={() => onChange(option)}
-                {...description}
-              />
-              <Icon size={14} aria-hidden="true" />
-              <span className="view-label" aria-hidden="true">
-                {label}
-              </span>
-            </label>
-          )}
-        </Tooltip>
-      ))}
+    <div className="workspace-skeleton" role="status">
+      <span className="sr-only">Loading project…</span>
+      <div className="workspace-skeleton-rail" aria-hidden="true">
+        <Skeleton />
+        <Skeleton />
+        <Skeleton />
+      </div>
+      <div className="workspace-skeleton-stage" aria-hidden="true">
+        <Skeleton />
+      </div>
     </div>
   )
 }
@@ -371,6 +351,8 @@ export function Workspace() {
   const activeBuffer = source.activePath
     ? source.buffers[source.activePath]
     : undefined
+  const canInsertImage =
+    !loading && view !== 'preview' && !!imageSource(source.activePath)
   const canInsertSnippet =
     !!project &&
     !loading &&
@@ -843,109 +825,64 @@ export function Workspace() {
           </span>
         </div>
         <nav aria-label="Workspace controls" className="studio-actions">
-          {apiMode === 'live' && (
-            <div className="action-group">
-              {window.paperOSDocuments && (
-                <IconButton
-                  label="Open .pos"
-                  disabled={loading || !!documentBusy}
-                  onClick={() => void openDocument()}
-                >
-                  <FolderOpen size={15} aria-hidden="true" />
-                </IconButton>
-              )}
-              <Button
-                disabled={!project || loading || !!documentBusy}
-                onClick={() => saveDocument()}
-              >
-                <Save size={15} aria-hidden="true" />
-                {document?.path ? 'Save' : 'Save .pos'}
-              </Button>
-              {document?.path && (
+          <div className="topbar-utilities">
+            {apiMode === 'live' && (
+              <div className="action-group document-actions">
+                {window.paperOSDocuments && (
+                  <Button
+                    tone="ghost"
+                    aria-label="Open .pos"
+                    disabled={loading || !!documentBusy}
+                    onClick={() => void openDocument()}
+                  >
+                    <FolderOpen size={15} aria-hidden="true" />
+                    Open
+                  </Button>
+                )}
                 <Button
                   tone="ghost"
-                  disabled={loading || !!documentBusy}
-                  onClick={() => saveDocument(true)}
+                  disabled={!project || loading || !!documentBusy}
+                  onClick={() => saveDocument()}
                 >
-                  Save As
+                  <Save size={15} aria-hidden="true" />
+                  {document?.path ? 'Save' : 'Save .pos'}
                 </Button>
-              )}
-            </div>
-          )}
-          <div className="action-group">
+                {document?.path && (
+                  <Button
+                    tone="ghost"
+                    disabled={loading || !!documentBusy}
+                    onClick={() => saveDocument(true)}
+                  >
+                    Save As
+                  </Button>
+                )}
+              </div>
+            )}
             <Tooltip
-              label={`Build the selected slide (${modKey}+Enter)`}
+              label={`Command palette (${modKey}+K)`}
               side="bottom"
+              align="end"
             >
               {(description) => (
-                <Button
-                  className="build-slide"
-                  disabled={
-                    !selectedId ||
-                    selected?.videoSource === 'imported' ||
-                    busy ||
-                    buildUnavailable
-                  }
-                  onClick={() => build(selectedId)}
-                  aria-label="Build slide"
+                <button
+                  type="button"
+                  className="palette-launcher"
+                  aria-label="Command palette"
+                  onClick={() => setDialog('palette')}
                   {...description}
                 >
-                  <Hammer size={14} aria-hidden="true" />
-                  Build slide
-                  <span className="shortcut-hint" aria-hidden="true">
-                    <Kbd>{modKey === '⌘' ? '⌘↵' : 'Ctrl ↵'}</Kbd>
+                  <Search size={15} aria-hidden="true" />
+                  <span className="palette-launcher-label" aria-hidden="true">
+                    Command palette
+                    <Kbd>{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</Kbd>
                   </span>
-                </Button>
-              )}
-            </Tooltip>
-            <Button
-              tone="ghost"
-              disabled={
-                !project || !project.slides.length || busy || buildUnavailable
-              }
-              onClick={() => build(null)}
-            >
-              <Layers size={14} aria-hidden="true" />
-              Build all
-            </Button>
-          </div>
-          <span className="topbar-divider" aria-hidden="true" />
-          <ViewSwitch value={view} onChange={setView} />
-          <span className="topbar-divider" aria-hidden="true" />
-          <div className="action-group">
-            <Tooltip label="AI assistant" side="bottom">
-              {(description) => (
-                <IconButton
-                  label="AI assistant"
-                  title=""
-                  aria-pressed={aiOpen}
-                  disabled={!project}
-                  onClick={toggleAi}
-                  {...description}
-                >
-                  <Sparkles size={16} aria-hidden="true" />
-                </IconButton>
-              )}
-            </Tooltip>
-            <Tooltip
-              label={consoleOpen ? 'Hide console' : 'Show console'}
-              side="bottom"
-            >
-              {(description) => (
-                <IconButton
-                  label="Console"
-                  title=""
-                  aria-pressed={consoleOpen}
-                  onClick={toggleConsole}
-                  {...description}
-                >
-                  <PanelBottom size={16} aria-hidden="true" />
-                </IconButton>
+                </button>
               )}
             </Tooltip>
             <Tooltip
               label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
               side="bottom"
+              align="end"
             >
               {(description) => (
                 <IconButton
@@ -962,20 +899,7 @@ export function Workspace() {
                 </IconButton>
               )}
             </Tooltip>
-            <Tooltip label="Export PDF handout" side="bottom">
-              {(description) => (
-                <IconButton
-                  label="Export"
-                  title=""
-                  onClick={() => setDialog('export')}
-                  disabled={!project || buildUnavailable}
-                  {...description}
-                >
-                  <Download size={16} aria-hidden="true" />
-                </IconButton>
-              )}
-            </Tooltip>
-            <Tooltip label="Settings" side="bottom">
+            <Tooltip label="Settings" side="bottom" align="end">
               {(description) => (
                 <IconButton
                   label="Settings"
@@ -987,32 +911,122 @@ export function Workspace() {
                 </IconButton>
               )}
             </Tooltip>
-            <Tooltip label={`Command palette (${modKey}+K)`} side="bottom">
-              {(description) => (
-                <IconButton
-                  className="palette-launcher"
-                  label="Command palette"
-                  title=""
-                  onClick={() => setDialog('palette')}
-                  {...description}
-                >
-                  <Search size={15} aria-hidden="true" />
-                  <span className="shortcut-hint" aria-hidden="true">
-                    <Kbd>{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</Kbd>
-                  </span>
-                </IconButton>
-              )}
-            </Tooltip>
           </div>
-          <Button
-            className="present-button"
-            tone="primary"
-            onClick={openPresentation}
-            disabled={!project}
-          >
-            <Play size={13} fill="currentColor" aria-hidden="true" />
-            Present
-          </Button>
+          <div className="ribbon">
+            <RibbonGroup label="Slides">
+              <RibbonButton
+                icon={SquarePlus}
+                label="New slide"
+                tip="New text slide"
+                disabled={!project || loading}
+                onClick={() => setCreating('text')}
+              />
+              <RibbonButton
+                icon={Copy}
+                label="Duplicate"
+                name="Duplicate slide"
+                tip="Duplicate the selected slide"
+                disabled={!selected}
+                onClick={() =>
+                  selected && void source.duplicateSlide(selected.id)
+                }
+              />
+              <RibbonButton
+                icon={Trash2}
+                label="Delete"
+                name="Delete slide"
+                tip="Delete the selected slide"
+                disabled={!selected}
+                onClick={() => setDeleting(selected ?? null)}
+              />
+            </RibbonGroup>
+            <RibbonGroup label="Insert">
+              <RibbonButton
+                icon={BetweenHorizontalStart}
+                label="Snippet"
+                name="Insert snippet"
+                tip={
+                  canInsertSnippet
+                    ? 'Insert slide source at the cursor'
+                    : 'Open a slide source file to insert a snippet'
+                }
+                disabled={!canInsertSnippet}
+                onClick={() => setSnippetOpen(true)}
+              />
+              <RibbonButton
+                icon={ImagePlus}
+                label="Image"
+                name="Insert image"
+                tip={
+                  canInsertImage
+                    ? 'Insert an image at the cursor'
+                    : 'Open a slide source file to insert an image'
+                }
+                disabled={!canInsertImage}
+                onClick={pickImage}
+              />
+            </RibbonGroup>
+            <RibbonGroup label="Build">
+              <RibbonButton
+                icon={Hammer}
+                label="Build slide"
+                tip={`Build the selected slide (${modKey}+Enter)`}
+                disabled={
+                  !selectedId ||
+                  selected?.videoSource === 'imported' ||
+                  busy ||
+                  buildUnavailable
+                }
+                onClick={() => build(selectedId)}
+              />
+              <RibbonButton
+                icon={Layers}
+                label="Build all"
+                tip="Build every slide in the deck"
+                disabled={
+                  !project || !project.slides.length || busy || buildUnavailable
+                }
+                onClick={() => build(null)}
+              />
+            </RibbonGroup>
+            <ViewSwitch value={view} onChange={setView} />
+            <RibbonGroup label="Panels">
+              <RibbonButton
+                icon={PanelBottom}
+                label="Console"
+                tip={consoleOpen ? 'Hide console' : 'Show console'}
+                aria-pressed={consoleOpen}
+                onClick={toggleConsole}
+              />
+              <RibbonButton
+                icon={Sparkles}
+                label="Assistant"
+                name="AI assistant"
+                tip="AI assistant"
+                aria-pressed={aiOpen}
+                disabled={!project}
+                onClick={toggleAi}
+              />
+            </RibbonGroup>
+            <RibbonGroup label="Present" className="ribbon-group-end">
+              <RibbonButton
+                icon={Download}
+                label="Export"
+                tip="Export PDF handout"
+                disabled={!project || buildUnavailable}
+                onClick={() => setDialog('export')}
+              />
+              <RibbonButton
+                icon={Play}
+                label="Present"
+                tip="Check the deck and start presenting"
+                primary
+                className="present-button"
+                disabled={!project}
+                onClick={openPresentation}
+              />
+            </RibbonGroup>
+          </div>
         </nav>
       </header>
       {documentBusy && (
@@ -1077,10 +1091,11 @@ export function Workspace() {
           <div className="studio-main-row">
             <main className="workspace studio-workspace" aria-label="Workspace">
               {loading ? (
-                <Skeleton />
+                <WorkspaceSkeleton />
               ) : (
                 <SplitPane
                   key={view}
+                  storageId="slideforge.layout.panes"
                   left={
                     <SourceExplorer
                       creating={creating}
@@ -1204,8 +1219,7 @@ export function Workspace() {
             id: 'insert-image',
             title: 'Insert image',
             group: 'Source',
-            disabled:
-              loading || view === 'preview' || !imageSource(source.activePath),
+            disabled: !canInsertImage,
             disabledReason:
               'Open a Beamer or Typst source file to insert an image.',
             run: pickImage,

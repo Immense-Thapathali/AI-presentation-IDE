@@ -554,7 +554,6 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
             Autosave
           </label>
           <Button
-            tone="primary"
             size="small"
             title="Save (Ctrl/⌘+S)"
             disabled={!isDirty(active) || active?.saving || !!conflict}

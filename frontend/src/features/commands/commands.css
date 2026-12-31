@@ -6,7 +6,6 @@
   justify-content: center;
   padding: var(--space-4);
   background: var(--bg-overlay);
-  backdrop-filter: blur(6px);
   animation: cmd-fade 140ms ease-out;
 }
 .cmd-scrim-center {
@@ -65,8 +64,6 @@
   color: var(--text-3);
   font-size: var(--font-size-xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 .cmd-choice {
   display: grid;
@@ -152,7 +149,7 @@ div.cmd-status:not(:has(p)) {
   font-size: var(--font-size-sm);
 }
 .cmd-body .cmd-ok {
-  color: var(--verified);
+  color: var(--text-1);
 }
 
 /* Palette */

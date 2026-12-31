@@ -61,6 +61,11 @@ What I kept: warm-neutral paper light theme, graphite dark theme, a slide-naviga
 
 ## 2. Color system
 
+> **Update:** the neutrals are now cool rather than warm, and the workspace uses
+> a ribbon. `src/styles/tokens.css` is the source of truth for color values; the
+> hex values and ratios in the tables below and in the appendix predate that
+> change. The rules of meaning in 2.1 still apply.
+
 All contrast figures below were **computed in this session** with the WCAG 2.x relative-luminance formula. They validate the numbers, not the _feel_; the palette still needs on-device review (see §11).
 
 ### 2.1 Rules of meaning
@@ -295,11 +300,12 @@ Presentation-first, output-centered. The slide navigation and built output stay 
 
 | Region           | Default size           | Behavior                                                                  |
 | ---------------- | ---------------------- | ------------------------------------------------------------------------- |
-| Top bar          | 56 px                  | Kernova Slides identity, project title, build and presentation actions    |
+| Title row        | 44 px                  | Kernova Slides identity, project title, command palette, theme, settings  |
+| Ribbon           | 79 px, 45 px compact   | Slides, Insert, Build, View, Panels and Present groups; icons at ≤1040 px |
 | Slide navigation | 320 px (resizable)     | Ordered slide list and project files                                      |
 | Output stage     | Flexible, min 360 px   | Shows the built slide artifact without reader controls or source overlays |
 | Build panel      | Collapsed or resizable | Build log, Problems, Jobs and Toolchain; can be hidden and reopened       |
-| Status bar       | 27 px                  | Connection state, aspect ratio and command access                         |
+| Status bar       | 28 px                  | Connection state, aspect ratio and command access                         |
 
 **Responsive behavior (window width):**
 

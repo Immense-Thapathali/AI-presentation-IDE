@@ -9,7 +9,13 @@ import {
   type ReactNode,
 } from 'react'
 import { ChevronDown, Inbox, Info, X } from 'lucide-react'
-import { Group, Panel, Separator } from 'react-resizable-panels'
+import {
+  Group,
+  Panel,
+  Separator,
+  useDefaultLayout,
+  type Layout,
+} from 'react-resizable-panels'
 
 interface ButtonProps extends ButtonHTMLAttributes<HTMLButtonElement> {
   tone?: 'primary' | 'secondary' | 'ghost' | 'danger'
@@ -394,24 +400,66 @@ export function EmptyState({
   )
 }
 
+const paneStorage = {
+  getItem(key: string) {
+    try {
+      return localStorage.getItem(key)
+    } catch {
+      return null
+    }
+  },
+  setItem(key: string, value: string) {
+    try {
+      localStorage.setItem(key, value)
+    } catch {
+      /* quota or privacy mode: the layout lasts until reload */
+    }
+  },
+}
+const noStorage = { getItem: () => null, setItem: () => {} }
+
+/** The library only checks that saved values are finite numbers. */
+function savedLayoutOr(fallback: Layout, saved: Layout | undefined): Layout {
+  const ids = Object.keys(fallback)
+  if (
+    !saved ||
+    Object.keys(saved).length !== ids.length ||
+    !ids.every((id) => saved[id] > 0)
+  )
+    return fallback
+  const total = ids.reduce((sum, id) => sum + saved[id], 0)
+  return Math.abs(total - 100) < 1 ? saved : fallback
+}
+
+const twoPanes: Layout = { slides: 22, editor: 78 }
+const threePanes: Layout = { slides: 22, editor: 43, inspector: 35 }
+
 export function SplitPane({
   left,
   middle,
   right,
+  storageId,
 }: {
   left: ReactNode
   middle: ReactNode
   right?: ReactNode
+  /** Remembers pane widths across reloads, separately per pane count. */
+  storageId?: string
 }) {
+  const fallback = right === undefined ? twoPanes : threePanes
+  const saved = useDefaultLayout({
+    id: storageId ?? 'unsaved',
+    panelIds: Object.keys(fallback),
+    storage: storageId ? paneStorage : noStorage,
+    // Fitting a narrow window must not replace the widths the user chose.
+    onlySaveAfterUserInteractions: true,
+  })
   return (
     <Group
       className="resizable-workspace"
       orientation="horizontal"
-      defaultLayout={
-        right === undefined
-          ? { slides: 22, editor: 78 }
-          : { slides: 22, editor: 43, inspector: 35 }
-      }
+      defaultLayout={savedLayoutOr(fallback, saved.defaultLayout)}
+      onLayoutChanged={saved.onLayoutChanged}
     >
       <Panel id="slides" minSize={280} className="resizable-panel">
         {left}

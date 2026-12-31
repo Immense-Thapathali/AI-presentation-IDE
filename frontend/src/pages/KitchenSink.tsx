@@ -26,7 +26,7 @@ const swatches = [
   '--border-strong',
   '--accent-solid',
   '--accent',
-  '--success',
+  '--verified',
   '--warning',
   '--danger',
   '--info',
