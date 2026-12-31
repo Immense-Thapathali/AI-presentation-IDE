@@ -1,12 +1,14 @@
 .output-preview,
 .pdf-frame {
   --stage-shadow:
-    0 1px 2px rgb(0 0 0 / 22%), 0 14px 36px -10px rgb(0 0 0 / 48%);
+    0 0 0 1px rgb(0 0 0 / 30%), 0 2px 4px rgb(0 0 0 / 28%),
+    0 12px 28px -8px rgb(0 0 0 / 50%);
 }
 [data-theme='paper'] .output-preview,
 [data-theme='paper'] .pdf-frame {
   --stage-shadow:
-    0 1px 2px rgb(20 22 20 / 8%), 0 14px 34px -12px rgb(20 22 20 / 24%);
+    0 0 0 1px rgb(20 22 40 / 9%), 0 2px 4px rgb(20 22 40 / 8%),
+    0 12px 28px -10px rgb(20 22 40 / 24%);
 }
 
 .output-preview {
@@ -19,7 +21,7 @@
 }
 .output-header {
   display: flex;
-  min-height: 36px;
+  min-height: 40px;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
@@ -43,7 +45,6 @@
 }
 .output-header .badge {
   border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
-  border-radius: var(--radius-pill);
 }
 
 .output-body {
@@ -61,12 +62,16 @@
 }
 .output-placeholder {
   display: flex;
-  width: min(100%, 420px);
+  width: min(100%, 720px);
+  min-height: min-content;
+  aspect-ratio: 16 / 9;
   flex-direction: column;
   align-items: center;
-  border: 1px dashed var(--border-hairline);
-  border-radius: var(--radius-large);
-  padding: var(--space-5) var(--space-4);
+  justify-content: center;
+  border: 1px dashed var(--border-strong);
+  border-radius: var(--radius-small);
+  padding: var(--space-3);
+  background: var(--bg-panel);
   color: var(--text-3);
   text-align: center;
 }
@@ -76,6 +81,9 @@
 .output-placeholder[data-status='building'] > svg {
   animation: output-spin 1s linear infinite;
   color: var(--accent);
+}
+.output-placeholder .empty-state-icon {
+  display: none;
 }
 .output-placeholder .empty-state {
   justify-items: center;
@@ -87,31 +95,16 @@
 }
 .output-skeleton {
   display: flex;
-  width: min(100%, 640px);
+  width: min(100%, 720px);
   aspect-ratio: 16 / 9;
   align-items: center;
   justify-content: center;
   border: 1px solid var(--border-hairline);
   border-radius: var(--radius-medium);
-  background: linear-gradient(
-      100deg,
-      transparent 30%,
-      var(--bg-hover) 50%,
-      transparent 70%
-    )
-    var(--bg-panel);
-  background-size: 250% 100%;
+  background: var(--bg-panel);
   color: var(--text-3);
   font-size: var(--font-size-sm);
-  animation: output-shimmer 1.6s linear infinite;
-}
-@keyframes output-shimmer {
-  from {
-    background-position: 100% 0;
-  }
-  to {
-    background-position: -150% 0;
-  }
+  animation: skeleton-pulse 1.6s ease-in-out infinite;
 }
 @keyframes output-spin {
   to {
@@ -145,7 +138,7 @@
   background: var(--bg-sunken);
 }
 .pdf-page {
-  border-radius: 3px;
+  border-radius: 2px;
   background: #fff;
   box-shadow: var(--stage-shadow);
 }
@@ -164,10 +157,10 @@
   gap: var(--space-1);
   margin-bottom: var(--space-3);
   border: 1px solid var(--border-hairline);
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-medium);
   padding: 3px;
   background: var(--bg-elevated);
-  box-shadow: var(--shadow-popover);
+  box-shadow: var(--shadow-sm);
   color: var(--text-2);
   font-size: var(--font-size-sm);
   font-variant-numeric: tabular-nums;
@@ -182,7 +175,7 @@
   height: 26px;
   place-items: center;
   border: 0;
-  border-radius: var(--radius-pill);
+  border-radius: var(--radius-small);
   padding: 0;
   background: transparent;
   color: var(--text-1);
@@ -216,7 +209,7 @@
   width: min(100cqw, calc(100cqh * 16 / 9));
   height: min(100cqh, calc(100cqw * 9 / 16));
   overflow: hidden;
-  border-radius: var(--radius-medium);
+  border-radius: 2px;
   background: #000;
   box-shadow: var(--stage-shadow);
 }

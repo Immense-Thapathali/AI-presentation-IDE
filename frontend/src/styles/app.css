@@ -50,9 +50,6 @@
   border-color: var(--accent-solid);
   background-color: var(--accent-solid);
   color: #fff;
-  box-shadow:
-    inset 0 1px 0 rgba(255, 255, 255, 0.14),
-    var(--shadow-sm);
 }
 .button-primary:hover:not(:disabled) {
   border-color: var(--accent-solid-hover);
@@ -69,10 +66,10 @@
 }
 .button-secondary:hover:not(:disabled) {
   border-color: var(--border-strong);
-  background-image: linear-gradient(var(--bg-hover), var(--bg-hover));
+  box-shadow: inset 0 0 0 100px var(--bg-hover);
 }
 .button-secondary:active:not(:disabled) {
-  background-image: linear-gradient(var(--bg-active), var(--bg-active));
+  box-shadow: inset 0 0 0 100px var(--bg-active);
 }
 .button-ghost {
   background-color: transparent;
@@ -117,6 +114,10 @@
 }
 .icon-button:active:not(:disabled) {
   background: var(--bg-active);
+}
+.icon-button[aria-pressed='true'] {
+  background: var(--accent-tint);
+  color: var(--accent);
 }
 .icon-button:disabled {
   opacity: 0.4;
@@ -258,7 +259,8 @@ select {
   cursor: pointer;
 }
 input[type='checkbox'],
-input[type='radio'] {
+input[type='radio'],
+input[type='range'] {
   accent-color: var(--accent-solid);
 }
 .switch[type='checkbox'] {
@@ -307,6 +309,7 @@ input[type='radio'] {
   font-weight: 400;
 }
 .field small {
+  font-size: var(--font-size-xs);
   color: var(--text-3);
   font-weight: 400;
 }
@@ -335,8 +338,7 @@ input[type='radio'] {
   font-size: 9px;
   line-height: 1;
 }
-.badge-verified,
-.badge-complete {
+.badge-verified {
   color: var(--verified);
 }
 .badge-stale,
@@ -363,10 +365,10 @@ kbd {
   padding: 0 5px;
   border: 1px solid var(--border-subtle);
   border-bottom-width: 2px;
-  border-radius: 5px;
+  border-radius: var(--radius-small);
   background: var(--bg-elevated);
   color: var(--text-2);
-  font: 500 10.5px/1 var(--font-mono);
+  font: 500 var(--font-size-xs) / 1 var(--font-mono);
   white-space: nowrap;
 }
 
@@ -435,7 +437,6 @@ kbd {
 }
 dialog.surface-dialog::backdrop {
   background: var(--bg-overlay);
-  backdrop-filter: blur(6px);
 }
 .surface-dialog-heading {
   display: flex;
@@ -455,7 +456,9 @@ dialog.surface-dialog::backdrop {
 .dialog {
   position: fixed;
   inset: 0;
-  width: min(520px, calc(100% - 48px));
+  width: fit-content;
+  min-width: min(480px, calc(100% - 48px));
+  max-width: min(720px, calc(100% - 48px));
   max-height: calc(100% - 48px);
   margin: auto;
   padding: 0;
@@ -501,6 +504,7 @@ dialog.surface-dialog::backdrop {
 .menu summary::-webkit-details-marker {
   display: none;
 }
+.menu[open] summary,
 .menu summary:hover {
   border-color: var(--border-strong);
 }
@@ -561,14 +565,8 @@ dialog.surface-dialog::backdrop {
   width: 180px;
   height: 28px;
   border-radius: var(--radius-small);
-  background: linear-gradient(
-    90deg,
-    var(--bg-hover) 25%,
-    var(--bg-active) 50%,
-    var(--bg-hover) 75%
-  );
-  background-size: 200% 100%;
-  animation: shimmer 1.4s linear infinite;
+  background: var(--bg-active);
+  animation: skeleton-pulse 1.4s ease-in-out infinite;
 }
 .empty-state {
   display: grid;
@@ -610,9 +608,9 @@ dialog.surface-dialog::backdrop {
     transform: rotate(360deg);
   }
 }
-@keyframes shimmer {
-  to {
-    background-position: -200% 0;
+@keyframes skeleton-pulse {
+  50% {
+    opacity: 0.5;
   }
 }
 @keyframes pop-in {
@@ -640,6 +638,23 @@ dialog.surface-dialog::backdrop {
   flex-basis: 1px;
   background: var(--border-strong);
   outline: none;
+}
+.resize-separator::before {
+  position: absolute;
+  z-index: 1;
+  top: 50%;
+  left: 50%;
+  width: 5px;
+  height: 28px;
+  border: 1px solid var(--border-strong);
+  border-radius: 3px;
+  background: var(--bg-elevated);
+  content: '';
+  transform: translate(-50%, -50%);
+}
+.resize-separator-row::before {
+  width: 28px;
+  height: 5px;
 }
 .resize-separator::after {
   position: absolute;
@@ -724,10 +739,8 @@ dialog.surface-dialog::backdrop {
 .eyebrow {
   margin: 0;
   color: var(--accent);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
   font-weight: 600;
-  letter-spacing: 0.1em;
-  text-transform: uppercase;
 }
 
 .screen-fallback {
@@ -742,21 +755,17 @@ dialog.surface-dialog::backdrop {
 /* Welcome */
 .welcome-page {
   min-height: 100vh;
-  background:
-    radial-gradient(
-      900px 420px at 18% -8%,
-      color-mix(in srgb, var(--accent-solid) 16%, transparent),
-      transparent 70%
-    ),
-    var(--bg-app);
+  background: var(--bg-app);
 }
 .welcome-brand {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  height: 56px;
+  gap: var(--space-3);
+  min-height: 56px;
   padding: 0 var(--space-5);
   border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-panel);
 }
 .welcome-brand-end {
   display: flex;
@@ -764,24 +773,31 @@ dialog.surface-dialog::backdrop {
   gap: var(--space-2);
 }
 .welcome-main {
-  max-width: 1120px;
+  display: grid;
+  max-width: 1160px;
+  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
+  align-items: start;
+  gap: var(--space-7);
   margin: 0 auto;
-  padding: var(--space-7) var(--space-6);
+  padding: clamp(24px, 6vh, 64px) var(--space-6);
+}
+.welcome-start {
+  display: grid;
+  gap: var(--space-6);
 }
 .welcome-copy h1 {
-  max-width: 720px;
-  margin: var(--space-3) 0;
-  font-size: clamp(34px, 3.6vw, 48px);
-  font-weight: 700;
-  letter-spacing: -0.035em;
-  line-height: 1.08;
+  margin: 0 0 var(--space-3);
+  font-size: 32px;
+  font-weight: 600;
+  letter-spacing: -0.02em;
+  line-height: 1.2;
 }
 .welcome-copy h1 span {
   display: block;
   color: var(--text-3);
 }
-.welcome-copy > p:not(.eyebrow) {
-  max-width: 560px;
+.welcome-copy > p {
+  max-width: 520px;
   margin: 0;
   color: var(--text-2);
   font-size: var(--font-size-lg);
@@ -792,16 +808,6 @@ dialog.surface-dialog::backdrop {
   flex-wrap: wrap;
   gap: var(--space-2);
   margin-top: var(--space-5);
-}
-.welcome-main > .error-banner {
-  margin-top: var(--space-5);
-}
-.welcome-grid {
-  display: grid;
-  grid-template-columns: minmax(0, 1.15fr) minmax(0, 1fr);
-  align-items: start;
-  gap: var(--space-4);
-  margin-top: var(--space-7);
 }
 .welcome-forms {
   display: grid;
@@ -822,8 +828,8 @@ dialog.surface-dialog::backdrop {
 .welcome-card-icon {
   display: grid;
   flex: none;
-  width: 34px;
-  height: 34px;
+  width: 36px;
+  height: 36px;
   place-items: center;
   border-radius: var(--radius-medium);
   background: var(--accent-tint);
@@ -833,7 +839,6 @@ dialog.surface-dialog::backdrop {
   margin: 0;
   font-size: var(--font-size-lg);
   font-weight: 600;
-  letter-spacing: -0.01em;
   line-height: 18px;
 }
 .welcome-card header p {
@@ -857,28 +862,31 @@ dialog.surface-dialog::backdrop {
 }
 .recent-projects ul {
   display: grid;
-  gap: var(--space-2);
-  margin: 0;
+  margin: 0 calc(-1 * var(--space-2));
   padding: 0;
   list-style: none;
+}
+.recent-projects li + li {
+  border-top: 1px solid var(--border-hairline);
 }
 .recent-projects li button {
   display: flex;
   width: 100%;
+  min-height: 52px;
   align-items: center;
   gap: var(--space-3);
-  padding: var(--space-3);
-  border: 1px solid var(--border-hairline);
+  padding: var(--space-2);
+  border: 0;
   border-radius: var(--radius-medium);
-  background: var(--bg-elevated);
+  background: transparent;
   text-align: left;
-  transition:
-    border-color var(--motion-fast) var(--easing-standard),
-    transform var(--motion-fast) var(--easing-standard);
+  transition: background-color var(--motion-fast) var(--easing-standard);
 }
 .recent-projects li button:hover:not(:disabled) {
-  border-color: var(--accent);
-  transform: translateY(-1px);
+  background: var(--bg-hover);
+}
+.recent-projects li button:focus-visible {
+  outline-offset: -2px;
 }
 .recent-projects li svg {
   flex: none;
@@ -912,11 +920,10 @@ dialog.surface-dialog::backdrop {
 }
 
 @media (max-width: 800px) {
-  .welcome-grid {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .welcome-main {
-    padding: var(--space-6) var(--space-4);
+    grid-template-columns: minmax(0, 1fr);
+    gap: var(--space-5);
+    padding: var(--space-5) var(--space-4);
   }
 }
 
@@ -936,7 +943,7 @@ dialog.surface-dialog::backdrop {
 .kitchen-header h1 {
   margin: var(--space-1) 0 0;
   font-size: 26px;
-  font-weight: 700;
+  font-weight: 600;
   letter-spacing: -0.025em;
 }
 .kitchen-intro {
@@ -976,8 +983,6 @@ dialog.surface-dialog::backdrop {
   color: var(--text-3);
   font-size: var(--font-size-xs);
   font-weight: 600;
-  letter-spacing: 0.07em;
-  text-transform: uppercase;
 }
 .preview-row {
   display: flex;
@@ -1012,7 +1017,7 @@ dialog.surface-dialog::backdrop {
 .swatches li {
   overflow: hidden;
   color: var(--text-3);
-  font: 10px var(--font-mono);
+  font: var(--font-size-xs) var(--font-mono);
   text-overflow: ellipsis;
 }
 .swatches span {

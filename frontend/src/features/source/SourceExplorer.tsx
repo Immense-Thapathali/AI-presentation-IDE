@@ -6,12 +6,10 @@ import {
   CircleCheck,
   CircleDashed,
   CircleX,
-  Copy,
   FileText,
   Film,
   Folder,
   FolderOpen,
-  FolderPlus,
   GripVertical,
   History,
   LoaderCircle,
@@ -548,7 +546,7 @@ export function SourceExplorer({
               slide={slide}
               buildId={buildId}
             />
-            <span className="source-slide-heading">
+            <span className="source-slide-caption">
               {slide.type === 'video' ? (
                 <Film size={13} aria-label="Video slide" />
               ) : slide.type === 'interactive' ? (
@@ -559,8 +557,6 @@ export function SourceExplorer({
               <span className="source-slide-title" title={slide.title}>
                 {slide.title}
               </span>
-            </span>
-            <span className="source-slide-meta">
               <SlideStatusChip status={slide.status} />
               {slide.depth !== 'core' && (
                 <span className="source-depth">{slide.depth}</span>
@@ -611,26 +607,31 @@ export function SourceExplorer({
               role="toolbar"
               aria-label="Slide actions"
             >
+              <Plus
+                size={14}
+                className="source-toolbar-add"
+                aria-hidden="true"
+              />
               <Button
                 size="small"
                 title="New text slide"
                 onClick={() => setCreating('text')}
               >
-                <Plus size={12} aria-hidden="true" /> Text
+                Text
               </Button>
               <Button
                 size="small"
                 title="New video slide"
                 onClick={() => setCreating('video')}
               >
-                <Plus size={12} aria-hidden="true" /> Video
+                Video
               </Button>
               <Button
                 size="small"
                 title="New interactive slide"
                 onClick={() => setCreating('interactive')}
               >
-                <Plus size={12} aria-hidden="true" /> Canvas
+                Canvas
               </Button>
               <Button
                 size="small"
@@ -640,16 +641,9 @@ export function SourceExplorer({
                   setCreatingSection(true)
                 }}
               >
-                <FolderPlus size={12} aria-hidden="true" /> Section
+                Section
               </Button>
               <span className="source-toolbar-spacer" />
-              <IconButton
-                label="Duplicate slide"
-                disabled={!selected}
-                onClick={() => selected && void ws.duplicateSlide(selected.id)}
-              >
-                <Copy size={14} aria-hidden="true" />
-              </IconButton>
               <IconButton
                 label="Move slide up"
                 disabled={selectedIndex <= 0}
@@ -663,13 +657,6 @@ export function SourceExplorer({
                 onClick={() => selected && void ws.moveSlide(selected.id, 1)}
               >
                 <ChevronDown size={14} aria-hidden="true" />
-              </IconButton>
-              <IconButton
-                label="Delete slide"
-                disabled={!selected}
-                onClick={() => setDeleting(selected)}
-              >
-                <Trash2 size={14} aria-hidden="true" />
               </IconButton>
             </div>
             {slides.length === 0 && sections.length === 0 ? (
