@@ -116,6 +116,47 @@ test('hides, reopens and resizes the console, remembering it across reloads', as
   ).toBeVisible()
 })
 
+test('remembers pane widths across reloads and ignores corrupt ones', async ({
+  page,
+}) => {
+  await page.goto('/workspace')
+  const slides = page.getByRole('separator', { name: 'Resize slides panel' })
+  const preview = page.getByRole('separator', { name: 'Resize preview panel' })
+  const size = async (separator: typeof slides) =>
+    Number(await separator.getAttribute('aria-valuenow'))
+  await expect(slides).toBeVisible()
+  const defaults = [await size(slides), await size(preview)]
+
+  await slides.press('ArrowRight')
+  await preview.press('ArrowLeft')
+  const resized = [await size(slides), await size(preview)]
+  expect(resized[0]).toBeGreaterThan(defaults[0])
+  expect(resized[1]).not.toBe(defaults[1])
+
+  await page.reload()
+  await expect.poll(() => size(slides)).toBeCloseTo(resized[0], 0)
+  await expect.poll(() => size(preview)).toBeCloseTo(resized[1], 0)
+
+  const key = await page.evaluate(() =>
+    Object.keys(localStorage).find((name) =>
+      name.includes('slideforge.layout.panes'),
+    )!,
+  )
+  for (const corrupt of [
+    '{not json',
+    '{"slides":-20,"editor":60,"inspector":60}',
+    '{"slides":50,"other":25,"inspector":25}',
+  ]) {
+    await page.evaluate(([name, value]) => localStorage.setItem(name, value), [
+      key,
+      corrupt,
+    ] as const)
+    await page.reload()
+    await expect.poll(() => size(slides), corrupt).toBeCloseTo(defaults[0], 0)
+    await expect.poll(() => size(preview), corrupt).toBeCloseTo(defaults[1], 0)
+  }
+})
+
 test('returns focus to the palette launcher after a slide dialog', async ({
   page,
 }) => {

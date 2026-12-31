@@ -1081,6 +1081,7 @@ export function Workspace() {
               ) : (
                 <SplitPane
                   key={view}
+                  storageId="slideforge.layout.panes"
                   left={
                     <SourceExplorer
                       creating={creating}

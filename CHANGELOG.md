@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Remember slide, editor and preview pane widths across reloads.
 - Fix slides that kept showing "Building" after a running build was cancelled.
 - Add `docs/LIMITATIONS.md` as the single list of known limitations, and an
   `AGENTS.md` guide for coding agents.
