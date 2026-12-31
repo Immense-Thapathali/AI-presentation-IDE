@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Reworked the workspace around a labelled ribbon with Slides, Insert, Build,
+  View, Panels and Present groups. Duplicate and Delete slide moved there from
+  the slide rail.
+- Refreshed the light and dark themes, slide rail, output stage, console,
+  dialogs and Welcome screen.
 - Remember slide, editor and preview pane widths across reloads.
 - Fix slides that kept showing "Building" after a running build was cancelled.
 - Add `docs/LIMITATIONS.md` as the single list of known limitations, and an
