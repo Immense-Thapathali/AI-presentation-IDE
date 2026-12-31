@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix slides that kept showing "Building" after a running build was cancelled.
+- Add `docs/LIMITATIONS.md` as the single list of known limitations, and an
+  `AGENTS.md` guide for coding agents.
 - Run the Electron smoke test in CI on Linux with Electron's sandbox enabled,
   covering interactive slide isolation, network blocking, and freeze recovery.
   Fix a race in the test that lost its key press before the presenter was ready.

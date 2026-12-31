@@ -2,8 +2,9 @@
 
 **Version: 0.3.0-alpha.2.** Experimental software for trusted local projects,
 not a production-ready or sandboxed document editor. macOS arm64 and Intel
-validation remain incomplete. The full implementation history, agent
-contributions, cleanup decisions, and remaining limitations are recorded in
+validation remain incomplete. See [known limitations](./docs/LIMITATIONS.md) for
+what does not work or is unverified. The implementation history, agent
+contributions, and cleanup decisions are recorded in
 [AGENT_WORKLOG.md](./AGENT_WORKLOG.md).
 
 See the [release-readiness assessment](./docs/RELEASE_READINESS.md) for current

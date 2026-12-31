@@ -109,6 +109,30 @@ test('real slide workspaces expose assets to both engines without running a comp
   }
 });
 
+test('cancelling a running build publishes the slide status it falls back to', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-cancel-status-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(path.join(root, 'fixtures/demo-lecture'), directory, { recursive: true });
+  await rm(path.join(directory, 'slides/001-title/build'), { recursive: true, force: true });
+  const store = await NodeProjectStore.open(directory);
+  const project = new ProjectService(store);
+  const statuses = [];
+  let jobId;
+  const queue = new JobQueue((event, data) => { if (event === 'job.created') jobId = data.job.id; });
+  t.after(() => queue.close());
+  const builds = new BuildService(project, store, queue, new DiagnosticStore(), directory, 'mock', (event, data) => {
+    if (event !== 'slide.status') return;
+    statuses.push(data.status);
+    if (data.status === 'building') queue.cancel(jobId);
+  });
+
+  await builds.buildSlide('001-title', true);
+  while (!['succeeded', 'failed', 'cancelled'].includes(queue.get(jobId).status)) await setTimeout(5);
+
+  assert.equal(queue.get(jobId).status, 'cancelled');
+  assert.deepEqual(statuses, ['building', 'never-built']);
+});
+
 test('asset edits make cached text builds stale', async (t) => {
   const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-assets-cache-'));
   t.after(() => rm(directory, { recursive: true, force: true }));

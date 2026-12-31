@@ -54,27 +54,5 @@ performance benchmark was run.
 
 ## Remaining release blockers and limits
 
-- Real mode executes trusted project LaTeX/Python/Manim with the current
-  user's permissions; this is **not an OS sandbox**. Do not accept untrusted
-  projects as safe to build.
-- The AppImage intentionally defaults to mock builds and does not bundle the
-  managed toolchain. It is not a standalone real-build distribution.
-- Supplementary TeX packages are resolved from the configured repository and
-  are not individually hash-pinned; the toolchain guide records a local GPG
-  verification limitation. Reproducible, verified TeX distribution remains
-  unfinished.
-- Interactive slide isolation, network blocking, and freeze recovery are
-  checked in Electron on Linux only, through the development launcher
-  (`npm run desktop:smoke` in CI), not the packaged AppImage.
-- No Windows or macOS desktop installer, native file dialogs, file
-  associations, or packaged media workflows were validated. Linux packaging
-  still warns that `asar` is disabled and `desktopName` is unset.
-- Legacy branding remains in compatibility identifiers such as
-  `com.paper-os.desktop`, the `.pos` MIME type, and the old per-user data path.
-  Changing these needs a migration plan to preserve existing associations and
-  user data.
-- Review licensing and source-offer obligations before redistributing the
-  managed toolchain, FFmpeg, codecs, or native dependencies.
-
-These are verification and release-scope limitations, not reasons to weaken
-project trust checks or claim unsupported platform coverage.
+See [LIMITATIONS.md](./LIMITATIONS.md), the only current list. The evidence above
+is a snapshot from 2026-12-28.

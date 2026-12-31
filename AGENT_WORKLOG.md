@@ -248,19 +248,7 @@ Verification (Linux x64, managed toolchain in a temp `SLIDEFORGE_TOOLCHAIN_HOME`
 
 ## Alpha limitations
 
-- Real mode executes trusted project Python/LaTeX with user permissions; it is
-  not an OS sandbox. Default mode remains labelled mock output.
-- The desktop package does not include the multi-gigabyte managed toolchain
-  and forces mock mode. Source-checkout launchers support explicit real mode.
-- PDF export concatenates per-slide PDFs; there are no cross-slide page
-  numbers or PDF outlines. Touying features that lazily import unvendored
-  packages (for example `mitex`, `meander`) fail offline.
-- The demo's LaTeX content can overflow a frame; successful compilation does
-  not guarantee presentation-quality layout.
-- Horizontal pane widths are not persisted; log data lacks per-line timestamps.
-- Supplementary TeX packages are not individually pinned, and binary
-  redistribution requires licensing/source-offer review.
-- Apple silicon validation and Windows/macOS desktop installers are deferred.
+Moved to [docs/LIMITATIONS.md](./docs/LIMITATIONS.md), the only current list.
 
 ## LaTeX compiler selection
 
