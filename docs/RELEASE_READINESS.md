@@ -63,6 +63,9 @@ performance benchmark was run.
   are not individually hash-pinned; the toolchain guide records a local GPG
   verification limitation. Reproducible, verified TeX distribution remains
   unfinished.
+- Interactive slide isolation, network blocking, and freeze recovery are
+  checked in Electron on Linux only, through the development launcher
+  (`npm run desktop:smoke` in CI), not the packaged AppImage.
 - No Windows or macOS desktop installer, native file dialogs, file
   associations, or packaged media workflows were validated. Linux packaging
   still warns that `asar` is disabled and `desktopName` is unset.

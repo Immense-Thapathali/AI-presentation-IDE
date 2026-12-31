@@ -165,7 +165,7 @@ new deck engine.
   through `.pos`.
 - Focused backend and frontend tests pass.
 
-## [ ] 7. Sandboxed interactive runtime
+## [x] 7. Sandboxed interactive runtime
 
 **Goal:** execute slide JavaScript without granting access to the parent app.
 
@@ -179,13 +179,14 @@ new deck engine.
       worker so synchronous loops cannot block the app renderer.
 - [x] Verify sandbox isolation, blocked network access, diagnostics, and freeze
       recovery in Chromium browser E2E tests.
-- [ ] Verify isolation and recovery in Electron.
+- [x] Verify isolation and recovery in Electron.
 
 **Validation limitation**
 
-- The Electron smoke test is implemented, but this Linux session runs as root.
-  Electron refuses to launch with its sandbox enabled; disabling the sandbox
-  would invalidate the security check, so Electron behavior remains unverified.
+- `npm run desktop:smoke` runs in CI on Linux with Electron's sandbox enabled.
+  It must run as a non-root user; do not work around that with `--no-sandbox`.
+- It covers the development launcher, not the packaged AppImage. Windows and
+  macOS Electron remain unverified.
 
 ## [ ] 8. Interactive controls and presenter sync
 
@@ -216,8 +217,7 @@ remain unchanged.
       values and return JavaScript errors or the fallback PNG on runtime errors.
 - [x] Use sandboxed Playwright Chromium with network-blocking context routing;
       the Node 22 CI job installs Chromium and verifies a real preview.
-- [ ] Keep Electron isolation and recovery testing in task 7; Electron remains
-      unverified in this Linux root session.
+- [x] Keep Electron isolation and recovery testing in task 7.
 
 ## [x] 10. Interactive demos
 
@@ -229,7 +229,7 @@ remain unchanged.
       frequency, and phase controls, a static PNG fallback, and coverage for
       fixture validity, MCP rendering, and PDF deck assembly.
 
-## [ ] 11. Three.js interactive slides
+## [x] 11. Three.js interactive slides
 
 **Goal:** add local, network-independent 3D support after steps 6–10.
 
@@ -241,8 +241,8 @@ remain unchanged.
 - [x] Use the fallback PNG when WebGL is unavailable and in PDF export.
 - [x] Add a 3D wave demo with amplitude, frequency, and phase.
 
-**Validation limitation:** Electron isolation and recovery remain unverified in
-this Linux root session; see task 7.
+**Validation limitation:** the Electron smoke test in task 7 uses a 2D canvas
+slide. WebGL rendering is covered in Chromium but not in Electron.
 
 ## After these tasks
 

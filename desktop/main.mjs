@@ -464,10 +464,19 @@ function createWindow(configuredUrl = frontendUrl) {
             `location.pathname === '/present'`,
             "The presentation did not start.",
           );
-          await window.webContents.executeJavaScript(
-            `window.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'End', bubbles: true
-            }))`,
+          // The route changes before React attaches its key handler, so an early
+          // key press is lost. Repeat End until the last slide is shown.
+          await waitForRenderer(
+            `(() => {
+              const position = document.body.textContent
+                ?.match(/Slide (\\d+) \\/ (\\d+)/);
+              if (position && position[1] === position[2]) return true;
+              window.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'End', bubbles: true
+              }));
+              return false;
+            })()`,
+            "The presentation did not reach the interactive smoke slide.",
           );
         };
         try {
