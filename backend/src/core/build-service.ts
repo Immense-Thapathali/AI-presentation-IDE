@@ -496,6 +496,12 @@ export class BuildService {
     } catch (error) {
       if (context.signal.aborted) {
         this.statusOverrides.delete(slideId);
+        // Clients only leave "building" on a slide.status event.
+        const current = await this.buildStatus(slideId).catch(() => null);
+        if (current) {
+          this.observedStatuses.set(slideId, current.status);
+          this.publish('slide.status', { slideId, status: current.status });
+        }
       } else {
         const message = error instanceof Error ? error.message : 'Build failed.';
         const builder = await this.slideBuilder().catch(() => null);
