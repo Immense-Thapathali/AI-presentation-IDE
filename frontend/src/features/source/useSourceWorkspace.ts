@@ -1,5 +1,6 @@
 import { useCallback, useEffect } from 'react'
 import { create } from 'zustand'
+import { flushNotes } from '../notes/notesStore'
 import { api, apiMode, ApiClientError } from '../../api'
 import type {
   ApiEvent,
@@ -15,6 +16,7 @@ import type {
 import { createVideoPoster } from '../../api/videoAsset'
 import { useWorkspaceStore } from '../../store/workspace'
 import { deckEngine, ENGINES } from '../engines'
+import { movedOrder } from './slideOrder'
 
 export interface SourceBuffer {
   path: string
@@ -55,7 +57,12 @@ interface SourceState {
   treeLoading: boolean
   message: string | null
   followedSlideId: SlideId | null
-  openFile: (target: SourceFileTarget) => Promise<void>
+  /** Tab opened by selecting a slide; the next slide reuses it until edited. */
+  transientPath: string | null
+  openFile: (
+    target: SourceFileTarget,
+    options?: { transient?: boolean },
+  ) => Promise<void>
   followSlide: (slide: SlideSummary) => void
   closeFile: (path: string) => void
   setActive: (path: string) => void
@@ -102,21 +109,45 @@ export const useSourceStore = create<SourceState>((set, get) => ({
   treeLoading: false,
   message: null,
   followedSlideId: null,
+  transientPath: null,
   followSlide(slide) {
     const { activePath, followedSlideId, openPaths, openFile } = get()
     set({ followedSlideId: slide.id })
     // The editor loads lazily: a file opened before it mounted stays active.
     if (activePath && (followedSlideId ?? slide.id) === slide.id) return
     if (!openPaths.some((path) => path.startsWith(`slides/${slide.id}/`)))
-      void openFile({ path: primaryFile(slide) })
+      void openFile({ path: primaryFile(slide) }, { transient: true })
   },
-  async openFile({ path, line, column }) {
+  async openFile({ path, line, column }, { transient = false } = {}) {
     const generation = projectGeneration
     const state = get()
+    const { openPaths, transientPath } = state
+    const isOpen = openPaths.includes(path)
+    const previous = transientPath ? state.buffers[transientPath] : undefined
+    const reused =
+      transient &&
+      !isOpen &&
+      previous &&
+      !isDirty(previous) &&
+      !previous.saving &&
+      !state.externalChanges[previous.path]
+        ? previous.path
+        : null
+    const buffers = { ...state.buffers }
+    if (reused) delete buffers[reused]
     set({
-      openPaths: state.openPaths.includes(path)
-        ? state.openPaths
-        : [...state.openPaths, path],
+      buffers,
+      openPaths: isOpen
+        ? openPaths
+        : reused
+          ? openPaths.map((item) => (item === reused ? path : item))
+          : [...openPaths, path],
+      transientPath:
+        transient && !isOpen
+          ? path
+          : !transient && transientPath === path
+            ? null
+            : transientPath,
       activePath: path,
       jump: line ? { path, line, column, nonce: ++nonce } : state.jump,
     })
@@ -181,7 +212,10 @@ export const useSourceStore = create<SourceState>((set, get) => ({
   setContent(path, content) {
     set((s) =>
       s.buffers[path]
-        ? { buffers: { ...s.buffers, [path]: { ...s.buffers[path], content } } }
+        ? {
+            buffers: { ...s.buffers, [path]: { ...s.buffers[path], content } },
+            transientPath: s.transientPath === path ? null : s.transientPath,
+          }
         : s,
     )
   },
@@ -436,6 +470,7 @@ useWorkspaceStore.subscribe((next, previous) => {
     treeLoading: false,
     message: null,
     followedSlideId: null,
+    transientPath: null,
   })
 })
 
@@ -514,7 +549,9 @@ export function useSourceWorkspace() {
         .getState()
         .project?.slides.find((item) => item.id === id)
       if (slide) {
-        void useSourceStore.getState().openFile({ path: primaryFile(slide) })
+        void useSourceStore
+          .getState()
+          .openFile({ path: primaryFile(slide) }, { transient: true })
       }
     },
     [setSelectedId],
@@ -572,6 +609,7 @@ export function useSourceWorkspace() {
   const duplicateSlide = useCallback(
     async (id: SlideId) => {
       const slide = await run(async () => {
+        await flushNotes()
         const copy = await api.duplicateSlide(id)
         await refresh()
         return copy
@@ -636,14 +674,11 @@ export function useSourceWorkspace() {
 
   const moveSlide = useCallback(
     (id: SlideId, delta: -1 | 1) => {
-      const ids = (useWorkspaceStore.getState().project?.slides ?? []).map(
-        (slide) => slide.id,
-      )
-      const from = ids.indexOf(id)
-      const to = from + delta
-      if (from < 0 || to < 0 || to >= ids.length) return Promise.resolve()
-      ids.splice(to, 0, ids.splice(from, 1)[0])
-      return reorderSlides(ids)
+      const { project } = useWorkspaceStore.getState()
+      const order = project && movedOrder(project, id, delta)
+      return order
+        ? reorderSlides(order.slides, order.sections)
+        : Promise.resolve()
     },
     [reorderSlides],
   )

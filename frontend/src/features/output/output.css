@@ -60,6 +60,23 @@
   overflow: auto;
   padding: var(--space-5);
 }
+.output-interactive {
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0;
+}
+.output-interactive img {
+  width: min(100%, 960px);
+  min-height: 0;
+  flex: 0 1 auto;
+  aspect-ratio: 16 / 9;
+  object-fit: contain;
+  box-shadow: 0 0 0 1px var(--border-subtle);
+}
+.output-interactive figcaption {
+  color: var(--text-2);
+  font-size: var(--font-size-sm);
+}
 .output-placeholder {
   display: flex;
   width: min(100%, 720px);
@@ -132,6 +149,20 @@
 .pdf-box[data-fit='width'] {
   align-items: flex-start;
   overflow: auto;
+}
+/* Scrollbars stay reserved so measuring the box cannot toggle them. */
+.pdf-box[data-zoomed] {
+  align-items: flex-start;
+  justify-content: flex-start;
+  overflow: scroll;
+}
+.pdf-box[data-zoomed]:focus-visible {
+  outline: 2px solid var(--accent);
+  outline-offset: -2px;
+}
+.pdf-box[data-zoomed] .pdf-page {
+  flex: none;
+  margin: auto;
 }
 .pdf-box[data-background='light'] {
   padding: var(--space-5);
@@ -243,7 +274,7 @@
   flex: 1;
 }
 
-.studio-preview > .studio-caption {
+.studio-stage > .studio-caption {
   border-top: 1px solid var(--border-hairline);
   background: var(--bg-panel);
   font-size: var(--font-size-sm);

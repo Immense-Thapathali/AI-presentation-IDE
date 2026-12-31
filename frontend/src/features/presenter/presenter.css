@@ -798,3 +798,11 @@
     transition: none;
   }
 }
+.presenter-start-note {
+  display: block;
+  color: var(--text-1);
+}
+.presenter-dialog-actions > .presenter-muted {
+  min-width: 0;
+  flex: 1;
+}

@@ -2,48 +2,64 @@ import { useEffect, useRef, useState } from 'react'
 import { FileText, Film, Play } from 'lucide-react'
 import { api, type SlideSummary } from '../../api'
 import { acquirePdf } from '../output/pdfCache'
-import { withVersion } from '../output/artifacts'
+import { resolveBuildOutput, withVersion } from '../output/artifacts'
 
 export function SlideThumbnail({
   slide,
-  buildId,
+  lastJobId,
 }: {
   slide: SlideSummary
-  buildId?: string
+  /** Last finished job that may have built this slide. */
+  lastJobId?: string
 }) {
   const el = useRef<HTMLSpanElement>(null)
   const canvas = useRef<HTMLCanvasElement>(null)
   const [visible, setVisible] = useState(false)
   const [width, setWidth] = useState(0)
-  const [failed, setFailed] = useState(false)
-  const hasOutput =
-    slide.type === 'text'
-      ? Boolean(slide.pageCount)
-      : slide.type === 'interactive'
-        ? true
-        : slide.videoSource === 'imported' ||
-          Boolean(buildId) ||
-          slide.status === 'ready'
-  const file =
-    slide.type === 'text'
-      ? 'slide.pdf'
-      : slide.type === 'interactive'
-        ? 'fallback.png'
-        : 'poster.png'
+  const [failedUrl, setFailedUrl] = useState<string | null>(null)
+  // Only build metadata tells which output is on disk: status events carry no
+  // page count, and jobs are forgotten when the backend restarts.
+  const [version, setVersion] = useState<string | null>(null)
+  const { id, type, status } = slide
+  const isBuilt = type !== 'interactive' && slide.videoSource !== 'imported'
   const url =
-    slide.type === 'interactive'
-      ? api.interactiveFallbackUrl(slide.id)
-      : slide.videoSource === 'imported'
-        ? api.importedVideoPosterUrl(slide.id)
-        : hasOutput
-          ? withVersion(api.artifactUrl(slide.id, file), buildId)
+    type === 'interactive'
+      ? api.interactiveFallbackUrl(id)
+      : !isBuilt
+        ? api.importedVideoPosterUrl(id)
+        : version && status !== 'never-built'
+          ? withVersion(
+              api.artifactUrl(id, type === 'text' ? 'slide.pdf' : 'poster.png'),
+              version,
+            )
           : null
 
-  const showOutput = hasOutput && !failed
+  const showOutput = url !== null && failedUrl !== url
+
+  useEffect(() => {
+    if (
+      !visible ||
+      !isBuilt ||
+      status === 'never-built' ||
+      status === 'building'
+    )
+      return
+    let current = true
+    api.buildMetadata(id).then(
+      (metadata) => {
+        if (current)
+          setVersion(resolveBuildOutput(type, metadata)?.version ?? null)
+      },
+      () => {}, // Keep the last thumbnail when the check fails.
+    )
+    return () => {
+      current = false
+    }
+  }, [id, isBuilt, lastJobId, status, type, visible])
 
   useEffect(() => {
     const node = el.current
-    if (!node || !hasOutput) return
+    if (!node) return
     const observer = new IntersectionObserver(([entry]) => {
       setVisible(entry.isIntersecting)
     })
@@ -57,11 +73,11 @@ export function SlideThumbnail({
       observer.disconnect()
       resize.disconnect()
     }
-  }, [hasOutput])
+  }, [])
 
   useEffect(() => {
     const node = canvas.current
-    if (!visible || !width || !node || !url || slide.type !== 'text') return
+    if (!visible || !width || !node || !url || type !== 'text') return
     const lease = acquirePdf(url)
     let active = true
     let cancel: (() => void) | undefined
@@ -84,14 +100,14 @@ export function SlideThumbnail({
         page.cleanup()
       })
       .catch(() => {
-        if (active) setFailed(true)
+        if (active) setFailedUrl(url)
       })
     return () => {
       active = false
       cancel?.()
       lease.release()
     }
-  }, [slide.type, url, visible, width])
+  }, [type, url, visible, width])
 
   const Placeholder = slide.type === 'video' ? Film : FileText
 
@@ -113,7 +129,7 @@ export function SlideThumbnail({
             <img
               src={url ?? undefined}
               alt=""
-              onError={() => setFailed(true)}
+              onError={() => setFailedUrl(url)}
             />
             {slide.type === 'video' && (
               <span className="source-play">

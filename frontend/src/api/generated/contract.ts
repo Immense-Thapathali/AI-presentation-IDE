@@ -897,7 +897,7 @@ export interface components {
             path: string;
             /** @constant */
             written: true;
-            /** @description SHA-256 of the content written by this request. */
+            /** @description SHA-256 of the file as stored after this request. */
             expectedHash?: string;
         };
         BuildMetadata: {
@@ -939,6 +939,15 @@ export interface components {
             /** Format: date-time */
             finishedAt: string | null;
             errorCode?: string;
+            /**
+             * @description Deck compiler for builds and exports, or manim for video jobs.
+             * @enum {string}
+             */
+            compiler?: "pdflatex" | "xelatex" | "lualatex" | "typst" | "manim";
+            /** @enum {string} */
+            builderMode?: "real" | "mock";
+            /** @description Slide being processed. A failed deck-wide job keeps the slide it failed on. */
+            currentSlideId?: components["schemas"]["SlideId"] | null;
         };
         Diagnostic: {
             id: string;
@@ -951,6 +960,8 @@ export interface components {
             file?: string;
             line?: number;
             column?: number;
+            /** @description Source text at the reported line. */
+            snippet?: string;
             raw?: string;
         };
         /** @enum {string} */
@@ -963,6 +974,8 @@ export interface components {
             /** @enum {string} */
             stream: "stdout" | "stderr";
             line: string;
+            /** Format: date-time */
+            timestamp?: string;
         };
         SlideStatusEventData: {
             slideId: components["schemas"]["SlideId"];

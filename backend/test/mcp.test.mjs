@@ -335,7 +335,7 @@ test('render_preview returns a text page and bounded video frames as MCP images'
     path.join(fixture, 'slides', '001-title', 'build', 'slide.pdf'),
     await pdf.save(),
   );
-  const textMetadata = await writeRealMetadata(fixture, '001-title', 1);
+  await writeRealMetadata(fixture, '001-title', 1);
   const client = await createClient(t, fixture, {
     builderMode: 'real',
     detectTools: async () => previewTools,
@@ -354,20 +354,23 @@ test('render_preview returns a text page and bounded video frames as MCP images'
     false,
     JSON.stringify(textResult.structuredContent),
   );
-  assert.equal(textResult.structuredContent?.outputVersion, textMetadata.inputHash);
+  // The fixture records an older-style hash, which the first status read upgrades.
+  const storedHash = async (slideId) => JSON.parse(await readFile(
+    path.join(fixture, 'slides', slideId, 'build', 'meta.json'), 'utf8')).inputHash;
+  assert.equal(textResult.structuredContent?.outputVersion, await storedHash('001-title'));
   assert.ok(textResult.structuredContent?.dimensions.width <= 1_600);
   assert.ok(textResult.structuredContent?.dimensions.height <= 1_200);
   const textImage = textResult.content.find((item) => item.type === 'image');
   assert.equal(textImage?.mimeType, 'image/png');
   assert.ok(Buffer.from(textImage.data, 'base64').length > 100);
 
-  const videoMetadata = await writeRealMetadata(fixture, '004-coil-demo');
+  await writeRealMetadata(fixture, '004-coil-demo');
   const videoResult = await client.callTool({
     name: 'render_preview',
     arguments: { slideId: '004-coil-demo', frameCount: 2 },
   });
   assert.equal(videoResult.isError, false, JSON.stringify(videoResult.structuredContent));
-  assert.equal(videoResult.structuredContent?.outputVersion, videoMetadata.inputHash);
+  assert.equal(videoResult.structuredContent?.outputVersion, await storedHash('004-coil-demo'));
   assert.equal(videoResult.structuredContent?.frames.length, 2);
   assert.ok(videoResult.structuredContent.frames.every((frame) =>
     typeof frame.timestamp === 'number' &&
@@ -579,7 +582,10 @@ test('opt-in MCP terminal reports an unavailable Bash executable', async (t) => 
 });
 
 test('stdio MCP smoke lists tools and reports project health', async (t) => {
-  const fixture = path.join(repositoryRoot, 'fixtures/demo-lecture');
+  // A copy, because reading slide status can update stored build metadata.
+  const fixture = await mkdtemp(path.join(os.tmpdir(), 'slideforge-stdio-'));
+  await cp(path.join(repositoryRoot, 'fixtures/demo-lecture'), fixture, { recursive: true });
+  t.after(() => rm(fixture, { recursive: true, force: true }));
   const cli = path.join(repositoryRoot, 'backend/.build/cli/main.js');
   const toolchainRoot = await mkdtemp(path.join(os.tmpdir(), 'slideforge-no-toolchain-'));
   t.after(() => rm(toolchainRoot, { recursive: true, force: true }));
@@ -966,6 +972,61 @@ test('MCP reserved path checks reject uppercase internal paths before lookup', a
   assert.equal(await readFile(internalFile, 'utf8'), 'private checkpoint contents');
 });
 
+test('undoing an added video over 16 MB works and can be redone', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const bytes = Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(17 * 1024 * 1024, 7)]);
+  const call = async (name, args) => {
+    const result = await client.callTool({ name, arguments: args });
+    assert.equal(result.isError, false, JSON.stringify(result.structuredContent));
+    return result.structuredContent;
+  };
+  const restore = (checkpointId) => call('restore_checkpoint', { checkpointId, confirm: true });
+  const asset = path.join(fixture, 'assets', 'large.mp4');
+
+  const added = await call('add_asset', {
+    path: 'assets/large.mp4', mimeType: 'video/mp4', contentBase64: bytes.toString('base64'),
+  });
+  const undone = await restore(added.checkpointId);
+  assert.equal(existsSync(asset), false);
+  const redone = await restore(undone.safetyCheckpointId);
+  assert.ok(bytes.equals(await readFile(asset)));
+
+  // A damaged stored copy must be refused before any project file changes.
+  const checkpointDirectory = path.join(fixture, '.slideforge', 'checkpoints');
+  await writeFile(path.join(checkpointDirectory, `${undone.safetyCheckpointId}.0.bin`), 'damaged');
+  await restore(redone.safetyCheckpointId);
+  const refused = await client.callTool({
+    name: 'restore_checkpoint',
+    arguments: { checkpointId: undone.safetyCheckpointId, confirm: true },
+  });
+  assert.equal(refused.structuredContent?.error.code, 'INVALID_CHECKPOINT');
+  assert.equal(existsSync(asset), false);
+});
+
+test('one corrupt checkpoint does not hide the others', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const added = await client.callTool({
+    name: 'create_section',
+    arguments: { title: 'Extra' },
+  });
+  assert.equal(added.isError, false);
+  const directory = path.join(fixture, '.slideforge', 'checkpoints');
+  const id = (suffix) => `9999999999999-00000000-0000-0000-0000-00000000000${suffix}`;
+  await writeFile(path.join(directory, `${id(1)}.json`), '{ truncated');
+  await writeFile(path.join(directory, `${id(2)}.json`), JSON.stringify({
+    id: id(2), createdAt: '', operation: 'x', files: [], replaceDirectories: [null], totalBytes: 0,
+  }));
+
+  const listed = await client.callTool({ name: 'list_checkpoints', arguments: { limit: 1 } });
+  assert.equal(listed.isError, false, JSON.stringify(listed.structuredContent));
+  assert.deepEqual(
+    listed.structuredContent?.checkpoints.map((checkpoint) => checkpoint.id),
+    [added.structuredContent.checkpointId],
+  );
+});
+
 test('same-path authoring calls serialize expectedHash and asset existence checks', async (t) => {
   const fixture = await createPreviewFixture(t);
   const sourcePath = path.join(fixture, 'slides', '001-title', 'slide.tex');
@@ -1109,4 +1170,88 @@ test('delete_slide checkpoints the slide and safe restore brings it back', async
   assert.equal(await existsSync(path.join(fixture, 'slides', '001-title', 'slide.json')), true);
   const slides = await client.callTool({ name: 'list_slides', arguments: {} });
   assert.ok(slides.structuredContent?.slides.some((slide) => slide.id === '001-title'));
+});
+
+test('MCP file writes reject metadata that would make the project unloadable', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const slidePath = 'slides/001-title/slide.json';
+  const manifest = JSON.parse(await readFile(path.join(fixture, 'slideforge.json'), 'utf8'));
+  const slide = JSON.parse(await readFile(path.join(fixture, slidePath), 'utf8'));
+  for (const [file, content, code] of [
+    ['slideforge.json', { ...manifest, slides: [...manifest.slides, '999-missing'] }, 'SLIDE_NOT_FOUND'],
+    [slidePath, { ...slide, source: 'absent.tex' }, 'INVALID_SLIDE'],
+    ['SlideForge.json', {}, 'INVALID_PATH'],
+    ['slides/001-title/Slide.json', {}, 'INVALID_PATH'],
+  ]) {
+    const result = await client.callTool({ name: 'write_file', arguments: { path: file, content: JSON.stringify(content) } });
+    assert.equal(result.isError, true, file);
+    assert.equal(result.structuredContent?.error.code, code, file);
+  }
+  const project = await client.callTool({ name: 'list_slides', arguments: {} });
+  assert.equal(project.isError, false);
+});
+
+test('MCP write_file can restore a missing slide source', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  await rm(path.join(fixture, 'slides/001-title/slide.tex'));
+  const result = await client.callTool({
+    name: 'write_file',
+    arguments: { path: 'slides/001-title/slide.tex', content: '\\begin{frame}Restored\\end{frame}\n' },
+  });
+  assert.equal(result.isError, false, JSON.stringify(result.structuredContent));
+});
+
+test('the write_file hash matches the file after a verification reset rewrites it', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const file = 'slides/004-coil-demo/slide.json';
+  const slide = JSON.parse(await readFile(path.join(fixture, file), 'utf8'));
+  const result = await client.callTool({
+    name: 'write_file',
+    arguments: { path: file, content: JSON.stringify({ ...slide, verified: true, verifiedSourceHash: '0'.repeat(64) }) },
+  });
+  assert.equal(result.isError, false, JSON.stringify(result.structuredContent));
+  const stored = await readFile(path.join(fixture, file));
+  assert.equal(JSON.parse(stored.toString('utf8')).verifiedSourceHash, null);
+  assert.equal(result.structuredContent?.hash, createHash('sha256').update(stored).digest('hex'));
+});
+
+test('add_asset accepts the video types it documents', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const videos = {
+    'video/mp4': ['assets/clip.mp4', Buffer.concat([Buffer.from([0, 0, 0, 24]), Buffer.from('ftypisom'), Buffer.alloc(9 * 1024 * 1024)])],
+    'video/webm': ['assets/clip.webm', Buffer.from([0x1a, 0x45, 0xdf, 0xa3, 1])],
+  };
+  for (const [mimeType, [file, bytes]] of Object.entries(videos)) {
+    const result = await client.callTool({
+      name: 'add_asset',
+      arguments: { path: file, mimeType, contentBase64: bytes.toString('base64') },
+    });
+    assert.equal(result.isError, false, JSON.stringify(result.content));
+    assert.ok((await readFile(path.join(fixture, file))).equals(bytes));
+  }
+});
+
+test('list_files skips internal directories while walking the project', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  await mkdir(path.join(fixture, 'node_modules/pkg'), { recursive: true });
+  await writeFile(path.join(fixture, 'node_modules/pkg/index.js'), 'x');
+  const client = await createClient(t, fixture);
+  const result = await client.callTool({ name: 'list_files', arguments: {} });
+  assert.equal(result.isError, false, JSON.stringify(result.structuredContent));
+  assert.ok(result.structuredContent.entries.every((entry) => !entry.path.startsWith('node_modules')));
+});
+
+test('concurrent MCP slide creation keeps every slide', async (t) => {
+  const fixture = await createPreviewFixture(t);
+  const client = await createClient(t, fixture);
+  const created = await Promise.all(['A', 'A', 'B', 'C'].map((title) =>
+    client.callTool({ name: 'create_slide', arguments: { type: 'text', title } })));
+  assert.ok(created.every((result) => !result.isError), JSON.stringify(created.map((result) => result.structuredContent)));
+  const manifest = JSON.parse(await readFile(path.join(fixture, 'slideforge.json'), 'utf8'));
+  const before = JSON.parse(await readFile(path.join(repositoryRoot, 'fixtures/demo-lecture/slideforge.json'), 'utf8'));
+  assert.equal(new Set(manifest.slides).size, before.slides.length + 4);
 });

@@ -456,8 +456,9 @@ function createWindow(configuredUrl = frontendUrl) {
           await clickRendererButton("Present");
           await waitForRenderer(
             `[...document.querySelectorAll('button')]
-              .some((item) => item.textContent?.trim() === 'Start presentation')`,
-            "Presentation preflight did not open.",
+              .some((item) => item.textContent?.trim() === 'Start presentation'
+                && !item.disabled)`,
+            "Presentation preflight did not become ready.",
           );
           await clickRendererButton("Start presentation");
           await waitForRenderer(
@@ -490,16 +491,27 @@ function createWindow(configuredUrl = frontendUrl) {
           });
           interactiveId = created.id;
           const sourcePath = `slides/${interactiveId}/slide.js`;
-          const currentSource = await backendRequest(
-            `/api/files?path=${encodeURIComponent(sourcePath)}`,
-          );
-          const replaceSource = async (content) =>
-            backendRequest("/api/files", "PUT", {
-              path: sourcePath,
+          const metadataPath = `slides/${interactiveId}/slide.json`;
+          const readFile = (path) =>
+            backendRequest(`/api/files?path=${encodeURIComponent(path)}`);
+          const replaceFile = async (path, content) => {
+            const { expectedHash } = await readFile(path);
+            await backendRequest("/api/files", "PUT", {
+              path,
               content,
-              expectedHash: currentSource.expectedHash,
+              expectedHash,
             });
-          await replaceSource(
+          };
+          const exitPresentation = async (message) => {
+            await window.webContents.executeJavaScript(
+              `window.dispatchEvent(new KeyboardEvent('keydown', {
+                key: 'Escape', bubbles: true
+              }))`,
+            );
+            await waitForRenderer(`location.pathname === '/workspace'`, message);
+          };
+          await replaceFile(
+            sourcePath,
             `if ('window' in self || 'document' in self || 'parent' in self || 'top' in self) {
   throw new Error('Main application access is available');
 }
@@ -535,23 +547,47 @@ fetch('https://interactive.example.test/probe').then(() => {
               "Interactive content made a network request in Electron.",
             );
 
-          await window.webContents.executeJavaScript(
-            `window.dispatchEvent(new KeyboardEvent('keydown', {
-              key: 'Escape', bubbles: true
-            }))`,
+          await exitPresentation("The Electron presentation did not exit.");
+
+          const canvasMetadata = (await readFile(metadataPath)).content;
+          await replaceFile(
+            metadataPath,
+            JSON.stringify({
+              ...JSON.parse(canvasMetadata),
+              renderer: "webgl",
+            }),
           );
-          await waitForRenderer(
-            `location.pathname === '/workspace'`,
-            "The Electron presentation did not exit.",
+          // A thrown error keeps the frame from reporting ready.
+          await replaceFile(
+            sourcePath,
+            `const view = new THREE.WebGLRenderer({ canvas });
+view.setClearColor(0xff0000);
+view.render(new THREE.Scene(), new THREE.PerspectiveCamera());
+const gl = view.getContext();
+const pixel = new Uint8Array(4);
+gl.readPixels(0, 0, 1, 1, gl.RGBA, gl.UNSIGNED_BYTE, pixel);
+if (pixel[0] !== 255) throw new Error('WEBGL_PIXEL_MISSING');`,
           );
-          const updatedSource = await backendRequest(
-            `/api/files?path=${encodeURIComponent(sourcePath)}`,
+          await startPresentation();
+          const webgl = await waitForRenderer(
+            `(() => {
+              const state = ${frameExpression};
+              const error = document.querySelector('.presenter-interactive-error');
+              if (error) return { error: error.textContent };
+              return state?.ready ? state : null;
+            })()`,
+            "The Electron WebGL slide did not initialize.",
+            30000,
           );
-          await backendRequest("/api/files", "PUT", {
-            path: sourcePath,
-            content: "while (true) {}",
-            expectedHash: updatedSource.expectedHash,
-          });
+          if (webgl.error)
+            throw new Error(`The Electron WebGL slide failed: ${webgl.error}`);
+          if (webgl.sandbox !== "allow-scripts" || !webgl.opaque) {
+            throw new Error("The Electron WebGL frame was not isolated.");
+          }
+          await exitPresentation("The WebGL presentation did not exit.");
+
+          await replaceFile(metadataPath, canvasMetadata);
+          await replaceFile(sourcePath, "while (true) {}");
           await startPresentation();
           await waitForRenderer(
             `Boolean(document.querySelector(
@@ -596,7 +632,7 @@ fetch('https://interactive.example.test/probe').then(() => {
           }
         }
         process.stdout.write(
-          "Packaged renderer, interactive isolation, network blocking, and freeze recovery smoke test passed.\n",
+          "Packaged renderer, interactive isolation, network blocking, WebGL, and freeze recovery smoke test passed.\n",
         );
         app.quit();
       } catch (error) {

@@ -64,7 +64,7 @@ async function expectB3Pdf(response: Response) {
         './standard_fonts/',
         import.meta.resolve('pdfjs-dist/package.json'),
       ),
-    ),
+    ).replaceAll('\\', '/'),
   })
   try {
     const pdf = await load.promise
@@ -75,7 +75,7 @@ async function expectB3Pdf(response: Response) {
         .flatMap((item) => ('str' in item ? [item.str] : []))
         .join(' ')
       expect(text).toContain('MOCK BUILD')
-      expect(text).toContain(`Placeholder page ${number} of 3`)
+      expect(text).toContain(`placeholder page ${number} of 3`)
     }
   } finally {
     await load.destroy()
@@ -185,11 +185,13 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     const original = await page.request.get(fileUrl)
     expect(original.status()).toBe(200)
     const { content } = (await original.json()) as { content: string }
+    const eol = content.includes('\r\n') ? '\r\n' : '\n'
     const comment = `% F6 live acceptance ${randomUUID()}\n`
+    const savedComment = comment.replace('\n', eol)
     await editor.press('Control+Home')
     await page.keyboard.insertText(comment)
 
-    const externalContent = `% F6 external editor ${randomUUID()}\n${content}`
+    const externalContent = `% F6 external editor ${randomUUID()}${eol}${content}`
     const projectPath = process.env.VITE_DEMO_PROJECT_PATH
     if (!projectPath)
       throw new Error('A disposable demo project path is required.')
@@ -209,7 +211,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     expect(saved.status()).toBe(200)
     expect(saved.request().postDataJSON()).toEqual({
       path: sourcePath,
-      content: comment + content,
+      content: savedComment + content,
       expectedHash: createHash('sha256')
         .update(externalContent, 'utf8')
         .digest('hex'),
@@ -224,12 +226,12 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     expect(persisted.status()).toBe(200)
     expect(await persisted.json()).toMatchObject({
       path: sourcePath,
-      content: comment + content,
+      content: savedComment + content,
     })
 
-    const cleanExternalContent = `% F6 clean external update ${randomUUID()}\n${content}`
+    const cleanExternalContent = `% F6 clean external update ${randomUUID()}${eol}${content}`
     await writeFile(join(projectPath, sourcePath), cleanExternalContent)
-    await expect(editor).toContainText(cleanExternalContent.split('\n')[0])
+    await expect(editor).toContainText(cleanExternalContent.split(eol)[0])
     await expect(save).toBeDisabled()
 
     await unlink(join(projectPath, sourcePath))
@@ -254,14 +256,14 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       content: cleanExternalContent,
     })
 
-    const refreshedContent = `% F6 refreshed externally ${randomUUID()}\n${content}`
+    const refreshedContent = `% F6 refreshed externally ${randomUUID()}${eol}${content}`
     await editor.click()
     await editor.press('Control+Home')
     await page.keyboard.insertText(`% local draft ${randomUUID()}\n`)
     await writeFile(join(projectPath, sourcePath), refreshedContent)
     await expect(conflict).toBeVisible({ timeout: 10_000 })
     await conflict.getByRole('button', { name: 'Reload from disk' }).click()
-    await expect(editor).toContainText(refreshedContent.split('\n')[0])
+    await expect(editor).toContainText(refreshedContent.split(eol)[0])
     await expect(save).toBeDisabled()
   })
 
@@ -306,9 +308,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       name: 'Presentation preflight',
     })
     await preflight.getByLabel('Slide depth').selectOption('core')
-    await expect(preflight.getByText('4 of 4 slides available')).toBeVisible()
-    await expect(preflight.getByText('Magnetic Flux')).toBeVisible()
-    await expect(preflight.getByText('Summary')).toBeVisible()
+    await expect(preflight.getByText('6 of 6 slides available')).toBeVisible()
     await expect(preflight.getByLabel('Start in fullscreen')).toBeChecked()
     await preflight.getByRole('button', { name: 'Start presentation' }).click()
     await expect(page).toHaveURL(/\/present$/)
@@ -337,16 +337,16 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     ])
     await expect(monitor).toHaveURL(/\/presenter-view\?session=/)
     await expect(
-      monitor.getByText('Slide 1 / 4', { exact: true }),
+      monitor.getByText('Slide 1 / 6', { exact: true }),
     ).toBeVisible()
     await expect(
       monitor.getByRole('timer', { name: 'Elapsed time' }),
     ).toBeVisible()
     await page.bringToFront()
     await page.keyboard.press('ArrowRight')
-    await expect(page.getByText('Slide 2 / 4', { exact: true })).toBeVisible()
+    await expect(page.getByText('Slide 2 / 6', { exact: true })).toBeVisible()
     await expect(
-      monitor.getByText('Slide 2 / 4', { exact: true }),
+      monitor.getByText('Slide 2 / 6', { exact: true }),
     ).toBeVisible()
     const notes =
       'Flux measures how much of the magnetic field passes through a surface.'

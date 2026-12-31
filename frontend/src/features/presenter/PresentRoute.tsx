@@ -89,7 +89,10 @@ export function PresentRoute({
 }
 
 function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
-  const [cursor, setCursor] = useState<Cursor>(first)
+  const [cursor, setCursor] = useState<Cursor>({
+    index: Math.min(deck.startIndex ?? 0, deck.slides.length - 1),
+    page: 1,
+  })
   const [counts, setCounts] = useState<PageCounts>({})
   const [details, setDetails] = useState<Record<string, SlideDetails>>({})
   const [interactiveValuesBySlide, setInteractiveValuesBySlide] = useState<

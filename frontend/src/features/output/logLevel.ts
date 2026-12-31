@@ -6,6 +6,7 @@ export interface ConsoleLogLine {
   line: string
   /** Explicit level; otherwise inferred from the text and stream. */
   level?: LogLevel
+  timestamp?: string
 }
 
 export function logLevel(l: ConsoleLogLine): LogLevel {

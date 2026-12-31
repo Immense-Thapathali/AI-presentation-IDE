@@ -2,6 +2,7 @@ import { useEffect, useRef, useState } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { acquirePdf } from './pdfCache'
+import { clampZoom, ZOOM_STEP } from './zoom'
 import './output.css'
 
 export interface PdfViewerProps {
@@ -19,7 +20,14 @@ export interface PdfViewerProps {
   /** Reports a click on the page in PDF points from its top-left corner. */
   onPageClick?: (point: { page: number; x: number; y: number }) => void
   clickHint?: string
+  /** Relative to the fitted size; 1 fits the page in the frame. */
+  zoom?: number
+  /** Enables Ctrl/⌘ + wheel zoom over the page. */
+  onZoomChange?: (zoom: number) => void
 }
+
+/** Keeps a zoomed page on a dense screen inside browser canvas limits. */
+const MAX_CANVAS_PIXELS = 32_000_000
 
 const clamp = (n: number, max: number) => Math.min(Math.max(n, 1), max)
 
@@ -36,6 +44,8 @@ export default function PdfViewer({
   ariaLabel = 'Slide PDF page',
   onPageClick,
   clickHint,
+  zoom = 1,
+  onZoomChange,
 }: PdfViewerProps) {
   const boxRef = useRef<HTMLDivElement>(null)
   const canvasRef = useRef<HTMLCanvasElement>(null)
@@ -101,6 +111,20 @@ export default function PdfViewer({
   }, [])
 
   useEffect(() => {
+    const el = boxRef.current
+    if (!el || !onZoomChange) return
+    const onWheel = (event: WheelEvent) => {
+      if ((!event.ctrlKey && !event.metaKey) || !event.deltaY) return
+      event.preventDefault()
+      onZoomChange(
+        clampZoom(zoom + (event.deltaY < 0 ? ZOOM_STEP : -ZOOM_STEP)),
+      )
+    }
+    el.addEventListener('wheel', onWheel, { passive: false })
+    return () => el.removeEventListener('wheel', onWheel)
+  }, [onZoomChange, zoom])
+
+  useEffect(() => {
     const canvas = canvasRef.current
     if (!doc || !canvas || size.w < 8 || size.h < 8) return
     let live = true
@@ -113,20 +137,33 @@ export default function PdfViewer({
         }
         const base = pdfPage.getViewport({ scale: 1 })
         const scale =
-          fit === 'width'
+          zoom *
+          (fit === 'width'
             ? size.w / base.width
-            : Math.min(size.w / base.width, size.h / base.height)
+            : Math.min(size.w / base.width, size.h / base.height))
         const viewport = pdfPage.getViewport({ scale })
         drawn.current = {
           page: current,
           width: base.width,
           height: base.height,
         }
-        const dpr = window.devicePixelRatio || 1
+        const dpr = Math.min(
+          window.devicePixelRatio || 1,
+          Math.sqrt(MAX_CANVAS_PIXELS / (viewport.width * viewport.height)),
+        )
+        const box = boxRef.current
+        const centre = box && {
+          x: (box.scrollLeft + box.clientWidth / 2) / box.scrollWidth,
+          y: (box.scrollTop + box.clientHeight / 2) / box.scrollHeight,
+        }
         canvas.width = Math.floor(viewport.width * dpr)
         canvas.height = Math.floor(viewport.height * dpr)
         canvas.style.width = `${Math.floor(viewport.width)}px`
         canvas.style.height = `${Math.floor(viewport.height)}px`
+        if (box && centre) {
+          box.scrollLeft = centre.x * box.scrollWidth - box.clientWidth / 2
+          box.scrollTop = centre.y * box.scrollHeight - box.clientHeight / 2
+        }
         task = pdfPage.render({
           canvas,
           viewport,
@@ -157,7 +194,7 @@ export default function PdfViewer({
       live = false
       task?.cancel()
     }
-  }, [doc, current, size, fit, renderKey])
+  }, [doc, current, size, fit, zoom, renderKey])
 
   const go = (next: number) => {
     if (!numPages) return
@@ -173,6 +210,12 @@ export default function PdfViewer({
         className="pdf-box"
         data-fit={fit}
         data-background={background}
+        {...(zoom > 1 && {
+          'data-zoomed': true,
+          role: 'region',
+          'aria-label': 'Zoomed slide',
+          tabIndex: 0,
+        })}
       >
         {error ? (
           <div role="alert" className="pdf-error">

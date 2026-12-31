@@ -97,7 +97,14 @@ test('lookup refines the slide source and rejects paths outside the project', as
   await mkdir(path.join(project, 'template'));
   await writeFile(path.join(project, SLIDE, 'slide.tex'), SOURCE);
   await writeFile(path.join(root, 'secret.tex'), 'secret');
-  await symlink(path.join(root, 'secret.tex'), path.join(project, 'template/link.tex'));
+  let linked = true;
+  try {
+    await symlink(path.join(root, 'secret.tex'), path.join(project, 'template/link.tex'));
+  } catch (error) {
+    if (!['EPERM', 'EACCES', 'ENOSYS', 'EINVAL'].includes(error?.code)) throw error;
+    linked = false;
+    t.diagnostic(`Symlink assertion not run: the OS did not permit the fixture (${error.code}).`);
+  }
   const pdf = await onePagePdf();
   const store = await NodeProjectStore.open(project);
   const locate = (input, x = 50, y = 50) => locateSource({
@@ -115,7 +122,7 @@ test('lookup refines the slide source and rejects paths outside the project', as
   for (const outside of [path.join(root, 'secret.tex'), '../secret.tex', `${SLIDE}/build/other.tex`, 'missing.tex']) {
     assert.deepEqual(await locate(outside), { found: false }, outside);
   }
-  await assert.rejects(locate('template/link.tex'), { code: 'INVALID_PATH' });
+  if (linked) await assert.rejects(locate('template/link.tex'), { code: 'INVALID_PATH' });
   await assert.rejects(
     locateSource({
       store, slideDirectory: SLIDE, sourceFilename: 'slide.tex',
@@ -185,7 +192,7 @@ function realTools(latex) {
   const ready = (toolPath) => ({ found: true, state: 'ready', version: '1', path: toolPath, error: null });
   const compiler = (name) => {
     try {
-      return ready(execFileSync('which', [name]).toString().trim());
+      return ready(execFileSync(process.platform === 'win32' ? 'where' : 'which', [name]).toString().split(/\r?\n/)[0]);
     } catch {
       return missing;
     }

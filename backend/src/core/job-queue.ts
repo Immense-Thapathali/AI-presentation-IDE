@@ -1,6 +1,7 @@
 import { randomUUID } from 'node:crypto';
 import type {
   Job,
+  JobCompiler,
   JobKind,
   JobQuality,
   JobStatus,
@@ -15,12 +16,21 @@ export interface JobExecutionContext {
   signal: AbortSignal;
   setProgress(progress: number): void;
   log(stream: JobLogStream, line: string): void;
+  setCurrentSlide?(slideId: string | null): void;
+}
+
+export interface JobLogEntry {
+  stream: JobLogStream;
+  line: string;
+  timestamp: string;
 }
 
 export interface JobTask {
   kind: JobKind;
   slideId: string | null;
   quality: JobQuality | null;
+  compiler?: JobCompiler;
+  builderMode?: 'real' | 'mock';
   lane: JobLane;
   scopeId?: string;
   run(context: JobExecutionContext): Promise<void>;
@@ -40,7 +50,7 @@ const DEFAULT_LIMITS = { latex: 2, manim: 1 } as const;
 
 export class JobQueue {
   private readonly jobs = new Map<string, Job>();
-  private readonly logs = new Map<string, Array<{ stream: JobLogStream; line: string }>>();
+  private readonly logs = new Map<string, JobLogEntry[]>();
   private readonly pending: QueuedTask[] = [];
   private readonly active = new Map<string, QueuedTask>();
   private readonly completion = new Map<string, Promise<void>>();
@@ -65,6 +75,9 @@ export class JobQueue {
       progress: 0,
       startedAt: null,
       finishedAt: null,
+      ...(task.compiler ? { compiler: task.compiler } : {}),
+      ...(task.builderMode ? { builderMode: task.builderMode } : {}),
+      currentSlideId: task.slideId,
     };
     const queued: QueuedTask = {
       job,
@@ -90,7 +103,7 @@ export class JobQueue {
     return [...this.jobs.values()].reverse().map((job) => ({ ...job }));
   }
 
-  logsFor(id: string, limit = 50): Array<{ stream: JobLogStream; line: string }> {
+  logsFor(id: string, limit = 50): JobLogEntry[] {
     return [...(this.logs.get(id) ?? [])].slice(-Math.max(0, limit));
   }
 
@@ -182,10 +195,15 @@ export class JobQueue {
         this.publishUpdated(task.job);
       },
       log: (stream, line) => {
+        const timestamp = new Date().toISOString();
         const entries = this.logs.get(task.job.id);
-        entries?.push({ stream, line });
+        entries?.push({ stream, line, timestamp });
         if (entries && entries.length > 1_000) entries.splice(0, entries.length - 1_000);
-        this.publish('job.log', { jobId: task.job.id, stream, line });
+        this.publish('job.log', { jobId: task.job.id, stream, line, timestamp });
+      },
+      setCurrentSlide: (slideId) => {
+        task.job.currentSlideId = slideId;
+        this.publishUpdated(task.job);
       },
     };
 

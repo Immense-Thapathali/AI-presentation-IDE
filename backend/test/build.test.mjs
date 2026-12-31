@@ -11,6 +11,7 @@ import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { PDFDocument } from 'pdf-lib';
 import { createServer } from '../.build/server/app.js';
+import { hashInputs } from '../.build/core/hash-service.js';
 import { EventHub } from '../.build/server/event-hub.js';
 import { detectToolchain } from '../.build/server/toolchain.js';
 import { DiagnosticStore } from '../.build/core/diagnostic-store.js';
@@ -131,6 +132,77 @@ test('cancelling a running build publishes the slide status it falls back to', a
 
   assert.equal(queue.get(jobId).status, 'cancelled');
   assert.deepEqual(statuses, ['building', 'never-built']);
+});
+
+test('jobs name their compiler, mode, and slide, and cache hits keep compiler warnings', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-job-details-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(path.join(root, 'fixtures/demo-lecture'), directory, { recursive: true });
+  const events = new EventHub();
+  const slideIds = [];
+  const logs = [];
+  events.subscribe(({ event, data }) => {
+    if (event === 'job.updated') slideIds.push(data.job.currentSlideId);
+    if (event === 'job.log') logs.push(data);
+  });
+  const app = await createServer({ projectPath: directory, builderMode: 'mock', detectTools: async () => noTools, events, logger: false });
+  t.after(() => app.close());
+
+  const all = await startBuild(app, { scope: 'all' });
+  assert.equal(all.compiler, 'pdflatex');
+  assert.equal(all.builderMode, 'mock');
+  assert.equal((await waitForJob(app, all.id)).currentSlideId, null);
+  assert.ok(slideIds.includes('001-title'));
+  assert.ok(logs.length > 0 && logs.every((entry) => !Number.isNaN(Date.parse(entry.timestamp))));
+
+  const metadataPath = path.join(directory, 'slides/001-title/build/meta.json');
+  const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+  const warning = { id: 'w1', severity: 'warning', source: 'latex', message: 'Overfull \\vbox', slideId: '001-title', file: null, line: null };
+  await writeFile(metadataPath, JSON.stringify({ ...metadata, warnings: [warning] }));
+  const cached = await startBuild(app, { scope: 'slide', slideId: '001-title' });
+  assert.equal(cached.currentSlideId, '001-title');
+  assert.equal((await waitForJob(app, cached.id)).status, 'succeeded');
+  const diagnostics = await app.inject({ method: 'GET', url: '/api/diagnostics' });
+  assert.match(diagnostics.body, /Overfull/);
+});
+
+test('speaker notes edits keep built slides ready, including builds from older versions', async (t) => {
+  const directory = await mkdtemp(path.join(os.tmpdir(), 'slideforge-notes-hash-'));
+  t.after(() => rm(directory, { recursive: true, force: true }));
+  await cp(path.join(root, 'fixtures/demo-lecture'), directory, { recursive: true });
+  const app = await createServer({ projectPath: directory, builderMode: 'mock', detectTools: async () => noTools, logger: false });
+  t.after(() => app.close());
+  const slideId = '001-title';
+  const status = async () => (await app.inject('/api/project')).json().slides.find(({ id }) => id === slideId).status;
+  const patch = async (payload) => {
+    const response = await app.inject({ method: 'PATCH', url: `/api/slides/${slideId}`, payload });
+    assert.equal(response.statusCode, 200, response.body);
+  };
+  const build = async () => {
+    const job = await startBuild(app, { scope: 'slide', slideId });
+    assert.equal((await waitForJob(app, job.id)).status, 'succeeded');
+  };
+
+  await build();
+  await patch({ notes: 'A new reminder.' });
+  assert.equal(await status(), 'ready');
+
+  // Older versions hashed slide.json byte for byte, notes included.
+  const files = {};
+  for (const file of [`slides/${slideId}/slide.json`, `slides/${slideId}/slide.tex`, 'template/preamble.tex']) {
+    files[file] = (await readFile(path.join(directory, file))).toString('base64');
+  }
+  const metadataPath = path.join(directory, `slides/${slideId}/build/meta.json`);
+  const metadata = JSON.parse(await readFile(metadataPath, 'utf8'));
+  const legacyHash = await hashInputs(files);
+  await writeFile(metadataPath, JSON.stringify({ ...metadata, inputHash: legacyHash }));
+  assert.equal(await status(), 'ready');
+  assert.notEqual(JSON.parse(await readFile(metadataPath, 'utf8')).inputHash, legacyHash);
+  await patch({ notes: '' });
+  assert.equal(await status(), 'ready');
+
+  await patch({ title: 'A different title' });
+  assert.equal(await status(), 'stale');
 });
 
 test('asset edits make cached text builds stale', async (t) => {

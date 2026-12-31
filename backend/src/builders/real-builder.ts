@@ -129,7 +129,7 @@ export class RealBuilder {
       const wrapper = engine.createWrapper(slide);
       const wrapperPath = join(outputDirectory, wrapper.filename);
       await writeTemporaryFile(wrapperPath, Buffer.from(wrapper.contents, 'utf8'));
-      context.log('stdout', `Compiling ${engine.label} source for ${slide.id}.`);
+      context.log('stdout', `Compiling ${engine.label} source for ${slide.id} with ${engine.id === 'typst' ? 'typst' : latexCompiler}.`);
       context.setProgress(0.35);
       const pdfPath = await engine.compile({
         slide,

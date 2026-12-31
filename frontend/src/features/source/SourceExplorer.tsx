@@ -14,7 +14,6 @@ import {
   History,
   LoaderCircle,
   MousePointer2,
-  Plus,
   Pencil,
   Trash2,
 } from 'lucide-react'
@@ -27,10 +26,13 @@ import type {
 } from '../../api'
 import { Button, Dialog, EmptyState, IconButton, Tabs } from '../../ui'
 import { useWorkspaceStore } from '../../store/workspace'
+import { buildBlocker, slideStatusLabel } from '../output/buildable'
 import { fileKind } from './fileIcon'
 import { SlideThumbnail } from './SlideThumbnail'
 import { SlideLayoutSelect } from './SlideLayoutSelect'
 import { isSlideLayout } from '../../../../backend/src/engines/layouts'
+import { SlideMenu } from './SlideMenu'
+import { movedOrder } from './slideOrder'
 import { useSourceWorkspace } from './useSourceWorkspace'
 import { isVideoFile } from '../../api/videoAsset'
 import './source.css'
@@ -44,6 +46,10 @@ export interface SourceExplorerProps {
   onCreateChange: (type: SlideType | null) => void
   deleting: SlideSummary | null
   onDeleteChange: (slide: SlideSummary | null) => void
+  creatingSection: boolean
+  onCreateSectionChange: (open: boolean) => void
+  /** Omitted while builds are unavailable or a job is running. */
+  onBuildSlide?: (id: SlideId) => void
 }
 
 interface TreeEntry {
@@ -97,23 +103,22 @@ function normalise(root: FileNode | null): TreeEntry[] {
   return top
 }
 
-const statusMeta: Record<
-  SlideSummary['status'],
-  { label: string; Icon: typeof CircleCheck }
-> = {
-  'never-built': { label: 'Never built', Icon: CircleDashed },
-  stale: { label: 'Stale', Icon: History },
-  building: { label: 'Building', Icon: LoaderCircle },
-  ready: { label: 'Ready', Icon: CircleCheck },
-  failed: { label: 'Failed', Icon: CircleX },
+const statusIcons: Record<SlideSummary['status'], typeof CircleCheck> = {
+  'never-built': CircleDashed,
+  stale: History,
+  building: LoaderCircle,
+  ready: CircleCheck,
+  failed: CircleX,
 }
 
-function SlideStatusChip({ status }: { status: SlideSummary['status'] }) {
-  const { label, Icon } = statusMeta[status]
+function SlideStatusChip({ slide }: { slide: SlideSummary }) {
+  const status = slide.type === 'interactive' ? 'ready' : slide.status
+  const Icon = statusIcons[status]
+  const label = slideStatusLabel(slide)
   return (
-    <span className={`source-status source-status-${status}`}>
-      <Icon size={11} aria-hidden="true" />
-      {label}
+    <span className={`source-status source-status-${status}`} title={label}>
+      <Icon size={12} aria-hidden="true" />
+      <span className="sr-only">{label}</span>
     </span>
   )
 }
@@ -286,9 +291,13 @@ export function SourceExplorer({
   onCreateChange: setCreating,
   deleting,
   onDeleteChange: setDeleting,
+  creatingSection,
+  onCreateSectionChange: setCreatingSection,
+  onBuildSlide,
 }: SourceExplorerProps) {
   const ws = useSourceWorkspace()
   const jobs = useWorkspaceStore((state) => state.jobs)
+  const project = useWorkspaceStore((state) => state.project)
   const { slides, sections, selectedId } = ws
   const [tab, setTab] = useState(defaultTab)
   const [title, setTitle] = useState('')
@@ -296,7 +305,11 @@ export function SourceExplorer({
   const [dragSectionId, setDragSectionId] = useState<string | null>(null)
   const [overId, setOverId] = useState<string | null>(null)
   const [sectionTitle, setSectionTitle] = useState('')
-  const [creatingSection, setCreatingSection] = useState(false)
+  const [menu, setMenu] = useState<{
+    slide: SlideSummary
+    x: number
+    y: number
+  } | null>(null)
   const [editingSection, setEditingSection] = useState<DeckSection | null>(null)
   const [expanded, setExpanded] = useState<Set<string>>(
     () => new Set(['slides']),
@@ -306,32 +319,47 @@ export function SourceExplorer({
   const explorer = useRef<HTMLElement>(null)
 
   const entries = useMemo(() => normalise(ws.tree), [ws.tree])
-  const selectedIndex = slides.findIndex((slide) => slide.id === selectedId)
-  const selected = slides[selectedIndex] ?? null
+
+  const sectionFor = (slideId: SlideId) =>
+    sections.find((section) => section.slides.includes(slideId)) ?? null
 
   const focusRow = (id: string) =>
     requestAnimationFrame(() => rows.current.get(id)?.focus())
 
-  const onRowKey = (
-    event: KeyboardEvent,
-    slide: SlideSummary,
-    index: number,
-  ) => {
+  const openMenu = (slide: SlideSummary, x: number, y: number) => {
+    if (slide.id !== selectedId) ws.selectSlide(slide.id)
+    setMenu({ slide, x, y })
+  }
+
+  const onRowKey = (event: KeyboardEvent<HTMLElement>, slide: SlideSummary) => {
     if (
+      event.key === 'ContextMenu' ||
+      (event.shiftKey && event.key === 'F10')
+    ) {
+      event.preventDefault()
+      const { left, top } = event.currentTarget.getBoundingClientRect()
+      openMenu(slide, left + 40, top + 24)
+    } else if (
       event.altKey &&
       (event.key === 'ArrowUp' || event.key === 'ArrowDown')
     ) {
       event.preventDefault()
-      void ws.moveSlide(slide.id, event.key === 'ArrowUp' ? -1 : 1)
-      focusRow(slide.id)
+      void ws
+        .moveSlide(slide.id, event.key === 'ArrowUp' ? -1 : 1)
+        .then(() => focusRow(slide.id))
     } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
       event.preventDefault()
-      const next = slides[index + (event.key === 'ArrowUp' ? -1 : 1)]
+      const visible = slides.filter(
+        (item) => item.id === slide.id || !sectionFor(item.id)?.collapsed,
+      )
+      const next =
+        visible[visible.indexOf(slide) + (event.key === 'ArrowUp' ? -1 : 1)]
       if (next) {
         ws.selectSlide(next.id)
         focusRow(next.id)
       }
     } else if (event.key === 'Delete') {
+      event.preventDefault()
       setDeleting(slide)
     }
   }
@@ -478,13 +506,50 @@ export function SourceExplorer({
     setSectionTitle('')
   }
 
-  const sectionFor = (slideId: SlideId) =>
-    sections.find((section) => section.slides.includes(slideId)) ?? null
+  const menuItems = (slide: SlideSummary) => {
+    const canMove = (delta: -1 | 1) =>
+      !!project && movedOrder(project, slide.id, delta) !== null
+    return [
+      { label: 'New slide after this', run: () => setCreating('text') },
+      {
+        label: 'Duplicate slide',
+        run: () => ws.duplicateSlide(slide.id),
+      },
+      {
+        label: 'Build slide',
+        divided: true,
+        hint: buildBlocker(slide) ? 'No build needed' : undefined,
+        disabled: !onBuildSlide || !!buildBlocker(slide),
+        run: () => onBuildSlide?.(slide.id),
+      },
+      {
+        label: 'Move up',
+        hint: 'Alt+↑',
+        divided: true,
+        disabled: !canMove(-1),
+        run: () => ws.moveSlide(slide.id, -1),
+      },
+      {
+        label: 'Move down',
+        hint: 'Alt+↓',
+        disabled: !canMove(1),
+        run: () => ws.moveSlide(slide.id, 1),
+      },
+      {
+        label: 'Delete slide…',
+        hint: 'Del',
+        divided: true,
+        run: () => setDeleting(slide),
+      },
+    ]
+  }
   const renderSlide = (slide: SlideSummary) => {
     const index = slides.findIndex((candidate) => candidate.id === slide.id)
-    const buildId = jobs.find(
+    // A failed or cancelled deck build can still have rebuilt this slide.
+    const lastJobId = jobs.find(
       (job) =>
-        job.status === 'succeeded' &&
+        job.status !== 'queued' &&
+        job.status !== 'running' &&
         (job.slideId === slide.id || job.kind === 'build-all'),
     )?.id
     return (
@@ -537,15 +602,15 @@ export function SourceExplorer({
           aria-current={slide.id === selectedId ? 'true' : undefined}
           aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
           onClick={() => ws.selectSlide(slide.id)}
-          onKeyDown={(event) => onRowKey(event, slide, index)}
+          onKeyDown={(event) => onRowKey(event, slide)}
+          onContextMenu={(event) => {
+            event.preventDefault()
+            openMenu(slide, event.clientX, event.clientY)
+          }}
         >
           <span className="source-slide-index">{index + 1}</span>
           <span className="source-card">
-            <SlideThumbnail
-              key={buildId ?? slide.id}
-              slide={slide}
-              buildId={buildId}
-            />
+            <SlideThumbnail slide={slide} lastJobId={lastJobId} />
             <span className="source-slide-caption">
               {slide.type === 'video' ? (
                 <Film size={13} aria-label="Video slide" />
@@ -557,7 +622,7 @@ export function SourceExplorer({
               <span className="source-slide-title" title={slide.title}>
                 {slide.title}
               </span>
-              <SlideStatusChip status={slide.status} />
+              <SlideStatusChip slide={slide} />
               {slide.depth !== 'core' && (
                 <span className="source-depth">{slide.depth}</span>
               )}
@@ -602,67 +667,15 @@ export function SourceExplorer({
       >
         {tab === 'slides' ? (
           <>
-            <div
-              className="source-toolbar"
-              role="toolbar"
-              aria-label="Slide actions"
-            >
-              <Plus
-                size={14}
-                className="source-toolbar-add"
-                aria-hidden="true"
-              />
-              <Button
-                size="small"
-                title="New text slide"
-                onClick={() => setCreating('text')}
-              >
-                Text
-              </Button>
-              <Button
-                size="small"
-                title="New video slide"
-                onClick={() => setCreating('video')}
-              >
-                Video
-              </Button>
-              <Button
-                size="small"
-                title="New interactive slide"
-                onClick={() => setCreating('interactive')}
-              >
-                Canvas
-              </Button>
-              <Button
-                size="small"
-                title="New section"
-                onClick={() => {
-                  setSectionTitle('')
-                  setCreatingSection(true)
-                }}
-              >
-                Section
-              </Button>
-              <span className="source-toolbar-spacer" />
-              <IconButton
-                label="Move slide up"
-                disabled={selectedIndex <= 0}
-                onClick={() => selected && void ws.moveSlide(selected.id, -1)}
-              >
-                <ChevronUp size={14} aria-hidden="true" />
-              </IconButton>
-              <IconButton
-                label="Move slide down"
-                disabled={!selected || selectedIndex >= slides.length - 1}
-                onClick={() => selected && void ws.moveSlide(selected.id, 1)}
-              >
-                <ChevronDown size={14} aria-hidden="true" />
-              </IconButton>
-            </div>
             {slides.length === 0 && sections.length === 0 ? (
               <EmptyState
                 title="No slides"
                 detail="Create a text or video slide to begin."
+                action={
+                  <Button size="small" onClick={() => setCreating('text')}>
+                    Add a slide
+                  </Button>
+                }
               />
             ) : (
               <ol className="source-slides" aria-label="Slides">
@@ -782,57 +795,59 @@ export function SourceExplorer({
                           </IconButton>
                           <span title={section.title}>{section.title}</span>
                           <small>{section.slides.length}</small>
-                          <IconButton
-                            label={`Rename section ${section.title}`}
-                            onClick={() => {
-                              setSectionTitle(section.title)
-                              setEditingSection(section)
-                            }}
-                          >
-                            <Pencil size={12} />
-                          </IconButton>
-                          <IconButton
-                            label={`Delete section ${section.title}`}
-                            title={
-                              section.slides.length
-                                ? 'Move every slide out of the section before deleting it.'
-                                : undefined
-                            }
-                            disabled={section.slides.length > 0}
-                            onClick={() => void ws.deleteSection(section.id)}
-                          >
-                            <Trash2 size={12} />
-                          </IconButton>
-                          <IconButton
-                            label={`Move section ${section.title} up`}
-                            disabled={sectionIndex === 0}
-                            onClick={() => {
-                              const ids = sections.map((item) => item.id)
-                              ids.splice(
-                                sectionIndex - 1,
-                                0,
-                                ids.splice(sectionIndex, 1)[0]!,
-                              )
-                              void ws.reorderSections(ids)
-                            }}
-                          >
-                            <ChevronUp size={12} />
-                          </IconButton>
-                          <IconButton
-                            label={`Move section ${section.title} down`}
-                            disabled={sectionIndex === sections.length - 1}
-                            onClick={() => {
-                              const ids = sections.map((item) => item.id)
-                              ids.splice(
-                                sectionIndex + 1,
-                                0,
-                                ids.splice(sectionIndex, 1)[0]!,
-                              )
-                              void ws.reorderSections(ids)
-                            }}
-                          >
-                            <ChevronDown size={12} />
-                          </IconButton>
+                          <span className="source-section-actions">
+                            <IconButton
+                              label={`Rename section ${section.title}`}
+                              onClick={() => {
+                                setSectionTitle(section.title)
+                                setEditingSection(section)
+                              }}
+                            >
+                              <Pencil size={12} />
+                            </IconButton>
+                            <IconButton
+                              label={`Delete section ${section.title}`}
+                              title={
+                                section.slides.length
+                                  ? 'Move every slide out of the section before deleting it.'
+                                  : undefined
+                              }
+                              disabled={section.slides.length > 0}
+                              onClick={() => void ws.deleteSection(section.id)}
+                            >
+                              <Trash2 size={12} />
+                            </IconButton>
+                            <IconButton
+                              label={`Move section ${section.title} up`}
+                              disabled={sectionIndex === 0}
+                              onClick={() => {
+                                const ids = sections.map((item) => item.id)
+                                ids.splice(
+                                  sectionIndex - 1,
+                                  0,
+                                  ids.splice(sectionIndex, 1)[0]!,
+                                )
+                                void ws.reorderSections(ids)
+                              }}
+                            >
+                              <ChevronUp size={12} />
+                            </IconButton>
+                            <IconButton
+                              label={`Move section ${section.title} down`}
+                              disabled={sectionIndex === sections.length - 1}
+                              onClick={() => {
+                                const ids = sections.map((item) => item.id)
+                                ids.splice(
+                                  sectionIndex + 1,
+                                  0,
+                                  ids.splice(sectionIndex, 1)[0]!,
+                                )
+                                void ws.reorderSections(ids)
+                              }}
+                            >
+                              <ChevronDown size={12} />
+                            </IconButton>
+                          </span>
                         </div>
                         {!section.collapsed && (
                           <ol aria-label={`Slides in ${section.title}`}>
@@ -892,6 +907,25 @@ export function SourceExplorer({
           </>
         )}
       </Tabs>
+      {menu && (
+        <SlideMenu
+          label={`Actions for ${menu.slide.title}`}
+          x={menu.x}
+          y={menu.y}
+          items={menuItems(menu.slide)}
+          onSelect={(item) => {
+            // Moving between sections remounts the row, which drops its focus.
+            const { id } = menu.slide
+            void Promise.resolve(item.run()).then(() => {
+              if (document.activeElement === document.body) focusRow(id)
+            })
+          }}
+          onClose={(restoreFocus) => {
+            setMenu(null)
+            if (restoreFocus) rows.current.get(menu.slide.id)?.focus()
+          }}
+        />
+      )}
       <Dialog
         open={creating !== null}
         title={
@@ -930,6 +964,7 @@ export function SourceExplorer({
         onClose={() => {
           setCreatingSection(false)
           setEditingSection(null)
+          setSectionTitle('')
         }}
       >
         <form

@@ -1,5 +1,6 @@
 import type { ApiClient } from './client'
 import { ApiClientError } from './client'
+import { buildBlocker } from '../features/output/buildable'
 import mockPdf from '../assets/mock/mock-slide.pdf'
 import mockVideo from '../assets/mock/mock-slide.mp4'
 import mockPoster from '../assets/mock/poster.png'
@@ -401,6 +402,14 @@ function runJob(
     progress: 0,
     startedAt: null,
     finishedAt: null,
+    compiler:
+      kind === 'render-video' || slide?.type === 'video'
+        ? 'manim'
+        : projectEngine === 'typst'
+          ? 'typst'
+          : projectCompiler,
+    builderMode: 'mock',
+    currentSlideId: slide?.id ?? null,
   }
   jobs = [job, ...jobs]
   emit({ name: 'job.created', data: { job: { ...job } } })
@@ -413,7 +422,7 @@ function runJob(
       ? []
       : slide
         ? [slide.id]
-        : slides.map((item) => item.id)
+        : slides.filter((item) => !buildBlocker(item)).map((item) => item.id)
   setTimeout(() => {
     if (job.status !== 'queued') return
     update({
@@ -431,6 +440,7 @@ function runJob(
         jobId: job.id,
         stream: 'stdout',
         line: '[mock] simulated build, no real render',
+        timestamp: new Date().toISOString(),
       },
     })
   }, stepMs)
@@ -447,6 +457,8 @@ function runJob(
         data: { slideId: id, diagnostics: found.map((item) => ({ ...item })) },
       })
       const bad = found.some((item) => item.severity === 'error')
+      // As the backend does, keep the slide a deck-wide job failed on.
+      if (bad && !failed && !slide) job.currentSlideId = id
       failed ||= bad
       if (!bad && target.type === 'text') target.pageCount = 1
       if (!bad && target.type === 'video') {
@@ -1100,6 +1112,8 @@ export class MockApiClient implements ApiClient {
   }
 
   async buildSlide(id: SlideId): Promise<Job> {
+    const blocker = buildBlocker(find(id))
+    if (blocker) throw apiError('INVALID_SLIDE', blocker)
     return runJob('build-slide', find(id))
   }
 

@@ -1,7 +1,13 @@
 import { describe, expect, it, vi } from 'vitest'
 import type { BuildMetadata, SlideSummary } from '../../api'
 import { resolveBuildOutput } from '../output/artifacts'
-import { buildDeck, filterSlides, parseSlideDetails, step } from './model'
+import {
+  buildDeck,
+  filterSlides,
+  parseSlideDetails,
+  startIndexFor,
+  step,
+} from './model'
 
 function summary(
   id: string,
@@ -33,6 +39,17 @@ function built(
 }
 
 describe('presenter deck', () => {
+  it('opens on the chosen slide, the next available one, or the last before it', () => {
+    const order = ['a', 'b', 'c', 'd'].map((id) => ({ id }))
+    const deck = [{ id: 'a' }, { id: 'c' }]
+    expect(startIndexFor(order, deck, 'c')).toBe(1)
+    expect(startIndexFor(order, deck, 'b')).toBe(1)
+    expect(startIndexFor(order, deck, 'd')).toBe(1)
+    expect(startIndexFor(order, deck, null)).toBe(0)
+    expect(startIndexFor(order, deck, 'deleted')).toBe(0)
+    expect(startIndexFor(order, [], 'a')).toBe(0)
+  })
+
   it('reads bounded per-video autoplay and volume settings', () => {
     expect(
       parseSlideDetails(

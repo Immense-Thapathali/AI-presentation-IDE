@@ -14,7 +14,6 @@ import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { deckEngine, isImportedVideoSlide, latexCompiler } from '../core/model.js';
 import type { DeckEngine, LatexCompiler } from '../core/model.js';
-import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
 import { getEngine } from '../engines/index.js';
 import type { Job } from '../core/model.js';
 import { EventHub } from '../server/event-hub.js';
@@ -24,7 +23,9 @@ import type { ProjectStore } from '../core/project-store.js';
 import type { SlidePatch } from '../core/model.js';
 import { CheckpointService } from '../core/checkpoints.js';
 import { searchFilesSchema, searchProjectFiles } from '../core/project-search.js';
-import { isSearchExcludedPath as reservedPath } from '../core/project-search-text.js';
+import { isSearchExcludedName, isSearchExcludedPath as reservedPath } from '../core/project-search-text.js';
+import { withProjectLock } from '../core/project-lock.js';
+import { validateSourceWrite } from '../core/source-write.js';
 import * as schemas from './schemas.js';
 import { runTerminalCommand } from './terminal.js';
 import {
@@ -281,25 +282,23 @@ export async function createMcpContext(
   const checkpoints = new CheckpointService(store);
   const pathMutations = new PathMutationQueue();
 
+  // Runs inside the project lock, so the returned hash is of exactly this write,
+  // including a verification reset that rewrites a saved slide.json.
+  const finishWrite = async (path: string, verificationId: string | undefined): Promise<string> => {
+    if (verificationId) await context.slides.resetVerificationLocked(verificationId).catch(() => undefined);
+    return createHash('sha256').update(await context.store.readText(path), 'utf8').digest('hex');
+  };
   // Rejects content that could not be loaded, before any checkpoint or write.
   // Returns the slide id when verification needs re-checking after the write.
   const validateWrite = async (path: string, content: string): Promise<string | undefined> => {
-    if (path === 'slideforge.json') parseManifest(content);
+    await validateSourceWrite(context.project, context.store, path, content);
     const [, slideId, file] = /^slides\/([^/]+)\/(.+)$/.exec(path) ?? [];
     if (!slideId) return undefined;
-    validateSlideId(slideId);
-    if (file === 'slide.json') {
-      const slide = parseSlideMetadata(content, slideId);
-      if (slide.type === 'video' && !isImportedVideoSlide(slide) &&
-        slide.verifiedSourceHash !== null &&
-        !(await context.store.exists(`slides/${slideId}/${slide.scene}`))) {
-        throw new ProjectError('INVALID_SLIDE', `Slide ${slideId} source file is missing: ${slide.scene}`);
-      }
-      return slideId;
-    }
+    if (file === 'slide.json') return slideId;
     if (!(await context.store.exists(`slides/${slideId}/slide.json`))) return undefined;
-    const slide = await context.project.readSlide(slideId);
-    return slide.type === 'video' && !isImportedVideoSlide(slide) &&
+    // A slide that cannot be loaded, such as one missing this very file, must stay repairable.
+    const slide = await context.project.readSlide(slideId).catch(() => null);
+    return slide?.type === 'video' && !isImportedVideoSlide(slide) &&
       file === slide.scene ? slideId : undefined;
   };
 
@@ -492,7 +491,7 @@ export async function createMcpContext(
 
   register('list_files', 'List the project source tree without .git, node_modules, .slideforge or generated build directories. Use depth and limit to cap traversal. Returns relative paths, sizes and types. Errors: INVALID_PATH or STORAGE_ERROR.', schemas.listFilesSchema, async ({ depth = 6, limit = 2_000 }) => {
     const entries: Array<{ name: string; path: string; type: 'file' | 'directory'; size: number }> = [];
-    const paths = await context.store.listFiles();
+    const paths = await context.store.listFiles('', undefined, isSearchExcludedName);
     const directories = new Set<string>();
     for (const filePath of paths) {
       if (reservedPath(filePath)) continue;
@@ -502,12 +501,11 @@ export async function createMcpContext(
         directories.add(segments.slice(0, index).join('/'));
       }
       if (entries.length >= limit) break;
-      const content = await context.store.readBinary(filePath);
       entries.push({
         name: segments.at(-1) ?? filePath,
         path: filePath,
         type: 'file',
-        size: content.byteLength,
+        size: await context.store.fileSize(filePath),
       });
     }
     for (const directory of [...directories].sort()) {
@@ -545,26 +543,27 @@ export async function createMcpContext(
     const safe = normalizeProjectPath(path);
     if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be written through file tools.');
     return pathMutations.run(safe, async () => {
-    const exists = await context.store.exists(safe);
-    if (exists) {
-      const current = await context.store.readText(safe);
-      const currentHash = createHash('sha256').update(current, 'utf8').digest('hex');
-      if (expectedHash && expectedHash !== currentHash) {
-        throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash, path: safe } });
+    const { hash, checkpoint } = await withProjectLock(context.store, async () => {
+      const exists = await context.store.exists(safe);
+      if (exists) {
+        const current = await context.store.readText(safe);
+        const currentHash = createHash('sha256').update(current, 'utf8').digest('hex');
+        if (expectedHash && expectedHash !== currentHash) {
+          throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash, path: safe } });
+        }
+      } else if (expectedHash) {
+        throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
       }
-    } else if (expectedHash) {
-      throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
-    }
-    const verificationId = await validateWrite(safe, content);
-    const checkpointPaths = [safe];
-    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
-    if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
-      checkpointPaths.push(`slides/${slideFileMatch[1]}/slide.json`);
-    }
-    const checkpoint = await checkpoints.create('write_file', checkpointPaths);
-    await context.store.writeTextAtomic(safe, content);
-    if (verificationId) await context.slides.resetVerification(verificationId);
-    const hash = createHash('sha256').update(content, 'utf8').digest('hex');
+      const verificationId = await validateWrite(safe, content);
+      const checkpointPaths = [safe];
+      const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(safe);
+      if (slideFileMatch && await context.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
+        checkpointPaths.push(`slides/${slideFileMatch[1]}/slide.json`);
+      }
+      const checkpoint = await checkpoints.create('write_file', checkpointPaths);
+      await context.store.writeTextAtomic(safe, content);
+      return { hash: await finishWrite(safe, verificationId), checkpoint };
+    });
     return { path: safe, written: true, hash, checkpointId: checkpoint.id, summary: `Wrote ${safe}.` };
     });
   });
@@ -573,6 +572,7 @@ export async function createMcpContext(
     const safe = normalizeProjectPath(path);
     if (reservedPath(safe)) throw new ProjectError('WRITE_FORBIDDEN', 'This project area cannot be edited through file tools.');
     return pathMutations.run(safe, async () => {
+    const { hash, checkpoint } = await withProjectLock(context.store, async () => {
     if (!(await context.store.exists(safe))) {
       throw new ProjectError('CONFLICT', 'The file changed since it was read.', { details: { currentHash: null, path: safe } });
     }
@@ -603,8 +603,8 @@ export async function createMcpContext(
     }
     const checkpoint = await checkpoints.create('edit_file', checkpointPaths);
     await context.store.writeTextAtomic(safe, content);
-    if (verificationId) await context.slides.resetVerification(verificationId);
-    const hash = createHash('sha256').update(content, 'utf8').digest('hex');
+    return { hash: await finishWrite(safe, verificationId), checkpoint };
+    });
     return { path: safe, edited: true, hash, checkpointId: checkpoint.id, summary: `Edited ${safe}.` };
     });
   });

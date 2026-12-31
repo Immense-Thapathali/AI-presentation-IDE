@@ -11,6 +11,8 @@ import type { LatexCompiler } from '../core/model.js';
 const execFileAsync = promisify(execFile);
 const require = createRequire(import.meta.url);
 const platform = `${process.platform}-${process.arch}`;
+// A cold Manim import has been measured at over 15 seconds on Windows.
+const MANIM_PROBE_TIMEOUT_MS = 60_000;
 const platformKey = new Map([
   ['win32-x64', 'windows-x64'],
   ['linux-x64', 'linux-x64'],
@@ -139,7 +141,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
   const [pythonProbe, latexProbe, manimProbe, xelatexProbe, lualatexProbe] = await Promise.all([
     probe(manifest.paths.python, ['--version'], managedEnv),
     probe(manifest.paths.pdflatex, ['--version'], managedEnv),
-    probe(manifest.paths.manim, ['--version'], managedEnv, 15_000),
+    probe(manifest.paths.manim, ['--version'], managedEnv, MANIM_PROBE_TIMEOUT_MS),
     probe(compilerPath('xelatex'), ['--version'], managedEnv),
     probe(compilerPath('lualatex'), ['--version'], managedEnv),
   ]);
@@ -168,7 +170,7 @@ export async function detectToolchain(): Promise<ToolchainStatus> {
       const modules = await execFileAsync(manifest.paths.python, [
         '-c',
         'from importlib.metadata import version; import av, cairo, manimpango, matplotlib; import json; print(json.dumps({"av": av.__version__, "manimpango": version("ManimPango"), "matplotlib": matplotlib.__version__, "cairo": cairo.version}))',
-      ], { encoding: 'utf8', timeout: 15_000, windowsHide: true, env: managedEnv });
+      ], { encoding: 'utf8', timeout: MANIM_PROBE_TIMEOUT_MS, windowsHide: true, env: managedEnv });
       const versions = JSON.parse(modules.stdout.trim()) as {
         av: string;
         manimpango: string;

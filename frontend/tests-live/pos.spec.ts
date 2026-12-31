@@ -71,7 +71,9 @@ test('saves every dirty source buffer and reopens the native presentation', asyn
         `/api/files?path=${encodeURIComponent(`slides/${draft.id}/slide.tex`)}`,
       )
       expect(file.ok()).toBe(true)
-      expect((await file.json()).content).toContain(draft.text)
+      expect((await file.json()).content.replaceAll('\r\n', '\n')).toContain(
+        draft.text,
+      )
     }
     expect(await jobs()).toEqual(previousJobs)
   } finally {

@@ -12,6 +12,20 @@ beforeEach(() => {
 afterEach(() => vi.useRealTimers())
 
 describe('MockApiClient', () => {
+  it('refuses to build an interactive slide and skips it in a deck build', async () => {
+    const slide = await client.createSlide({
+      type: 'interactive',
+      title: 'Live',
+    })
+    await expect(client.buildSlide(slide.id)).rejects.toMatchObject({
+      code: 'INVALID_SLIDE',
+    })
+    await client.buildAll()
+    await vi.runAllTimersAsync()
+    const { slides } = await client.project()
+    expect(slides.find(({ id }) => id === slide.id)?.status).toBe('never-built')
+  })
+
   it('returns contract-shaped project and health data', async () => {
     const health = await client.health()
     const project = await client.project()

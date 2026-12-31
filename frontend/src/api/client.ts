@@ -52,7 +52,12 @@ export interface ApiClient {
   writeFile(file: FileContent): Promise<FileWriteResult>
   uploadAsset(file: File): Promise<AssetUploadResult>
   createSlide(request: CreateSlideRequest): Promise<SlideSummary>
-  updateSlide(id: SlideId, request: UpdateSlideRequest): Promise<SlideSummary>
+  updateSlide(
+    id: SlideId,
+    request: UpdateSlideRequest,
+    /** keepalive lets the request finish after the page closes. */
+    options?: { keepalive?: boolean },
+  ): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>
   reorderSlides(ids: SlideId[], sections?: SectionMembership[]): Promise<void>

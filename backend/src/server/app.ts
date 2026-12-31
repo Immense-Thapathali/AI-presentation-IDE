@@ -18,7 +18,9 @@ import {
 } from '../core/project-trust.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
-import { parseManifest, parseSlideMetadata } from '../core/manifest.js';
+import { isSearchExcludedPath } from '../core/project-search-text.js';
+import { withProjectLock } from '../core/project-lock.js';
+import { validateSourceWrite } from '../core/source-write.js';
 import type { ProjectStore } from '../core/project-store.js';
 import { ProjectService } from '../core/project-service.js';
 import { SlideService } from '../core/slide-service.js';
@@ -489,7 +491,8 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.get('/api/files/tree', async (_request, reply) => {
     const opened = requireProject();
-    return reply.send({ tree: makeFileTree(opened, await opened.store.listFiles()) });
+    const paths = await opened.store.listFiles('', undefined, (name) => ['.git', '.slideforge'].includes(name.toLowerCase()));
+    return reply.send({ tree: makeFileTree(opened, paths) });
   });
 
   app.get('/api/files/search', async (request, reply) => {
@@ -527,70 +530,48 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   ) {
     const path = normalizeProjectPath(requestedPath);
     if (isBinaryAssetPath(path)) throw new ProjectError('BINARY_FILE', 'Assets cannot be written as source text.');
-    if (
-      path === 'build' || path.startsWith('build/') ||
-      path === '.slideforge' || path.startsWith('.slideforge/') ||
-      path === '.git' || path.startsWith('.git/') ||
-      path === 'node_modules' || path.startsWith('node_modules/')
-    ) {
+    if (isSearchExcludedPath(path)) {
       throw new ProjectError('WRITE_FORBIDDEN', 'Generated build and cache files cannot be written through the file API.');
     }
-    if (
-      await opened.store.exists(path)
-    ) {
-      const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
-      if (
-        expected === null ||
-        (typeof expected === 'string' && expected !== currentHash)
-      ) {
+    // Check, write and hash together, so the returned hash is of this save.
+    const expectedHash = await withProjectLock(opened.store, async () => {
+      if (await opened.store.exists(path)) {
+        const currentHash = createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
+        if (
+          expected === null ||
+          (typeof expected === 'string' && expected !== currentHash)
+        ) {
+          throw new ProjectError(
+            'CONFLICT',
+            'The file changed since it was read.',
+            { details: { path, currentHash } },
+          );
+        }
+      } else if (typeof expected === 'string') {
         throw new ProjectError(
           'CONFLICT',
           'The file changed since it was read.',
-          { details: { path, currentHash } },
+          { details: { path, currentHash: null } },
         );
       }
-    } else if (typeof expected === 'string') {
-      throw new ProjectError(
-        'CONFLICT',
-        'The file changed since it was read.',
-        { details: { path, currentHash: null } },
-      );
-    }
-    if (path === 'slideforge.json') {
-      const manifest = parseManifest(content);
-      for (const id of manifest.slides) await opened.project.readSlide(id);
-      await opened.project.saveManifest(manifest);
-    } else if (/^slides\/[^/]+\/slide\.json$/.test(path)) {
-      const id = validateSlideId(path.split('/')[1] ?? '');
-      const metadata = parseSlideMetadata(content, id);
-      const sourceFiles = metadata.type === 'text'
-        ? [metadata.source, metadata.override].filter((source) => source !== null)
-        : metadata.type === 'interactive'
-          ? [metadata.script, metadata.fallback]
-          : isImportedVideoSlide(metadata) ? [metadata.media, metadata.poster] : [metadata.scene];
-      for (const source of sourceFiles) {
-        const path = isImportedVideoSlide(metadata) ? source : `slides/${id}/${source}`;
-        if (!(await opened.store.exists(path))) {
-          throw new ProjectError('INVALID_SLIDE', `Slide ${id} source file is missing: ${source}`);
+      await validateSourceWrite(opened.project, opened.store, path, content);
+      await opened.store.writeTextAtomic(path, content);
+      const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(path);
+      if (slideFileMatch && await opened.store.exists(`slides/${slideFileMatch[1]}/slide.json`)) {
+        // The write already happened, so an otherwise broken slide must not turn it into an error.
+        const slide = await opened.project.readSlide(slideFileMatch[1] ?? '').catch(() => null);
+        if (
+          slide?.type === 'video' &&
+          !isImportedVideoSlide(slide) &&
+          (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
+        ) {
+          await opened.slides.resetVerificationLocked(slide.id);
         }
       }
-      await opened.store.writeTextAtomic(path, JSON.stringify(metadata, null, 2));
-    } else {
-      await opened.store.writeTextAtomic(path, content);
-    }
-    const slideFileMatch = /^slides\/([^/]+)\/(.+)$/.exec(path);
-    if (slideFileMatch) {
-      const slide = await opened.project.readSlide(slideFileMatch[1] ?? '');
-      if (
-        slide.type === 'video' &&
-        !isImportedVideoSlide(slide) &&
-        (slideFileMatch[2] === 'slide.json' || slideFileMatch[2] === slide.scene)
-      ) {
-        await opened.slides.resetVerification(slide.id);
-      }
-    }
+      // Hash what is stored: resetting verification rewrites a saved slide.json.
+      return createHash('sha256').update(await opened.store.readText(path), 'utf8').digest('hex');
+    });
     await sourceChanged(opened, path);
-    const expectedHash = createHash('sha256').update(content, 'utf8').digest('hex');
     return { path, written: true, expectedHash };
   }
 
@@ -779,6 +760,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.delete<{ Params: { id: string } }>('/api/slides/:id', async (request, reply) => {
     const opened = requireProject();
+    // Cancelling also stops deck-wide jobs, so make sure there is something to delete first.
+    if (!(await opened.project.readManifest()).slides.includes(validateSlideId(request.params.id))) {
+      throw new ProjectError('SLIDE_NOT_FOUND', `Slide ${request.params.id} does not exist.`);
+    }
     await queue.cancelSlideJobs(request.params.id, opened.rootPath);
     await opened.slides.delete(request.params.id);
     opened.builds.removeSlide(request.params.id);

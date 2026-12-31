@@ -891,10 +891,18 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   assert.equal(traversal.statusCode, 400);
   assert.equal(traversal.json().error.code, 'INVALID_PATH');
 
+  for (const internal of ['.git', '.slideforge']) {
+    await mkdir(path.join(directory, internal), { recursive: true });
+    await writeFile(path.join(directory, internal, 'config'), 'internal');
+  }
   const tree = await app.inject({ method: 'GET', url: '/api/files/tree' });
   assert.equal(tree.statusCode, 200);
   assert.equal(tree.json().tree.type, 'directory');
   assert.ok(tree.json().tree.children.some((node) => node.name === 'slides'));
+  assert.deepEqual(
+    tree.json().tree.children.filter((node) => ['.git', '.slideforge'].includes(node.name)),
+    [],
+  );
 
   const patch = await app.inject({
     method: 'PATCH',
@@ -1259,4 +1267,114 @@ test('server shutdown closes open event streams before releasing workspaces', { 
   await app.close();
   assert.equal((await reader.read()).done, true);
   assert.equal(events.subscriberCount, 0);
+});
+
+async function newProject(t) {
+  const app = await makeApp(t);
+  const directory = path.join(await temporaryDirectory(t), 'lecture');
+  await app.inject({ method: 'POST', url: '/api/project/create', payload: { path: directory, title: 'Files' } });
+  const addSlide = (title) => app.inject({ method: 'POST', url: '/api/slides', payload: { type: 'text', title } });
+  const write = (file, content, expectedHash) => app.inject({
+    method: 'PUT', url: '/api/files', payload: { path: file, content, ...(expectedHash === undefined ? {} : { expectedHash }) },
+  });
+  return { app, directory, addSlide, write };
+}
+
+test('the hash returned for a metadata save allows the next save', async (t) => {
+  const { app, addSlide, write } = await newProject(t);
+  const slide = (await addSlide('One')).json();
+  for (const file of ['slideforge.json', `slides/${slide.id}/slide.json`]) {
+    const read = (await app.inject(`/api/files?path=${file}`)).json();
+    // Compact JSON differs from the formatting the server itself would use.
+    const content = JSON.stringify(JSON.parse(read.content));
+    const first = await write(file, content, read.expectedHash);
+    assert.equal(first.statusCode, 200, first.body);
+    assert.equal((await app.inject(`/api/files?path=${file}`)).json().content, content);
+    const second = await write(file, content, first.json().expectedHash);
+    assert.equal(second.statusCode, 200, second.body);
+  }
+});
+
+test('concurrent saves each return the hash of their own content', async (t) => {
+  const { write } = await newProject(t);
+  const contents = ['first', 'second', 'third'];
+  const responses = await Promise.all(contents.map((content) => write('notes.md', content)));
+  for (const [index, response] of responses.entries()) {
+    assert.equal(response.json().expectedHash, createHash('sha256').update(contents[index]).digest('hex'), response.body);
+  }
+});
+
+test('the file API protects internal paths and metadata names in any letter case', async (t) => {
+  const { directory, addSlide, write } = await newProject(t);
+  const slide = (await addSlide('One')).json();
+  const manifest = await readFile(path.join(directory, 'slideforge.json'), 'utf8');
+  for (const [file, code] of [
+    ['.Git/config', 'WRITE_FORBIDDEN'],
+    ['.SlideForge/checkpoints/x.json', 'WRITE_FORBIDDEN'],
+    [`slides/${slide.id}/build/meta.json`, 'WRITE_FORBIDDEN'],
+    [`slides/${slide.id}/Build/meta.json`, 'WRITE_FORBIDDEN'],
+    ['Assets/figure.png', 'BINARY_FILE'],
+    ['SlideForge.json', 'INVALID_PATH'],
+    [`slides/${slide.id}/Slide.json`, 'INVALID_PATH'],
+    ['slides/Bad_Id/slide.tex', 'INVALID_SLIDE'],
+  ]) {
+    const response = await write(file, '{}');
+    assert.equal(response.statusCode, 400, file);
+    assert.equal(response.json().error.code, code, file);
+  }
+  assert.equal(await readFile(path.join(directory, 'slideforge.json'), 'utf8'), manifest);
+});
+
+test('writing beside a slide directory without metadata reports success', async (t) => {
+  const { write } = await newProject(t);
+  const response = await write('slides/scratch/notes.txt', 'draft');
+  assert.equal(response.statusCode, 400, response.body);
+  const orphan = await write('slides/900-orphan/notes.txt', 'draft');
+  assert.equal(orphan.statusCode, 200, orphan.body);
+});
+
+test('concurrent slide changes and saves do not overwrite each other', async (t) => {
+  const { app, addSlide, write } = await newProject(t);
+  const titles = ['A', 'A', 'B', 'C', 'D'];
+  const created = await Promise.all(titles.map(addSlide));
+  assert.deepEqual(created.map((response) => response.statusCode), titles.map(() => 201));
+  const project = (await app.inject('/api/project')).json();
+  assert.deepEqual(
+    project.slides.map((slide) => slide.id).sort(),
+    created.map((response) => response.json().id).sort(),
+  );
+
+  const file = `slides/${project.slides[0].id}/slide.tex`;
+  const { expectedHash } = (await app.inject(`/api/files?path=${file}`)).json();
+  const saves = await Promise.all(['first', 'second'].map((content) => write(file, content, expectedHash)));
+  assert.deepEqual(saves.map((response) => response.statusCode).sort(), [200, 409]);
+});
+
+test('corrupt build metadata is treated as a missing build', async (t) => {
+  const { app, directory, addSlide } = await newProject(t);
+  const slide = (await addSlide('One')).json();
+  const build = path.join(directory, 'slides', slide.id, 'build');
+  await mkdir(build, { recursive: true });
+  for (const content of ['{"inputHash":', '{}']) {
+    await writeFile(path.join(build, 'meta.json'), content);
+    const project = await app.inject('/api/project');
+    assert.equal(project.statusCode, 200, project.body);
+    assert.equal(project.json().slides[0].status, 'never-built');
+  }
+  const job = (await app.inject({ method: 'POST', url: '/api/builds', payload: { scope: 'slide', slideId: slide.id } })).json();
+  let status = job.status;
+  for (let attempt = 0; attempt < 500 && !['succeeded', 'failed', 'cancelled'].includes(status); attempt++) {
+    await setTimeout(20);
+    status = (await app.inject(`/api/jobs/${job.id}`)).json().status;
+  }
+  assert.equal(status, 'succeeded');
+});
+
+test('deleting an unknown slide does not cancel a running deck build', async (t) => {
+  const { app, addSlide } = await newProject(t);
+  for (const title of ['A', 'B', 'C']) await addSlide(title);
+  const job = (await app.inject({ method: 'POST', url: '/api/builds', payload: { scope: 'all', force: true } })).json();
+  const response = await app.inject({ method: 'DELETE', url: '/api/slides/999-missing' });
+  assert.equal(response.statusCode, 404, response.body);
+  assert.notEqual((await app.inject(`/api/jobs/${job.id}`)).json().status, 'cancelled');
 });

@@ -6,6 +6,7 @@ import {
   buildDeck,
   DEPTH_OPTIONS,
   filterSlides,
+  startIndexFor,
   type DepthFilter,
 } from './model'
 import { PresenterDialog } from './PresenterDialog'
@@ -16,12 +17,15 @@ export function PresentPreflight({
   open,
   project,
   jobs,
+  startId = null,
   onClose,
   onStart,
 }: {
   open: boolean
   project: Project | null
   jobs: readonly Job[]
+  /** Slide to open the show on; null starts at the beginning. */
+  startId?: string | null
   onClose: () => void
   onStart: () => void
 }) {
@@ -53,6 +57,7 @@ export function PresentPreflight({
         : api.importedVideoPosterUrl(id),
     (id) => api.interactiveFallbackUrl(id),
   )
+  const pending = waitingForBuild || checking
   const available = new Set(slides.map(({ id }) => id))
   const warnings = included.filter(
     (slide) =>
@@ -60,12 +65,27 @@ export function PresentPreflight({
       (slide.status !== 'ready' || !available.has(slide.id)),
   )
 
+  const startSlide = project?.slides.find(({ id }) => id === startId)
+  const startIndex = startIndexFor(project?.slides ?? [], slides, startId)
+  const opening = slides[startIndex]
+  const startNote =
+    !startSlide || !opening
+      ? ''
+      : opening.id === startSlide.id
+        ? `Starts at “${opening.title}”.`
+        : `“${startSlide.title}” ${
+            included.includes(startSlide)
+              ? 'has no output to show'
+              : 'is outside this slide depth'
+          }. Starts at “${opening.title}” instead.`
+
   const start = () => {
-    if (!project || !slides.length) return
+    if (!project || pending || !slides.length) return
     beginPresentation({
       title: project.manifest.title,
       slides,
       videoAutoplay,
+      startIndex,
     })
     if (fullscreen) {
       void document.documentElement.requestFullscreen?.().catch(() => {})
@@ -146,7 +166,7 @@ export function PresentPreflight({
             Includes mock output · No real render for mock slides
           </p>
         )}
-        {waitingForBuild || checking ? (
+        {pending ? (
           <p className="presenter-muted" role="status">
             {waitingForBuild
               ? 'Waiting for builds to finish…'
@@ -182,9 +202,18 @@ export function PresentPreflight({
       </section>
       <footer className="presenter-dialog-actions">
         <span className="presenter-muted" aria-live="polite">
-          {available.size} of {included.length} slides available
+          {pending
+            ? 'Checking slides…'
+            : `${available.size} of ${included.length} slides available`}
+          {!pending && startNote && (
+            <span className="presenter-start-note">{startNote}</span>
+          )}
         </span>
-        <Button tone="primary" disabled={!slides.length} onClick={start}>
+        <Button
+          tone="primary"
+          disabled={pending || !slides.length}
+          onClick={start}
+        >
           Start presentation
         </Button>
       </footer>

@@ -3,6 +3,7 @@ import type { ProjectManifest, ProjectSnapshot, SlideMetadata, SlideSummary } fr
 import { parseManifest, parseSlideMetadata, defaultManifest } from './manifest.js';
 import { normalizeProjectPath, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
+import { withProjectLock } from './project-lock.js';
 import { videoSceneSourceHash } from './video-verification.js';
 import { getEngine } from '../engines/index.js';
 import type { DeckEngine, LatexCompiler } from './model.js';
@@ -154,6 +155,12 @@ export class ProjectService {
   }
 
   async updatePresentationSettings(
+    patch: { videoAutoplay?: unknown },
+  ): Promise<ProjectSnapshot> {
+    return withProjectLock(this.store, () => this.writePresentationSettings(patch));
+  }
+
+  private async writePresentationSettings(
     patch: { videoAutoplay?: unknown },
   ): Promise<ProjectSnapshot> {
     const manifest = await this.readManifest();

@@ -94,16 +94,19 @@ test('Node project store refuses traversal and removal outside allowed project s
 });
 
 test('Node project store rejects symlinks that escape the project root', async (t) => {
-  if (process.platform === 'win32') {
-    t.skip('Creating directory symlinks may require elevated Windows privileges.');
-  }
   const workspace = await temporaryDirectory(t);
   const root = path.join(workspace, 'project');
   const outside = path.join(workspace, 'outside.txt');
   const store = await NodeProjectStore.open(root, { createIfMissing: true });
   await mkdir(path.join(root, 'slides/001-title'), { recursive: true });
   await writeFile(outside, 'private');
-  await symlink(outside, path.join(root, 'slides/001-title/private.txt'));
+  try {
+    await symlink(outside, path.join(root, 'slides/001-title/private.txt'));
+  } catch (error) {
+    if (!['EPERM', 'EACCES', 'ENOSYS', 'EINVAL'].includes(error?.code)) throw error;
+    t.skip(`The OS did not permit creating the symlink fixture (${error.code}).`);
+    return;
+  }
   await assert.rejects(
     () => store.readText('slides/001-title/private.txt'),
     (error) => error instanceof ProjectError && error.code === 'INVALID_PATH',

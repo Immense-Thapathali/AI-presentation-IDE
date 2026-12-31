@@ -7,6 +7,8 @@ export interface UiSettings {
   apiBaseUrl: string
   view: ViewPreset
   consoleOpen: boolean
+  notesOpen: boolean
+  ribbonCollapsed: boolean
 }
 
 export type DepthFilter = 'full' | 'core' | 'skip-appendix'
@@ -35,12 +37,15 @@ export type ViewPreset = 'split' | 'code' | 'preview'
 /** Optional handlers; a missing handler renders the command disabled. */
 export interface WorkspaceActions {
   buildSlide?: () => void
+  /** Why the selected slide has nothing to build. */
+  buildSlideBlocker?: string
   buildAll?: () => void
   newSlide?: () => void
   duplicateSlide?: () => void
   deleteSlide?: () => void
   setView?: (view: ViewPreset) => void
   present?: () => void
+  presentFromCurrent?: () => void
 }
 
 export interface WorkspaceCommand {

@@ -60,9 +60,9 @@ How to use this file:
 - **Linux AppImage only.** There are no Windows or macOS installers. Native file
   dialogs and file associations are untested on those systems.
 - **Electron isolation is checked through the development launcher only.**
-  `npm run desktop:smoke` does not cover the packaged AppImage, Windows, macOS
-  or WebGL slides. Next step: run the packaged app with `--smoke-test` in CI and
-  add a WebGL slide to the smoke test.
+  `npm run desktop:smoke` does not cover the packaged AppImage or macOS. CI runs
+  it on Linux; it has also passed once on a local Windows x64 checkout. Next
+  step: run the packaged app with `--smoke-test` in CI.
 - **Packaging warnings.** `asar` is disabled and `desktopName` is unset.
 - **Old identifiers remain.** `com.paper-os.desktop`, the `.pos` MIME type and
   the old data path are kept so existing installs keep working. Do not rename
@@ -85,6 +85,14 @@ How to use this file:
 - **Some Touying features fail offline**, such as `mitex` and `meander`, because
   their packages are not vendored.
 - **A successful build can still overflow the slide.** Check the preview.
+- **REST and MCP servers in separate processes do not lock each other.**
+  Simultaneous slide changes can conflict (`backend/src/core/project-lock.ts`
+  only covers one process).
+- **Damaged checkpoints are hidden** from the list without a warning.
+- **Undo of large videos uses disk space.** The copies are kept in
+  `.slideforge/checkpoints`.
+- **Very large speaker notes (over about 60 KB) may not save on exit**, because
+  the browser limits requests sent while a page closes. Unverified.
 - **`.pos` checks only literal asset paths.** Dynamic paths and files found
   through external TeX search paths are not detected.
 
@@ -99,7 +107,12 @@ How to use this file:
 
 ## 5. Smaller gaps
 
-- Build log lines have no timestamps (`backend/src/core/job-queue.ts`).
+- The console keeps only the last 500 log lines, so a large Build all drops the
+  output of its early slides (`frontend/src/store/workspace.ts`).
+- Beamer reports errors inside a frame at `\end{frame}`. Only undefined control
+  sequences are mapped back to the line that uses the command.
+- `npm run dev` with `SLIDEFORGE_BUILDER=real` refuses to build its demo decks,
+  because they are fresh untrusted temporary copies. Open a trusted folder.
 - If the backend is force-killed, a running build process can survive it.
 - There is no large-deck performance benchmark.
 - The optional MCP terminal is not sandboxed. It is off unless
@@ -113,7 +126,11 @@ How to use this file:
   `backend/src/core/build-service.ts` or `backend/src/core/deck-assembler.ts`
   alone do not start real Beamer and Typst builds. Start it manually for those.
 - **Real-build tests skip silently** without the toolchain. Set
-  `SLIDEFORGE_REQUIRE_TOOLCHAIN=1` to make them fail instead.
+  `SLIDEFORGE_REQUIRE_TOOLCHAIN=1` to make them fail instead. The SyncTeX tests
+  also need the TeX bin directory on `PATH`.
+- **Demo fixture mock hashes depend on line endings.** Build input hashes use raw
+  file bytes, so a CRLF and an LF checkout can disagree on which slides are
+  stale.
 - **Electron and Chromium previews refuse to run as root** with their sandbox on.
   Run them as another user; never add `--no-sandbox`. As root in a container,
   copy the repository to a directory owned by that user, install there, then:
@@ -130,10 +147,7 @@ How to use this file:
 ## Suggested order
 
 1. Get a macOS result (1.2).
-2. Smoke-test the packaged app and WebGL in Electron (section 2).
-3. Continue the bug-hunting pass. Not yet reviewed in depth: `.pos` save and
-   recovery, the server routes, MCP handlers and the presenter.
+2. Smoke-test the packaged app in Electron (section 2).
+3. PDF outline and deck-wide page numbers (section 3).
 4. Owner decisions: license (1.3) and toolchain redistribution (1.4).
 5. Design build isolation (1.1) before accepting untrusted projects.
-
-New features, such as PDF outlines, wait until the bug-hunting pass is finished.

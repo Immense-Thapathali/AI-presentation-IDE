@@ -90,7 +90,7 @@ for (const scheme of ['dark', 'light'] as const) {
     }) => {
       await page.goto('/workspace')
       await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
-      const slide = page.getByRole('button', { name: /Magnetic Flux/ })
+      const slide = page.getByRole('button', { name: /slide Magnetic Flux/ })
       await expect(slide).toBeVisible()
       await expect(
         page.getByRole('textbox', {
@@ -139,7 +139,7 @@ for (const scheme of ['dark', 'light'] as const) {
       await page.keyboard.press('ArrowRight')
       await expect(separator).not.toHaveAttribute('aria-valuenow', before!)
       const otherSeparator = page.getByRole('separator', {
-        name: 'Resize preview panel',
+        name: 'Resize source panel',
       })
       await otherSeparator.focus()
       const otherBefore = await otherSeparator.getAttribute('aria-valuenow')
@@ -174,11 +174,12 @@ for (const scheme of ['dark', 'light'] as const) {
       await explorer.getByRole('tab', { name: 'Files' }).focus()
       await page.keyboard.press('ArrowLeft')
       await page.keyboard.press('Tab')
+      await expect(page.locator('.source-slide').first()).toBeFocused()
       const createTrigger = page.getByRole('button', {
-        name: 'Text',
+        name: 'New slide',
         exact: true,
       })
-      await expect(createTrigger).toBeFocused()
+      await createTrigger.focus()
       await page.keyboard.press('Enter')
       const create = page.getByRole('dialog', { name: 'New text slide' })
       await expect(create.getByRole('textbox', { name: 'Title' })).toBeFocused()
@@ -224,7 +225,7 @@ for (const scheme of ['dark', 'light'] as const) {
     }) => {
       await page.goto('/workspace')
       await expect(
-        page.getByRole('button', { name: /Magnetic Flux/ }),
+        page.getByRole('button', { name: /slide Magnetic Flux/ }),
       ).toBeVisible()
       const pairs = await page.evaluate(() => {
         const root = getComputedStyle(document.documentElement)

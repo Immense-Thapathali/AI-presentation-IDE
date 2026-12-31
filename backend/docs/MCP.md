@@ -33,6 +33,9 @@ File tools cannot read, write or search that internal directory.
 Reserved path segments are checked case-insensitively, and same-path
 `write_file`, `edit_file` and `add_asset` calls are serialized so hash/existence
 checks remain valid through the write.
+`write_file` and `edit_file` apply the same metadata checks as REST file saves:
+the manifest may only list loadable slides, a case variant of `slideforge.json`
+or `slide.json` is rejected, and metadata may not name a missing source file.
 
 ## Optional Bash terminal
 
@@ -100,7 +103,7 @@ Windows:
 | `read_file` | Read UTF-8 text up to 1 MB. |
 | `write_file` | Atomic conflict-aware text write with optional expected SHA-256 hash. |
 | `edit_file` | Replace one unique exact-text occurrence with a required current SHA-256 hash. |
-| `add_asset` | Import a new PNG, JPEG, WebP or self-contained SVG asset (8 MB maximum). |
+| `add_asset` | Import a new PNG, JPEG, WebP or self-contained SVG asset (8 MB maximum), or an MP4/WebM video (64 MB maximum). |
 | `search_files` | Literal text search with file, byte and result limits. |
 | `list_checkpoints` | List recent checkpoint metadata without exposing saved file contents. |
 | `restore_checkpoint` | Restore a checkpoint only with explicit `confirm: true`; first saves the current state. |
@@ -136,7 +139,10 @@ ambiguous fragments. `add_asset` validates MIME type against the extension and
 content signature; SVG imports reject active content and external references.
 `search_files` scans no more than 2,000 files or 2 MB (with a 256 KB per-file
 limit). Checkpoints are limited to 16 MB per file and 32 MB total, retain the
-latest 100, and restore only project-relative validated paths.
+latest 100, and restore only project-relative validated paths. So that undo works
+for large videos, the safety checkpoint taken by a restore also keeps files up to
+64 MB (256 MB per restore) beside its record. `list_checkpoints` leaves out
+damaged records.
 
 ## VS Code
 

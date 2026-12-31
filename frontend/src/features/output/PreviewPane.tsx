@@ -44,9 +44,14 @@ export interface PreviewPaneProps {
   onVerifyVideo?: (slideId: string, verified: boolean) => void
   onError?: (error: Error) => void
   engine?: DeckEngine
+  /** Still image of an interactive slide, which runs live in the show. */
+  resolveFallback?: (slideId: SlideId) => string
   /** Jumps to the source under a PDF point; enables click-to-source. */
   onLocateSource?: (slideId: string, point: PagePoint) => void
   onNotice?: (message: string) => void
+  /** Zoom of a built text slide, relative to its fitted size. */
+  zoom?: number
+  onZoomChange?: (zoom: number) => void
 }
 
 function sourceLinkBlocker(
@@ -125,13 +130,17 @@ export function PreviewPane({
   onVerifyVideo,
   onError,
   engine = 'beamer',
+  resolveFallback,
   onLocateSource,
   onNotice,
+  zoom,
+  onZoomChange,
 }: PreviewPaneProps) {
   const [failure, setFailure] = useState<{ key: string; error: Error } | null>(
     null,
   )
   const imported = slide?.videoSource === 'imported'
+  const interactive = slide?.type === 'interactive'
   const savedOutput = imported
     ? {
         type: 'video' as const,
@@ -163,13 +172,20 @@ export function PreviewPane({
     onError?.(e)
   }
 
-  const TypeIcon = slide.type === 'video' ? Film : FileText
+  const TypeIcon =
+    slide.type === 'video'
+      ? Film
+      : slide.type === 'interactive'
+        ? MousePointerClick
+        : FileText
   const header = (
     <div className="output-header">
       <TypeIcon size={15} className="output-type" aria-hidden="true" />
       <strong title={slide.title}>{slide.title}</strong>
       {savedOutput?.mock ? <Badge tone="warning">Mock output</Badge> : null}
-      {slide.status === 'stale' ? <Badge tone="stale">Stale</Badge> : null}
+      {slide.status === 'stale' && !interactive ? (
+        <Badge tone="stale">Stale</Badge>
+      ) : null}
       {slide.status === 'building' ? (
         <Badge tone="building">Building</Badge>
       ) : null}
@@ -186,6 +202,34 @@ export function PreviewPane({
       ) : null}
     </div>
   )
+
+  if (interactive) {
+    return (
+      <div className="output-preview">
+        {header}
+        {resolveFallback && !loadError ? (
+          <figure className="output-stage output-interactive">
+            <img
+              src={resolveFallback(slide.id)}
+              alt={`Still image of ${slide.title}`}
+              onError={() => setFailure({ key, error: new Error('No image') })}
+            />
+            <figcaption>
+              Still image. This slide runs live in the slide show and needs no
+              build.
+            </figcaption>
+          </figure>
+        ) : (
+          <Placeholder>
+            <EmptyState
+              title="Interactive slide"
+              detail="It runs live in the slide show and needs no build."
+            />
+          </Placeholder>
+        )}
+      </div>
+    )
+  }
 
   if (!savedOutput) {
     return (
@@ -272,6 +316,8 @@ export function PreviewPane({
         src={mediaUrl}
         page={page}
         onPageChange={onPageChange}
+        zoom={zoom}
+        onZoomChange={onZoomChange}
         onError={fail}
         ariaLabel={`${slide.title}, page`}
         clickHint={

@@ -2,6 +2,33 @@
 
 ## Unreleased
 
+- Start the slide show from the beginning (F5) or from the current slide
+  (Shift+F5).
+- Rework the editor to feel like PowerPoint: tabbed ribbon, File view, slide-first
+  canvas, speaker notes pane, slide context menu and a status bar with zoom.
+- Fix lost speaker notes on reload or close, and keep a source file's line
+  endings instead of rewriting it when reopened.
+- Speaker-note edits no longer make a built slide stale.
+- Fix undo history being lost on view changes, stale or blank thumbnails after a
+  build, and presentations starting before all slides were checked.
+- Fix the clipped first and fifth slides in the induction demo.
+- Show what each build job is doing: compiler, real or mock, current slide,
+  duration and timestamped log lines, in the console and the status bar.
+- Keep LaTeX warnings when a rebuild is served from the cache.
+- Point Beamer "Undefined control sequence" errors at the line that uses the
+  command instead of `\end{frame}`, and select that slide when jumping to it.
+- Fix a false save conflict after saving project metadata.
+- Fix concurrent slide changes within one server failing or losing slides.
+- Fix MCP accepting manifests that REST rejects, refusing to restore a deleted
+  `slide.tex`, and rejecting video assets.
+- Fix protected paths being writable with different letter case, corrupt build
+  metadata breaking project loading, and deleting an unknown slide cancelling a
+  running build.
+- Add a WebGL slide to the Electron smoke test.
+- Hide `.git` and `.slideforge` from the project file tree, keep the checkpoint
+  list working when one record is damaged, and allow undoing added videos over
+  16 MB.
+- Allow Manim up to 60 seconds to start before reporting the toolchain broken.
 - Reworked the workspace around a labelled ribbon with Slides, Insert, Build,
   View, Panels and Present groups. Duplicate and Delete slide moved there from
   the slide rail.

@@ -11,6 +11,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   apiBaseUrl: '',
   view: 'split',
   consoleOpen: true,
+  notesOpen: true,
+  ribbonCollapsed: false,
 }
 
 export type SettingsListener = (settings: UiSettings) => void
@@ -61,6 +63,8 @@ export function sanitizeSettings(input: unknown): UiSettings {
         : DEFAULT_SETTINGS.apiBaseUrl,
     view: o.view === 'code' || o.view === 'preview' ? o.view : 'split',
     consoleOpen: o.consoleOpen !== false,
+    notesOpen: o.notesOpen !== false,
+    ribbonCollapsed: o.ribbonCollapsed === true,
   }
 }
 

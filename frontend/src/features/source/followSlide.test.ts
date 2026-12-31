@@ -17,5 +17,8 @@ it('keeps a file opened before the editor mounted, then follows selection', () =
   expect(openFile).not.toHaveBeenCalled()
 
   useSourceStore.getState().followSlide(slide('003-c'))
-  expect(openFile).toHaveBeenCalledWith({ path: 'slides/003-c/slide.tex' })
+  expect(openFile).toHaveBeenCalledWith(
+    { path: 'slides/003-c/slide.tex' },
+    { transient: true },
+  )
 })

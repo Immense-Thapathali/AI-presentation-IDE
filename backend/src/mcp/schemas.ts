@@ -71,8 +71,9 @@ export const editFileSchema = z.object({
 });
 export const addAssetSchema = z.object({
   path: z.string().min(1),
-  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml']),
-  contentBase64: z.string().min(1).max(11_184_812),
+  mimeType: z.enum(['image/png', 'image/jpeg', 'image/webp', 'image/svg+xml', 'video/mp4', 'video/webm']),
+  // Base64 of the 64 MB video limit; the handler applies the smaller image limit.
+  contentBase64: z.string().min(1).max(89_478_488),
 });
 export const listCheckpointsSchema = z.object({
   limit: z.number().int().min(1).max(100).optional(),

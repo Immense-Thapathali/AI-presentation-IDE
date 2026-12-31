@@ -3,6 +3,7 @@ import { create } from 'zustand'
 import { api, apiMode, ApiClientError, type PackageState } from '../../api'
 import { navigate } from '../../routing'
 import { useWorkspaceStore } from '../../store/workspace'
+import { flushNotes, hasPendingNotes } from '../notes/notesStore'
 import { isDirty, useSourceStore } from '../source/useSourceWorkspace'
 
 interface NativeDocuments {
@@ -65,9 +66,12 @@ const report = (error: unknown) => {
   })
 }
 
-export function dirtySources() {
-  return Object.values(useSourceStore.getState().buffers).some(
-    (buffer) => isDirty(buffer) || buffer.saving,
+function hasUnsavedEdits() {
+  return (
+    hasPendingNotes() ||
+    Object.values(useSourceStore.getState().buffers).some(
+      (buffer) => isDirty(buffer) || buffer.saving,
+    )
   )
 }
 
@@ -113,9 +117,11 @@ function enqueue(
   return pending
 }
 
-export function confirmLeave() {
+/** Saves pending notes, then asks before other unsaved work is dropped. */
+export async function confirmLeave() {
+  await flushNotes()
   return (
-    !(dirtySources() || useDocumentStore.getState().info?.dirty) ||
+    !(hasUnsavedEdits() || useDocumentStore.getState().info?.dirty) ||
     window.confirm('Discard unsaved changes to this presentation?')
   )
 }
@@ -133,7 +139,7 @@ export function openDocument(path?: string) {
         })
       })
     }
-    if (!confirmLeave()) return
+    if (!(await confirmLeave())) return
     const epoch = useWorkspaceStore.getState().projectEpoch
     await useWorkspaceStore.getState().load(target)
     const opened = useWorkspaceStore.getState()
@@ -171,10 +177,10 @@ export function saveDocument(saveAs = false) {
       if (!/\.pos$/i.test(path))
         throw new Error('Choose a destination ending in .pos.')
     }
-    await useSourceStore.getState().saveAll()
-    if (dirtySources()) {
+    await Promise.all([useSourceStore.getState().saveAll(), flushNotes()])
+    if (hasUnsavedEdits()) {
       throw new Error(
-        'Could not save the presentation. Resolve unsaved editor changes and try again.',
+        'Could not save the presentation. Resolve unsaved source or notes changes and try again.',
       )
     }
     statusRequest++
@@ -226,7 +232,7 @@ export function useDocumentSession() {
     const stopSave = bridge?.onSave(saveDocument)
     const warn = (event: BeforeUnloadEvent) => {
       if (
-        dirtySources() ||
+        hasUnsavedEdits() ||
         useDocumentStore.getState().info?.dirty ||
         useDocumentStore.getState().busy === 'saving'
       ) {

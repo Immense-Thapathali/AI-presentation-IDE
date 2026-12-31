@@ -200,10 +200,12 @@ export function Dialog({
   open,
   title,
   onClose,
+  className = '',
   children,
 }: {
   open: boolean
   title: string
+  className?: string
   onClose: () => void
   children: ReactNode
 }) {
@@ -227,7 +229,7 @@ export function Dialog({
   return (
     <dialog
       ref={ref}
-      className="dialog surface-dialog"
+      className={`dialog surface-dialog ${className}`}
       aria-labelledby={titleId}
       onCancel={(event) => {
         event.preventDefault()
@@ -431,8 +433,8 @@ function savedLayoutOr(fallback: Layout, saved: Layout | undefined): Layout {
   return Math.abs(total - 100) < 1 ? saved : fallback
 }
 
-const twoPanes: Layout = { slides: 22, editor: 78 }
-const threePanes: Layout = { slides: 22, editor: 43, inspector: 35 }
+const twoPanes: Layout = { slides: 14, main: 86 }
+const threePanes: Layout = { slides: 14, main: 50, side: 36 }
 
 export function SplitPane({
   left,
@@ -461,23 +463,23 @@ export function SplitPane({
       defaultLayout={savedLayoutOr(fallback, saved.defaultLayout)}
       onLayoutChanged={saved.onLayoutChanged}
     >
-      <Panel id="slides" minSize={280} className="resizable-panel">
+      <Panel id="slides" minSize={200} className="resizable-panel">
         {left}
       </Panel>
       <Separator
         className="resize-separator"
         aria-label="Resize slides panel"
       />
-      <Panel id="editor" minSize="35%" className="resizable-panel">
+      <Panel id="main" minSize="35%" className="resizable-panel">
         {middle}
       </Panel>
       {right !== undefined && (
         <>
           <Separator
             className="resize-separator"
-            aria-label="Resize preview panel"
+            aria-label="Resize source panel"
           />
-          <Panel id="inspector" minSize="20%" className="resizable-panel">
+          <Panel id="side" minSize="24%" className="resizable-panel">
             {right}
           </Panel>
         </>

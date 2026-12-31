@@ -50,6 +50,8 @@ export type Deck = {
   slides: BuiltSlide[]
   startedAt: number
   videoAutoplay?: boolean
+  /** Position in `slides` where the show opens; the first slide by default. */
+  startIndex?: number
 }
 
 export type Frame = {
@@ -121,6 +123,22 @@ export function buildDeck(
       ? [{ ...saved, type: 'text', pageCount: output.pageCount }]
       : [{ ...saved, type: 'video', poster: url('poster.png') }]
   })
+}
+
+/**
+ * Where a show from `startId` opens: that slide, else the next one in the show,
+ * else the closest one before it.
+ */
+export function startIndexFor(
+  order: readonly Pick<SlideSummary, 'id'>[],
+  deck: readonly Pick<BuiltSlide, 'id'>[],
+  startId: string | null,
+) {
+  const from = order.findIndex(({ id }) => id === startId)
+  if (from < 0 || !deck.length) return 0
+  const position = new Map(order.map(({ id }, index) => [id, index]))
+  const next = deck.findIndex(({ id }) => (position.get(id) ?? -1) >= from)
+  return next < 0 ? deck.length - 1 : next
 }
 
 export function getPageCount(slide: BuiltSlide, counts: PageCounts) {

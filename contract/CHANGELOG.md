@@ -1,5 +1,27 @@
 # Contract changelog
 
+## 1.16.0 — visible build jobs
+
+- `Job` gains optional `compiler`, `builderMode` and `currentSlideId`.
+- `JobLogEventData` (and MCP `get_job` log entries) gain an optional
+  `timestamp`.
+- Document the `Diagnostic.snippet` field the backend already sends.
+
+## 1.15.1 — file save and asset clarifications
+
+- File writes store the submitted bytes; `FileWriteResult.expectedHash` is the
+  hash of the stored file.
+- Protected project areas are matched case-insensitively at any depth, and
+  metadata filenames must use their exact case.
+- MCP `write_file`/`edit_file` validate metadata like REST saves.
+- MCP `add_asset` accepts MP4 and WebM, as already documented.
+- Unreadable build metadata is treated as never built.
+- Speaker notes no longer count towards a build's `inputHash`, so editing them
+  does not make a slide stale. Older build metadata is upgraded in place.
+- `GET /api/files/tree` leaves out `.git` and `.slideforge`.
+- A damaged checkpoint is left out of `list_checkpoints` instead of failing it.
+- `restore_checkpoint` can undo an added video over 16 MB, and redo it.
+
 ## 1.15.0 — local WebGL interactive slides
 
 - Add optional interactive slide `renderer` metadata (`canvas` by default,

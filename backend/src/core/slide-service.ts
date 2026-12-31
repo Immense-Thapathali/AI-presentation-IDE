@@ -19,6 +19,7 @@ import type {
 import { parseSlideMetadata } from './manifest.js';
 import { normalizeProjectPath, validateSlideFilename, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
+import { withProjectLock } from './project-lock.js';
 import { ProjectService } from './project-service.js';
 import { videoBuildMetadata, videoSceneSourceHash } from './video-verification.js';
 import { INTERACTIVE_FALLBACK_PNG } from './interactive-fallback.js';
@@ -144,7 +145,23 @@ export class SlideService {
     private readonly store: ProjectStore,
   ) {}
 
-  async create(
+  // Each mutator reads and rewrites project metadata, so concurrent calls take turns.
+  private exclusive<A extends unknown[], R>(action: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
+    return (...args) => withProjectLock(this.store, () => action.apply(this, args));
+  }
+
+  readonly create = this.exclusive(this.createUnlocked);
+  readonly duplicate = this.exclusive(this.duplicateUnlocked);
+  readonly patch = this.exclusive(this.patchUnlocked);
+  readonly markVideoVerified = this.exclusive(this.markVideoVerifiedUnlocked);
+  readonly delete = this.exclusive(this.deleteUnlocked);
+  readonly reorder = this.exclusive(this.reorderUnlocked);
+  readonly createSection = this.exclusive(this.createSectionUnlocked);
+  readonly updateSection = this.exclusive(this.updateSectionUnlocked);
+  readonly deleteSection = this.exclusive(this.deleteSectionUnlocked);
+  readonly reorderSections = this.exclusive(this.reorderSectionsUnlocked);
+
+  private async createUnlocked(
     type: SlideType,
     title: string,
     afterId?: string,
@@ -267,7 +284,7 @@ export class SlideService {
     }
   }
 
-  async duplicate(id: string): Promise<SlideSummary> {
+  private async duplicateUnlocked(id: string): Promise<SlideSummary> {
     const source = await this.project.readSlide(id);
     const manifest = await this.project.readManifest();
     const newId = makeId(manifest, `${source.title} copy`);
@@ -320,7 +337,7 @@ export class SlideService {
     }
   }
 
-  async patch(id: string, patch: SlidePatch): Promise<SlideSummary> {
+  private async patchUnlocked(id: string, patch: SlidePatch): Promise<SlideSummary> {
     const validated = await this.preparePatch(id, patch);
     await this.store.writeTextAtomic(`slides/${validated.id}/slide.json`, serialize(validated));
     return summary(validated);
@@ -361,7 +378,7 @@ export class SlideService {
     return parseSlideMetadata(serialize(next), slide.id);
   }
 
-  async markVideoVerified(id: string, verified: boolean): Promise<SlideSummary> {
+  private async markVideoVerifiedUnlocked(id: string, verified: boolean): Promise<SlideSummary> {
     const next = await this.prepareVerification(id, verified);
     await this.store.writeTextAtomic(`slides/${next.id}/slide.json`, serialize(next));
     return summary(next);
@@ -401,7 +418,8 @@ export class SlideService {
     };
   }
 
-  async resetVerification(id: string): Promise<void> {
+  /** Call while holding the project lock, as part of the source write that needs it. */
+  async resetVerificationLocked(id: string): Promise<void> {
     const slide = await this.project.readSlide(id);
     if (slide.type === 'video' && !isImportedVideoSlide(slide) &&
       slide.verifiedSourceHash !== null &&
@@ -413,7 +431,7 @@ export class SlideService {
     }
   }
 
-  async delete(id: string): Promise<void> {
+  private async deleteUnlocked(id: string): Promise<void> {
     const safeId = validateSlideId(id);
     const manifest = await this.project.readManifest();
     if (!manifest.slides.includes(safeId)) {
@@ -447,7 +465,7 @@ export class SlideService {
     }
   }
 
-  async reorder(
+  private async reorderUnlocked(
     ids: string[],
     sectionMembership?: SectionMembership[],
   ): Promise<string[]> {
@@ -522,7 +540,7 @@ export class SlideService {
     };
   }
 
-  async createSection(title: unknown): Promise<DeckSection> {
+  private async createSectionUnlocked(title: unknown): Promise<DeckSection> {
     const manifest = await this.project.readManifest();
     const sections = manifest.sections ?? [];
     const section = {
@@ -535,7 +553,7 @@ export class SlideService {
     return { ...section, slides: [] };
   }
 
-  async updateSection(
+  private async updateSectionUnlocked(
     id: string,
     patch: { title?: unknown; collapsed?: unknown },
   ): Promise<DeckSection> {
@@ -563,7 +581,7 @@ export class SlideService {
     return { ...next, slides: [...next.slides] };
   }
 
-  async deleteSection(id: string): Promise<void> {
+  private async deleteSectionUnlocked(id: string): Promise<void> {
     const manifest = await this.project.readManifest();
     const section = manifest.sections?.find((candidate) => candidate.id === id);
     if (!section) {
@@ -579,7 +597,7 @@ export class SlideService {
     await this.project.saveManifest({ ...manifest, sections });
   }
 
-  async reorderSections(ids: string[]): Promise<string[]> {
+  private async reorderSectionsUnlocked(ids: string[]): Promise<string[]> {
     const manifest = await this.project.readManifest();
     const sections = manifest.sections ?? [];
     if (

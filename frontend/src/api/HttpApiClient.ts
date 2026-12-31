@@ -178,10 +178,18 @@ export class HttpApiClient implements ApiClient {
       body: JSON.stringify(request),
     })
   }
-  updateSlide(id: SlideId, request: UpdateSlideRequest): Promise<SlideSummary> {
+  updateSlide(
+    id: SlideId,
+    request: UpdateSlideRequest,
+    options?: { keepalive?: boolean },
+  ): Promise<SlideSummary> {
+    const body = JSON.stringify(request)
     return this.request(`/api/slides/${encodeURIComponent(id)}`, {
       method: 'PATCH',
-      body: JSON.stringify(request),
+      body,
+      // Browsers reject keepalive bodies over 64 KiB.
+      ...(options?.keepalive &&
+        new Blob([body]).size < 60_000 && { keepalive: true }),
     })
   }
   updateProjectSettings(

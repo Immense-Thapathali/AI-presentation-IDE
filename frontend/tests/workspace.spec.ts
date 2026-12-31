@@ -5,7 +5,7 @@ async function openWorkspace(page: Page) {
   await page.goto('/workspace')
   await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
   await expect(
-    page.getByRole('button', { name: /Magnetic Flux/ }),
+    page.getByRole('button', { name: /slide Magnetic Flux/ }),
   ).toBeVisible()
 }
 
@@ -127,7 +127,7 @@ test('keeps workspace actions and split navigation reachable at 850px', async ({
       controls.getByRole('button', { name, exact: true }),
     ).toBeInViewport({ ratio: 1 })
   }
-  const viewPreset = controls.getByRole('radiogroup', { name: 'View preset' })
+  const viewPreset = page.getByRole('radiogroup', { name: 'View preset' })
   await expect(viewPreset).toBeInViewport({ ratio: 1 })
   await expect(
     page.getByRole('button', { name: 'Present', exact: true }),
@@ -143,7 +143,7 @@ test('keeps workspace actions and split navigation reachable at 850px', async ({
     }))
   expect(workspaceWidth.scroll).toBeLessThanOrEqual(workspaceWidth.client)
 
-  await viewPreset.getByRole('radio', { name: 'Code only' }).check()
+  await viewPreset.getByRole('radio', { name: 'Source' }).check()
   await expect(page.locator('.cm-content')).toBeVisible()
   await viewPreset.getByRole('radio', { name: 'Split', exact: true }).check()
   const separator = page.getByRole('separator', { name: 'Resize slides panel' })
@@ -157,7 +157,7 @@ test('opens a nested file, saves a change and jumps to its mock diagnostic', asy
   page,
 }) => {
   await openWorkspace(page)
-  await page.getByRole('button', { name: /Magnetic Flux/ }).click()
+  await page.getByRole('button', { name: /slide Magnetic Flux/ }).click()
   await page.getByRole('tab', { name: 'Files' }).click()
   await expect(page.getByRole('tree')).toBeVisible()
   const editor = page.locator('.cm-content')
@@ -185,13 +185,13 @@ test('opens a nested file, saves a change and jumps to its mock diagnostic', asy
 
 test('creates and reorders a slide from the explorer', async ({ page }) => {
   await openWorkspace(page)
-  await page.getByRole('button', { name: 'Text', exact: true }).click()
+  await page.getByRole('button', { name: 'New slide', exact: true }).click()
   await page.getByRole('dialog').getByRole('textbox').fill('A new example')
   await page
     .getByRole('dialog')
     .getByRole('button', { name: 'Create', exact: true })
     .click()
-  const row = page.getByRole('button', { name: /A new example/ })
+  const row = page.getByRole('button', { name: /slide A new example/ })
   await expect(row).toHaveAttribute('aria-current', 'true')
   await page.getByRole('button', { name: 'Move slide up' }).click()
   await expect(
@@ -317,7 +317,7 @@ test('drops a video into the navigator and creates an imported video slide', asy
       }),
     )
   }, Array.from(bytes))
-  const imported = page.getByRole('button', { name: /Experiment/ })
+  const imported = page.getByRole('button', { name: /slide Experiment/ })
   await expect(imported).toBeVisible()
   await expect(imported).toHaveAttribute('aria-current', 'true')
   await expect(imported.getByLabel('Video slide')).toBeVisible()
@@ -326,7 +326,7 @@ test('drops a video into the navigator and creates an imported video slide', asy
     page
       .locator('.source-section')
       .filter({ hasText: 'Clips' })
-      .getByRole('button', { name: /Experiment/ }),
+      .getByRole('button', { name: /slide Experiment/ }),
   ).toBeVisible()
   await expect(page.getByTestId('preview-video-viewport')).toBeVisible()
   await expect(
@@ -412,7 +412,7 @@ test('drops a video into the editor and offers a following video slide', async (
     )
   }, Array.from(bytes))
   await expect(
-    page.getByRole('button', { name: /Editor Clip/ }),
+    page.getByRole('button', { name: /slide Editor Clip/ }),
   ).toHaveAttribute('aria-current', 'true')
 })
 
@@ -425,7 +425,7 @@ for (const engine of ['beamer', 'typst'] as const) {
     await page.getByLabel('New project path').fill('./layout-test')
     await page.getByLabel('Slide engine').selectOption(engine)
     await page.getByRole('button', { name: 'Create project' }).click()
-    await page.getByTitle('New text slide').click()
+    await page.getByRole('button', { name: 'New slide', exact: true }).click()
     const create = page.getByRole('dialog', { name: 'New text slide' })
     await create.getByLabel('Title').fill('Two perspectives')
     const picker = create.getByLabel('Layout')

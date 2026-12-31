@@ -101,16 +101,22 @@ export async function parseBuildDiagnostics(
     const fileLocation = /((?:[A-Za-z]:)?[^:\r\n]*?\.(?:tex|py)):(\d+)(?::(\d+))?:\s*(.*)$/i.exec(entry);
     if (fileLocation) {
       const message = (fileLocation[4] ?? '').trim() || pendingLatexError;
-      if (message) {
-        await add(
-          'error',
-          normalizeLatexMessage(message),
-          fileLocation[1] ?? defaultFile,
-          Number(fileLocation[2]),
-          fileLocation[3] ? Number(fileLocation[3]) : undefined,
-        );
-      }
       pendingLatexError = null;
+      // TeX repeats every fatal run as a second "error"; the first one already explains it.
+      if (message && !(/==> Fatal error occurred/.test(message) && diagnostics.some((d) => d.severity === 'error'))) {
+        const file = fileLocation[1] ?? defaultFile;
+        let line = Number(fileLocation[2]);
+        let text = normalizeLatexMessage(message);
+        // TeX's first context line ends with the unknown command.
+        const command = /^Undefined control sequence/.test(text)
+          ? /(\\[A-Za-z@]+)\s*$/.exec(lines[index + 1] ?? '')?.[1]
+          : undefined;
+        if (command) {
+          text = `Undefined control sequence: ${command}`;
+          line = await commandLine(await resolveSourceFile(file, defaultFile, slide, store), command, line, store);
+        }
+        await add('error', text, file, line, fileLocation[3] ? Number(fileLocation[3]) : undefined);
+      }
       continue;
     }
 
@@ -191,6 +197,26 @@ async function resolveSourceFile(
     }
   }
   return defaultFile;
+}
+
+/** Beamer reports errors at \end{frame}; find the line that really uses the command. */
+async function commandLine(
+  file: string,
+  command: string,
+  reported: number,
+  store: ProjectStore,
+): Promise<number> {
+  try {
+    const uses = new RegExp(`\\${command}(?![A-Za-z@])`);
+    const lines = (await store.readText(file))
+      .split(/\r?\n/)
+      .map((line) => line.replace(/(?<!\\)%.*/, ''));
+    if (uses.test(lines[reported - 1] ?? '')) return reported;
+    const found = lines.findIndex((line) => uses.test(line));
+    return found < 0 ? reported : found + 1;
+  } catch {
+    return reported;
+  }
 }
 
 async function sourceSnippet(

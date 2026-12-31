@@ -52,6 +52,22 @@ test('LaTeX file-line errors include normalized locations and source snippets', 
   assert.equal(diagnostics[0].snippet, '\\badcommand');
 });
 
+test('Beamer undefined commands point at the line that uses them, not \\end{frame}', async () => {
+  const diagnostics = await parseBuildDiagnostics(
+    [
+      './slides/001-test/slide.tex:5: Undefined control sequence.',
+      '\\beamer@doifinframe ...] \\badcommand ',
+      'l.5 \\end{frame}',
+      './slides/001-test/slide.tex:5:  ==> Fatal error occurred, no output PDF file produced!',
+    ].join('\n'),
+    textSlide,
+    createStore(),
+  );
+  assert.equal(diagnostics.length, 1);
+  assert.equal(diagnostics[0].line, 3);
+  assert.equal(diagnostics[0].message, 'Undefined control sequence: \\badcommand');
+});
+
 test('LaTeX transcript errors without file names use the slide source line', async () => {
   const diagnostics = await parseBuildDiagnostics(
     '! Undefined control sequence.\nl.3 \\badcommand',

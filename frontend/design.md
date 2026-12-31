@@ -31,7 +31,7 @@ Your brief is strong on intent. Checking it against its own rules turned up four
 
 Additional improvements: a persistent status bar; a clean **output stage** that never color-inverts figures; **"mark the exceptions"** visibility display; a single evidence-chain view for provenance; and a confirmation policy that replaces most modals with undo.
 
-What I kept: warm-neutral paper light theme, graphite dark theme, a slide-navigation rail, large output stage, collapsible build panel, thin borders, minimal motion, typography-led hierarchy, and no dashboards/glass/gradients.
+What I kept: a light "Paper" theme (now cool neutral), graphite dark theme, a slide-navigation rail, large output stage, collapsible build panel, thin borders, minimal motion, typography-led hierarchy, and no dashboards/glass/gradients.
 
 ---
 
@@ -61,12 +61,12 @@ What I kept: warm-neutral paper light theme, graphite dark theme, a slide-naviga
 
 ## 2. Color system
 
-> **Update:** the neutrals are now cool rather than warm, and the workspace uses
-> a ribbon. `src/styles/tokens.css` is the source of truth for color values; the
-> hex values and ratios in the tables below and in the appendix predate that
-> change. The rules of meaning in 2.1 still apply.
+`src/styles/tokens.css` is the source of truth. The tables below and the appendix
+list its values; change them together.
 
-All contrast figures below were **computed in this session** with the WCAG 2.x relative-luminance formula. They validate the numbers, not the _feel_; the palette still needs on-device review (see §11).
+Contrast figures use the WCAG 2.x relative-luminance formula and are rounded
+down. They validate the numbers, not the _feel_; the palette still needs
+on-device review (see §11).
 
 ### 2.1 Rules of meaning
 
@@ -80,63 +80,74 @@ All contrast figures below were **computed in this session** with the WCAG 2.x r
 
 ### 2.2 Light theme — "Paper"
 
-| Token                        | Value                        | Notes                                                                          |
-| ---------------------------- | ---------------------------- | ------------------------------------------------------------------------------ |
-| `--bg-app`                   | `#F5F5F1`                    | Slightly less yellow than the brief's `#F5F4F0`; reads as paper, not parchment |
-| `--bg-panel`                 | `#FAFAF8`                    | Sidebar, bottom panel                                                          |
-| `--bg-editor`                | `#FFFFFF`                    | Writing/coding surface                                                         |
-| `--bg-sunken`                | `#ECECE7`                    | PDF "bench", wells, code blocks in docs                                        |
-| `--bg-hover` / `--bg-active` | `rgba(31,34,32,.05)` / `.08` | Row hover / pressed                                                            |
-| `--border-hairline`          | `#DEDED8`                    | Dividers (decorative, 1.35:1 — never the only boundary of an input)            |
-| `--border-strong`            | `#8A8C84`                    | Input and control boundaries: **3.41:1** on white, 3.12:1 on app bg            |
-| `--text-1`                   | `#1F2220`                    | 16.1:1 on white                                                                |
-| `--text-2`                   | `#5A5E58`                    | 6.61:1 white · 6.05:1 app · 5.58:1 sunken                                      |
-| `--text-3`                   | `#6B6F68`                    | Placeholder, disabled-adjacent; ≥4.5:1 on white and panel                      |
-| `--accent`                   | `#3D52C9`                    | 6.46:1 on white; text, links, focus                                            |
-| `--accent-solid` / `-hover`  | `#3D52C9` / `#3143AD`        | White text: 6.46:1 / 8.28:1                                                    |
-| `--accent-tint`              | `#E8EBFA`                    | Accent text on it: 5.45:1                                                      |
-| `--selection`                | `#D4D9F5`                    | Text on it: 11.5:1                                                             |
-| `--verified` / tint          | `#2B7A4B` / `#E4F2EA`        | 5.27:1 on white; 4.56:1 on tint                                                |
-| `--warn` / tint              | `#8F5E00` / `#FBF1DC`        | 5.57:1 on white; 4.97:1 on tint                                                |
-| `--error` / tint             | `#B42F2F` / `#FBE6E4`        | 6.20:1 on white; 5.18:1 on tint                                                |
+Cool, near-neutral greys. White is kept for the slide, the editor and raised surfaces.
+
+| Token                                   | Value                                               | Notes                                                                        |
+| --------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `--bg-app`                              | `#EEF0F3`                                           | Window behind the panels                                                     |
+| `--bg-panel`                            | `#FAFBFC`                                           | Title bar, slide pane, notes, console, status bar                            |
+| `--bg-editor`                           | `#FFFFFF`                                           | Source editor and inputs                                                     |
+| `--bg-elevated`                         | `#FFFFFF`                                           | Ribbon panel, menus, popovers, dialogs                                       |
+| `--bg-sunken`                           | `#E4E6EB`                                           | Slide stage and wells                                                        |
+| `--bg-hover` / `--bg-active`            | `rgba(22, 26, 48, 0.055)` / `rgba(22, 26, 48, 0.1)` | Hover / pressed                                                              |
+| `--bg-overlay`                          | `rgba(22, 24, 34, 0.42)`                            | Dialog scrim                                                                 |
+| `--border-hairline`                     | `#DFE1E6`                                           | Dividers (decorative, 1.30:1 on editor; never the only boundary of an input) |
+| `--border-subtle`                       | `#CFD2D9`                                           | Buttons and floating surfaces (1.51:1 on editor; decorative)                 |
+| `--border-strong`                       | `#7C808C`                                           | Input and control boundaries: 3.94:1 editor · 3.94:1 elevated · 3.45:1 app   |
+| `--text-1`                              | `#1B1C21`                                           | 17.00:1 editor · 16.41:1 panel · 13.62:1 sunken                              |
+| `--text-2`                              | `#4A4E59`                                           | 8.31:1 editor · 8.02:1 panel · 6.65:1 sunken                                 |
+| `--text-3`                              | `#595E69`                                           | 6.50:1 editor · 6.27:1 panel · 5.20:1 sunken                                 |
+| `--accent`                              | `#3D52C9`                                           | 6.46:1 editor; text, links, focus                                            |
+| `--accent-solid` / `-hover` / `-active` | `#3D52C9` / `#3143AD` / `#283894`                   | White text: 6.46:1 / 8.27:1 / 10.07:1                                        |
+| `--accent-tint`                         | `#E8EBFA`                                           | Accent text on it: 5.44:1                                                    |
+| `--selection`                           | `#D4D9F5`                                           | Text on it: 12.18:1                                                          |
+| `--verified` / tint                     | `#1F7045` / `#E2F3E9`                               | 6.06:1 editor · 5.26:1 on tint                                               |
+| `--warn` / tint                         | `#825200` / `#FCF1DA`                               | 6.65:1 editor · 5.93:1 on tint                                               |
+| `--error` / tint                        | `#B02A2A` / `#FBE7E6`                               | 6.54:1 editor · 5.50:1 on tint                                               |
+| `--info` / tint                         | `#3D52C9` / `#E8EBFA`                               | 6.46:1 editor · 5.44:1 on tint                                               |
 
 ### 2.3 Dark theme — "Graphite"
 
-| Token                       | Value                 | Notes                                                        |
-| --------------------------- | --------------------- | ------------------------------------------------------------ |
-| `--bg-app`                  | `#141614`             | Never pure black                                             |
-| `--bg-panel`                | `#181A17`             |                                                              |
-| `--bg-editor`               | `#1B1D1A`             |                                                              |
-| `--bg-elevated`             | `#232622`             | Menus, popovers, dialogs                                     |
-| `--bg-sunken`               | `#101210`             | PDF bench                                                    |
-| `--border-hairline`         | `#2E312C`             |                                                              |
-| `--border-strong`           | `#6B7065`             | 3.34:1 on editor, 3.01:1 on elevated                         |
-| `--text-1`                  | `#E4E6E0`             | 13.5:1 on editor                                             |
-| `--text-2`                  | `#A2A79C`             | 6.91:1 editor · 6.23:1 elevated                              |
-| `--text-3`                  | `#8A8F84`             | 5.13:1 editor · 4.62:1 elevated                              |
-| `--accent`                  | `#8C9BFF`             | 6.67:1 editor (text/links/focus)                             |
-| `--accent-solid` / `-hover` | `#4F5FD9` / `#4553C4` | White text 5.29:1 / higher; hover _darkens_ to keep contrast |
-| `--accent-tint`             | `#23283F`             | Accent text: 5.70:1                                          |
-| `--selection`               | `#2F3659`             | Text on it: 9.31:1                                           |
-| `--verified` / tint         | `#5DB583` / `#1F2E25` | 6.79:1 editor · 5.69:1 on tint                               |
-| `--warn` / tint             | `#D9A441` / `#33291A` | 7.55:1 · 6.34:1                                              |
-| `--error` / tint            | `#EF7A72` / `#352120` | 6.22:1 · 5.54:1                                              |
+| Token                                   | Value                                                     | Notes                                                                        |
+| --------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
+| `--bg-app`                              | `#17181B`                                                 | Window behind the panels                                                     |
+| `--bg-panel`                            | `#1E1F23`                                                 | Title bar, slide pane, notes, console, status bar                            |
+| `--bg-editor`                           | `#191A1E`                                                 | Source editor and inputs                                                     |
+| `--bg-elevated`                         | `#272930`                                                 | Ribbon panel, menus, popovers, dialogs                                       |
+| `--bg-sunken`                           | `#101113`                                                 | Slide stage and wells                                                        |
+| `--bg-hover` / `--bg-active`            | `rgba(226, 229, 244, 0.07)` / `rgba(226, 229, 244, 0.12)` | Hover / pressed                                                              |
+| `--bg-overlay`                          | `rgba(6, 7, 10, 0.64)`                                    | Dialog scrim                                                                 |
+| `--border-hairline`                     | `#2F3138`                                                 | Dividers (decorative, 1.33:1 on editor; never the only boundary of an input) |
+| `--border-subtle`                       | `#3C3F48`                                                 | Buttons and floating surfaces (1.65:1 on editor; decorative)                 |
+| `--border-strong`                       | `#737888`                                                 | Input and control boundaries: 3.95:1 editor · 3.29:1 elevated · 4.03:1 app   |
+| `--text-1`                              | `#ECEEF2`                                                 | 14.96:1 editor · 14.17:1 panel · 16.26:1 sunken                              |
+| `--text-2`                              | `#B3B7C2`                                                 | 8.66:1 editor · 8.20:1 panel · 9.41:1 sunken                                 |
+| `--text-3`                              | `#9EA3B0`                                                 | 6.88:1 editor · 6.52:1 panel · 7.48:1 sunken                                 |
+| `--accent`                              | `#9DAAFF`                                                 | 7.97:1 editor; text, links, focus                                            |
+| `--accent-solid` / `-hover` / `-active` | `#4F5FD9` / `#4553C4` / `#3B48AD`                         | White text: 5.28:1 / 6.38:1 / 7.73:1                                         |
+| `--accent-tint`                         | `#262B45`                                                 | Accent text on it: 6.35:1                                                    |
+| `--selection`                           | `#2F3659`                                                 | Text on it: 10.08:1                                                          |
+| `--verified` / tint                     | `#5DB583` / `#1C3026`                                     | 6.95:1 editor · 5.60:1 on tint                                               |
+| `--warn` / tint                         | `#E0AE52` / `#332A18`                                     | 8.56:1 editor · 6.96:1 on tint                                               |
+| `--error` / tint                        | `#F4857D` / `#3A2123`                                     | 7.03:1 editor · 5.97:1 on tint                                               |
+| `--info` / tint                         | `#9DAAFF` / `#262B45`                                     | 7.97:1 editor · 6.35:1 on tint                                               |
 
-Dark mode uses the same hues at lower saturation. Elevation comes from lighter surfaces plus a hairline, not shadows.
+Both themes use the same hues. In the dark theme, surfaces get lighter as they rise, with a hairline and a soft shadow on floating layers.
 
 ### 2.4 Syntax colors (code editor)
 
-Restrained: five hues, no neon. All ≥5:1 on the editor surface in both themes.
+Restrained: a few hues, no neon. All ≥5:1 on the editor surface in both themes. The hex values live in `src/features/source/source.css`.
 
-| Role                   | Light            | Dark             |
-| ---------------------- | ---------------- | ---------------- |
-| Keyword                | `#5B4BB7` (6.70) | `#A99BFF` (7.13) |
-| String                 | `#1F6F66` (5.96) | `#7CC7B8` (8.66) |
-| Number / constant      | `#9A4D1F` (6.08) | `#E0A37A` (7.83) |
-| Function / command     | `#2F4FB0` (7.33) | `#8FA8FF` (7.45) |
-| Type / environment     | `#7A3E9D` (6.99) | `#C79BE0` (7.43) |
-| Comment                | `#6B6F68` (5.12) | `#8A8F84` (5.13) |
-| Operator / punctuation | `--text-2`       | `--text-2`       |
+| Role                       | Light             | Dark              |
+| -------------------------- | ----------------- | ----------------- |
+| Keyword                    | `#8530A8` (7.03)  | `#C9A2F5` (8.25)  |
+| String (`--syntax-string`) | `#1F6F66` (5.95)  | `#7CC7B8` (8.87)  |
+| Number / constant          | `#94520A` (6.05)  | `#E2B36B` (9.01)  |
+| Function                   | `#14637F` (6.72)  | `#7CC4E0` (8.96)  |
+| LaTeX command              | `--accent` (6.46) | `--accent` (7.97) |
+| Type / environment         | `#7A5800` (6.51)  | `#E6C87D` (10.69) |
+| Comment                    | `--text-3` (6.50) | `--text-3` (6.88) |
+| Operator / punctuation     | `--text-2` (8.31) | `--text-2` (8.66) |
 
 Syntax green is **not** used (teal for strings) so green stays exclusive to Verified.
 
@@ -231,15 +242,13 @@ Bundle the three families with notices (feeds the SBOM in `plan.md` §3.4). If b
 
 ### Scale (px / line-height)
 
-| Token       | Size / LH   | Weight  | Use                                            |
-| ----------- | ----------- | ------- | ---------------------------------------------- |
-| `text-xs`   | 11 / 16     | 500     | Status bar, keyboard hints                     |
-| `text-sm`   | 12 / 16     | 400–500 | Secondary labels, tabs, panel headers          |
-| `text-base` | **13 / 18** | 400     | Default UI (file tree, forms, menus)           |
-| `text-md`   | 14 / 20     | 500     | Pane titles, dialog body                       |
-| `text-lg`   | 16 / 24     | 600     | Dialog and empty-state titles                  |
-| `code`      | 12.5 / 18   | 400     | Editor, terminal, logs (user-adjustable 11–20) |
-| `prose`     | 17 / 28     | 400     | Manuscript prose view, ~68 characters per line |
+| Token            | Size   | Weight  | Use                                             |
+| ---------------- | ------ | ------- | ----------------------------------------------- |
+| `--font-size-xs` | 11     | 400–500 | Status bar, ribbon group labels, keyboard hints |
+| `--font-size-sm` | 12     | 400–500 | Ribbon buttons, secondary labels, console tabs  |
+| `--font-size-md` | **13** | 400–600 | Default UI, ribbon tabs, document name, notes   |
+| `--font-size-lg` | 15     | 600     | Dialog titles                                   |
+| `--font-size-xl` | 20     | 600     | Presentation title in the File view             |
 
 Rules:
 
@@ -252,7 +261,7 @@ Rules:
 
 ## 5. Shape, spacing, elevation, motion, icons
 
-**Grid:** 4 px base. Spacing tokens: 4, 8, 12, 16, 24, 32.
+**Grid:** 4 px base. Spacing tokens: 4, 8, 12, 16, 24, 32, 48, 64.
 
 **Row heights (density):** Compact 24 · **Default 28** · Comfortable 32. Applies to tree rows, tabs, menu items, table rows. Minimum pointer target is 24 px (WCAG 2.2).
 
@@ -262,11 +271,12 @@ Rules:
 
 **Elevation:**
 
-| Level | Where                                      | Light                                       | Dark                                  |
-| ----- | ------------------------------------------ | ------------------------------------------- | ------------------------------------- |
-| 0     | Panels, editor, tree                       | Flat + hairline                             | Flat + hairline                       |
-| 1     | Menus, popovers, tooltips, command palette | `0 6px 20px rgba(20,22,20,.10)` + hairline  | `--bg-elevated` + hairline, no shadow |
-| 2     | Dialogs                                    | `0 16px 48px rgba(20,22,20,.16)` + hairline | `--bg-elevated` + hairline, scrim 50% |
+| Level | Where                                                | Light                                                                  | Dark                                                            |
+| ----- | ---------------------------------------------------- | ---------------------------------------------------------------------- | --------------------------------------------------------------- |
+| 0     | Panels, editor, ribbon                               | Flat + hairline                                                        | Flat + hairline                                                 |
+| 1     | Secondary buttons, segmented control (`--shadow-sm`) | `0 1px 2px rgba(20, 22, 40, 0.07)`                                     | `0 1px 2px rgba(0, 0, 0, 0.3)`                                  |
+| 2     | Tooltips (`--shadow-md`)                             | `0 4px 12px rgba(20, 22, 40, 0.08), 0 1px 3px rgba(20, 22, 40, 0.06)`  | `0 4px 12px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.3)`  |
+| 3     | Menus, dialogs, toasts (`--shadow-popover`)          | `0 16px 40px rgba(20, 22, 40, 0.18), 0 2px 8px rgba(20, 22, 40, 0.08)` | `0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.36)` |
 
 No glassmorphism, blur, gradients, or glow anywhere.
 
@@ -278,43 +288,63 @@ No glassmorphism, blur, gradients, or glow anywhere.
 
 ## 6. Layout
 
-Presentation-first, output-centered. The slide navigation and built output stay visible together; source editing is opened only on request.
+Presentation-first. The slide is the centre of the window, its source sits beside it, and speaker notes sit below it. The arrangement follows desktop presentation editors so that it needs no introduction; the source pane is what makes it this product.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ Kernova Slides   My lecture       Build slide   Build all   Present │ Top bar
-├─────────────────┬────────────────────────────────────────────────────┤
-│ Slides          │ BUILT OUTPUT                         Ready         │
-│ 01  Introduction│                                                │
-│ 02  Key idea    │                ┌──────────────────────┐        │
-│ 03  Example     │                │                      │        │
-│                 │                │   Rendered slide     │        │
-│                 │                │                      │        │
-│                 │                └──────────────────────┘        │
-├─────────────────┴────────────────────────────────────────────────────┤
-│ Build log   Problems   Jobs   Toolchain                (resizable)  │
+│ ▲ │ Save Undo Redo  My lecture · Saved   [ Search commands ]  ◐  ⚙   │ Title bar
+│ File  Home  Insert  Build  Slide Show  View  Help   Export  Present ^│ Tabs
+│ New slide  Video…  Duplicate…  │ Snippet… │ Build slide  Build all … │ Ribbon
+├────────────┬──────────────────────────────────┬──────────────────────┤
+│ 1 [thumb]  │                                  │ Introduction         │
+│ 2 [thumb]  │          Rendered slide          │ \begin{frame}        │
+│ 3 [thumb]  │                                  │ …                    │
+│            ├──────────────────────────────────┤                      │
+│            │ Add speaker notes                │                      │
+├────────────┴──────────────────────────────────┴──────────────────────┤
+│ Build log   Problems   Jobs   Toolchain                 (resizable)  │
 ├──────────────────────────────────────────────────────────────────────┤
-│ Backend connected       16:9 · Source-first workspace       Find   │
+│ Slide 1 of 3  ● Ready   Beamer · pdfLaTeX  Notes  views  − ──●── +   │ Status bar
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-| Region           | Default size           | Behavior                                                                  |
-| ---------------- | ---------------------- | ------------------------------------------------------------------------- |
-| Title row        | 44 px                  | Kernova Slides identity, project title, command palette, theme, settings  |
-| Ribbon           | 79 px, 45 px compact   | Slides, Insert, Build, View, Panels and Present groups; icons at ≤1040 px |
-| Slide navigation | 320 px (resizable)     | Ordered slide list and project files                                      |
-| Output stage     | Flexible, min 360 px   | Shows the built slide artifact without reader controls or source overlays |
-| Build panel      | Collapsed or resizable | Build log, Problems, Jobs and Toolchain; can be hidden and reopened       |
-| Status bar       | 28 px                  | Connection state, aspect ratio and command access                         |
+| Region      | Default size             | Behavior                                                                                                                          |
+| ----------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
+| Title bar   | 44 px                    | Home, quick access (save, undo, redo), name and save state, command search, theme, settings                                       |
+| Ribbon      | 32 px tabs + 96 px panel | One panel per tab. Collapses with Ctrl+F1, the chevron or a double-click on a tab; the choice is remembered                       |
+| Slide pane  | 14 % (min 200 px)        | Numbered 120 px thumbnails, about five at 900 px high; sections, drag to reorder, right-click menu; project files on a second tab |
+| Slide stage | 50 % (min 35 %)          | The built slide, fitted or zoomed 50–300 %                                                                                        |
+| Notes       | 84 px (min 48 px)        | Speaker notes of the selected slide; can be hidden                                                                                |
+| Source      | 36 % (min 24 %)          | Source editor. Views are named Split, Source and Slide everywhere                                                                 |
+| Build panel | Resizable                | Build log, Problems, Jobs and Toolchain; can be hidden                                                                            |
+| Status bar  | 28 px                    | Slide position, build state, problems, engine, notes, view switcher, slide show and zoom                                          |
+
+**Ribbon rules**
+
+- Every button does something real now. If the backend cannot do it, it is not on the ribbon.
+- A tab holds one kind of work. Home repeats only the most used actions from other tabs.
+- One or two large buttons per group, then stacks of up to three small ones. Every group has a label.
+- Toggles use `aria-pressed` with the accent border and tint. Present is the only filled button.
+- File opens a full-window view of file actions and facts about the presentation. Escape returns to the slide.
+
+**State rules**
+
+- "Saved" covers source files and speaker notes. Text still waiting to be written counts as unsaved.
+- Slide status in the pane is an icon with a text alternative and tooltip. The status bar spells it out.
+- Interactive slides run live. They show "Live", never "Never built", and their build actions are disabled with the reason.
+- Problem counts include errors and warnings, not notes.
+- The build log follows new lines only while it is scrolled to the end.
+
+- The slide show starts from the beginning (Present, F5) or from the current slide (status bar, Shift+F5). If the current slide is filtered out or has no output, the show opens on the next available slide, or the last one before it, and the preflight says so.
 
 **Responsive behavior (window width):**
 
-- ≥ 1280: all regions.
-- 1024–1279: sidebar 220, secondary pane 40%.
-- 900–1023: slide navigation narrows while the output stage remains primary.
-- < 900: sidebar becomes an overlay. Minimum window 800 × 560.
+- ≥ 1241: all regions, with the command search centred.
+- 1041–1240: shorter command search at the right.
+- ≤ 1040: command search becomes an icon; the project path leaves the status bar.
+- ≤ 980: duplicate, delete and move buttons drop their captions. All of Home still fits on one row at 850.
 
-Layouts (pane sizes, build panel visibility and open source files) are remembered per project. Focus mode hides navigation and the build panel, leaving the output stage.
+Pane sizes and the visibility of the ribbon, notes and build panel are remembered.
 
 ---
 
@@ -329,7 +359,9 @@ Layouts (pane sizes, build panel visibility and open source files) are remembere
 
 ### 7.2 Editor and tabs
 
-- Tabs 32 px; active tab = editor surface + 2 px accent underline. Dirty state = filled dot **and** an accessible "unsaved" name; hot-exit keeps buffers so closing rarely needs a prompt.
+- Tabs 35 px; active tab = editor surface + 2 px accent line on top. Dirty state = filled dot **and** an accessible "unsaved" name; hot-exit keeps buffers so closing rarely needs a prompt.
+- A tab opened from the slide pane carries the slide title. Selecting another slide reuses that tab unless it has unsaved edits.
+- Files keep their own line endings. Opening, switching view or closing never writes a file.
 - Restricted Mode appears as a **one-line banner** at the top of the editor, not a modal: "Restricted Mode — scripts won't run until you trust this project. **Trust project…**"
 - Diagnostics: thin squiggles + gutter marker, never full-line red fills.
 
@@ -416,7 +448,11 @@ Plain, specific, actionable; no illustrations.
 | Compile            | Mod+Enter | Run current script        | Mod+Shift+Enter |
 | Cancel running job | Mod+.     | Show provenance at cursor | Mod+Alt+P       |
 | Source → PDF       | Mod+Alt+J | Cycle regions             | F6              |
-| Focus mode         | Mod+K, Z  | Settings                  | Mod+,           |
+| Collapse ribbon    | Ctrl+F1   | Settings                  | Mod+,           |
+| Move slide         | Alt+↑ / ↓ | Slide menu                | Shift+F10       |
+| Show from start    | F5        | Show from current slide   | Shift+F5        |
+
+F5 replaces browser reload only in the workspace with a project open, including while a dialog is open. Mod+R still reloads, behind the unsaved-work warning.
 
 **Confirmation policy — undo first, dialogs only when something leaves the project or can't be reverted:**
 
@@ -515,54 +551,80 @@ Before accepting any screen:
 
 ## Appendix — Token starter (CSS)
 
+Colors and shadows from `src/styles/tokens.css`.
+
 ```css
 :root[data-theme='paper'] {
-  --bg-app: #f5f5f1;
-  --bg-panel: #fafaf8;
+  color-scheme: light;
+  --bg-app: #eef0f3;
+  --bg-panel: #fafbfc;
   --bg-editor: #ffffff;
-  --bg-sunken: #ecece7;
-  --bg-hover: rgba(31, 34, 32, 0.05);
-  --bg-active: rgba(31, 34, 32, 0.08);
-  --border-hairline: #deded8;
-  --border-strong: #8a8c84;
-  --text-1: #1f2220;
-  --text-2: #5a5e58;
-  --text-3: #6b6f68;
+  --bg-elevated: #ffffff;
+  --bg-sunken: #e4e6eb;
+  --bg-overlay: rgba(22, 24, 34, 0.42);
+  --bg-hover: rgba(22, 26, 48, 0.055);
+  --bg-active: rgba(22, 26, 48, 0.1);
+  --border-hairline: #dfe1e6;
+  --border-subtle: #cfd2d9;
+  --border-strong: #7c808c;
+  --text-1: #1b1c21;
+  --text-2: #4a4e59;
+  --text-3: #595e69;
   --accent: #3d52c9;
   --accent-solid: #3d52c9;
   --accent-solid-hover: #3143ad;
+  --accent-solid-active: #283894;
   --accent-tint: #e8ebfa;
   --selection: #d4d9f5;
-  --verified: #2b7a4b;
-  --verified-tint: #e4f2ea;
-  --warn: #8f5e00;
-  --warn-tint: #fbf1dc;
-  --error: #b42f2f;
-  --error-tint: #fbe6e4;
+  --verified: #1f7045;
+  --verified-tint: #e2f3e9;
+  --warn: #825200;
+  --warn-tint: #fcf1da;
+  --error: #b02a2a;
+  --error-tint: #fbe7e6;
+  --info: #3d52c9;
+  --info-tint: #e8ebfa;
+  --syntax-string: #1f6f66;
+  --shadow-sm: 0 1px 2px rgba(20, 22, 40, 0.07);
+  --shadow-md:
+    0 4px 12px rgba(20, 22, 40, 0.08), 0 1px 3px rgba(20, 22, 40, 0.06);
+  --shadow-popover:
+    0 16px 40px rgba(20, 22, 40, 0.18), 0 2px 8px rgba(20, 22, 40, 0.08);
 }
 :root[data-theme='graphite'] {
-  --bg-app: #141614;
-  --bg-panel: #181a17;
-  --bg-editor: #1b1d1a;
-  --bg-elevated: #232622;
-  --bg-sunken: #101210;
-  --bg-hover: rgba(228, 230, 224, 0.06);
-  --bg-active: rgba(228, 230, 224, 0.1);
-  --border-hairline: #2e312c;
-  --border-strong: #6b7065;
-  --text-1: #e4e6e0;
-  --text-2: #a2a79c;
-  --text-3: #8a8f84;
-  --accent: #8c9bff;
+  color-scheme: dark;
+  --bg-app: #17181b;
+  --bg-panel: #1e1f23;
+  --bg-editor: #191a1e;
+  --bg-elevated: #272930;
+  --bg-sunken: #101113;
+  --bg-overlay: rgba(6, 7, 10, 0.64);
+  --bg-hover: rgba(226, 229, 244, 0.07);
+  --bg-active: rgba(226, 229, 244, 0.12);
+  --border-hairline: #2f3138;
+  --border-subtle: #3c3f48;
+  --border-strong: #737888;
+  --text-1: #eceef2;
+  --text-2: #b3b7c2;
+  --text-3: #9ea3b0;
+  --accent: #9daaff;
   --accent-solid: #4f5fd9;
   --accent-solid-hover: #4553c4;
-  --accent-tint: #23283f;
+  --accent-solid-active: #3b48ad;
+  --accent-tint: #262b45;
   --selection: #2f3659;
   --verified: #5db583;
-  --verified-tint: #1f2e25;
-  --warn: #d9a441;
-  --warn-tint: #33291a;
-  --error: #ef7a72;
-  --error-tint: #352120;
+  --verified-tint: #1c3026;
+  --warn: #e0ae52;
+  --warn-tint: #332a18;
+  --error: #f4857d;
+  --error-tint: #3a2123;
+  --info: #9daaff;
+  --info-tint: #262b45;
+  --syntax-string: #7cc7b8;
+  --shadow-sm: 0 1px 2px rgba(0, 0, 0, 0.3);
+  --shadow-md: 0 4px 12px rgba(0, 0, 0, 0.32), 0 1px 3px rgba(0, 0, 0, 0.3);
+  --shadow-popover:
+    0 16px 40px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.36);
 }
 ```

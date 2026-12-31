@@ -146,7 +146,12 @@ export interface Job {
   startedAt: string | null;
   finishedAt: string | null;
   errorCode?: string;
+  compiler?: JobCompiler;
+  builderMode?: 'real' | 'mock';
+  currentSlideId?: string | null;
 }
+
+export type JobCompiler = LatexCompiler | 'typst' | 'manim';
 
 export type DiagnosticSeverity = 'error' | 'warning' | 'info';
 export type DiagnosticSource = 'latex' | 'typst' | 'python' | 'manim' | 'toolchain' | 'project';

@@ -1,7 +1,7 @@
 import { expect, test } from '@playwright/test'
 import { SETTINGS_STORAGE_KEY } from '../src/features/commands/settingsStore'
 
-test('loads PDF.js in Preview only and defers the editor until Split', async ({
+test('loads PDF.js in Slide view and defers the editor until Split', async ({
   page,
 }) => {
   await page.addInitScript((key) => {
@@ -67,9 +67,9 @@ test('changes view from the palette and restores settings after reload', async (
   await launcher.click()
   const search = page.getByRole('combobox', { name: 'Search commands' })
   await expect(search).toBeFocused()
-  await search.fill('view code')
+  await search.fill('view source')
   await search.press('Enter')
-  const view = page.getByRole('radio', { name: 'Code only' })
+  const view = page.getByRole('radio', { name: 'Source' })
   await expect(view).toBeChecked()
   await expect(page.locator('.studio-preview')).toHaveCount(0)
   await expect(launcher).toBeFocused()
@@ -121,7 +121,7 @@ test('remembers pane widths across reloads and ignores corrupt ones', async ({
 }) => {
   await page.goto('/workspace')
   const slides = page.getByRole('separator', { name: 'Resize slides panel' })
-  const preview = page.getByRole('separator', { name: 'Resize preview panel' })
+  const preview = page.getByRole('separator', { name: 'Resize source panel' })
   const size = async (separator: typeof slides) =>
     Number(await separator.getAttribute('aria-valuenow'))
   await expect(slides).toBeVisible()
@@ -144,8 +144,8 @@ test('remembers pane widths across reloads and ignores corrupt ones', async ({
   )
   for (const corrupt of [
     '{not json',
-    '{"slides":-20,"editor":60,"inspector":60}',
-    '{"slides":50,"other":25,"inspector":25}',
+    '{"slides":-20,"main":60,"side":60}',
+    '{"slides":50,"other":25,"side":25}',
   ]) {
     await page.evaluate(([name, value]) => localStorage.setItem(name, value), [
       key,
@@ -163,7 +163,7 @@ test('returns focus to the palette launcher after a slide dialog', async ({
   await page.goto('/workspace')
   const launcher = page.getByRole('button', { name: 'Command palette' })
   await expect(
-    page.getByRole('button', { name: 'Text', exact: true }),
+    page.getByRole('button', { name: 'New slide', exact: true }),
   ).toBeEnabled()
   await launcher.click()
   const search = page.getByRole('combobox', { name: 'Search commands' })

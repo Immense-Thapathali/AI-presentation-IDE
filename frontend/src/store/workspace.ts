@@ -17,7 +17,7 @@ interface WorkspaceState {
   project: Project | null
   selectedId: SlideId | null
   jobs: Job[]
-  logs: JobLog[]
+  logs: (JobLog & { id: string })[]
   diagnostics: Record<SlideId, Diagnostic[]>
   error: string | null
   eventError: string | null
@@ -39,6 +39,8 @@ interface WorkspaceState {
   run: <T>(action: () => Promise<T>) => Promise<T | undefined>
 }
 
+// Old lines are dropped, so an index cannot identify a line.
+let logCount = 0
 let unsubscribe: (() => void) | null = null
 const setError = (caught: unknown) =>
   caught instanceof ApiClientError
@@ -107,7 +109,8 @@ function applyEvent(event: ApiEvent, set: SetWorkspace) {
       },
     }))
   } else if (event.name === 'job.log') {
-    set((state) => ({ logs: [...state.logs.slice(-499), event.data] }))
+    const line = { ...event.data, id: `log-${++logCount}` }
+    set((state) => ({ logs: [...state.logs.slice(-499), line] }))
   }
 }
 

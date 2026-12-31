@@ -1539,7 +1539,7 @@ components:
         path: { type: string }
         written: { type: boolean, const: true }
         expectedHash:
-          description: SHA-256 of the content written by this request.
+          description: SHA-256 of the file as stored after this request.
           type: string
           pattern: '^[a-f0-9]{64}$'
     BuildMetadata:
@@ -1624,6 +1624,20 @@ components:
         errorCode:
           type: string
           minLength: 1
+        compiler:
+          description: Deck compiler for builds and exports, or manim for video jobs.
+          type: string
+          enum: [pdflatex, xelatex, lualatex, typst, manim]
+        builderMode:
+          type: string
+          enum: [real, mock]
+        currentSlideId:
+          description: >-
+            Slide being processed. A failed deck-wide job keeps the slide it
+            failed on.
+          oneOf:
+            - $ref: '#/components/schemas/SlideId'
+            - type: 'null'
     Diagnostic:
       type: object
       additionalProperties: false
@@ -1644,6 +1658,9 @@ components:
         file: { type: string }
         line: { type: integer, minimum: 1 }
         column: { type: integer, minimum: 1 }
+        snippet:
+          description: Source text at the reported line.
+          type: string
         raw: { type: string }
     EventName:
       type: string
@@ -1672,6 +1689,7 @@ components:
           type: string
           enum: [stdout, stderr]
         line: { type: string }
+        timestamp: { type: string, format: date-time }
     SlideStatusEventData:
       type: object
       additionalProperties: false

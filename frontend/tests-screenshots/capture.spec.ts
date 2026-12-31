@@ -226,7 +226,7 @@ test('capture the current app over the live API', async ({
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/\/workspace$/)
   await controls.getByRole('button', { name: 'Theme', exact: true }).click()
-  await page.getByRole('button', { name: 'Text', exact: true }).click()
+  await page.getByRole('button', { name: 'New slide', exact: true }).click()
   await expect(
     page.getByRole('dialog', { name: 'New text slide' }),
   ).toBeVisible()
@@ -235,10 +235,10 @@ test('capture the current app over the live API', async ({
     'New text slide dialog and layout choices',
   )
   await closeDialog()
-  const view = controls.getByRole('radiogroup', { name: 'View preset' })
-  await view.getByRole('radio', { name: 'Code only', exact: true }).check()
+  const view = page.getByRole('radiogroup', { name: 'View preset' })
+  await view.getByRole('radio', { name: 'Source', exact: true }).check()
   await capture('19-code-only.png', 'Code-only editor layout')
-  await view.getByRole('radio', { name: 'Preview only', exact: true }).check()
+  await view.getByRole('radio', { name: 'Slide', exact: true }).check()
   await expect(page.locator('.studio-preview canvas')).toBeVisible()
   await capture('20-preview-only.png', 'Preview-only layout with mock output')
   await view.getByRole('radio', { name: 'Split', exact: true }).check()

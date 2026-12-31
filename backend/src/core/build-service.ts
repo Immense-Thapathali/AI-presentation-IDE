@@ -1,14 +1,18 @@
 import { createHash } from 'node:crypto';
 import { locateSource, type SourceLocation, type SourceQuery } from './source-location.js';
 import { hashInputs } from './hash-service.js';
+import { parseSlideMetadata } from './manifest.js';
 import { ProjectError } from './errors.js';
 import { directoryTrustKey, isProjectTrusted } from './project-trust.js';
 import type { DiagnosticStore } from './diagnostic-store.js';
 import { createDiagnostic } from './diagnostic-store.js';
 import type { JobExecutionContext, JobQueue } from './job-queue.js';
 import type {
+  Diagnostic,
   Job,
+  JobCompiler,
   JobQuality,
+  ProjectManifest,
   ProjectSnapshot,
   SlideMetadata,
   SlideStatus,
@@ -43,6 +47,7 @@ interface StoredBuildMetadata {
   sceneSourceHash?: string;
   lowRenderSourceHash?: string;
   synctexHash?: string;
+  warnings?: Diagnostic[];
 }
 
 interface SlideBuildStatus {
@@ -104,11 +109,14 @@ export class BuildService {
       kind: 'build-all',
       slideId: null,
       quality: null,
+      compiler: deckCompiler(manifest),
+      builderMode: this.builderMode,
       lane: 'exclusive',
       scopeId: this.scopeId,
       run: async (context) => {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
+          context.setCurrentSlide?.(slide.id);
           const progressContext = this.progressContext(context, index, slides.length + 1);
           if (slide.type === 'interactive') {
             progressContext.log('stdout', `Using ${slide.id}'s fallback image in the PDF deck.`);
@@ -124,6 +132,7 @@ export class BuildService {
           }
           await this.buildOne(slide, force, progressContext, 'low');
         }
+        context.setCurrentSlide?.(null);
         if (slides.length === 0) return;
         const deck = await this.assemble(slides, { depthFilter: 'full', videoSlides: 'placeholder' }, manifest.title);
         await this.store.writeBinaryAtomic(DECK_OUTPUT, deck.bytes);
@@ -154,11 +163,14 @@ export class BuildService {
       kind: 'export-pdf',
       slideId: null,
       quality: null,
+      compiler: deckCompiler(manifest),
+      builderMode: this.builderMode,
       lane: 'exclusive',
       scopeId: this.scopeId,
       run: async (context) => {
         for (const [index, slide] of slides.entries()) {
           if (context.signal.aborted) throw cancellationError();
+          context.setCurrentSlide?.(slide.id);
           const progress = this.progressContext(context, index, slides.length + 1);
           if (slide.type === 'interactive') {
             progress.log('stdout', `Using ${slide.id}'s fallback image in the PDF export.`);
@@ -175,6 +187,7 @@ export class BuildService {
           }
           await this.buildOne(slide, false, progress, 'low');
         }
+        context.setCurrentSlide?.(null);
         const deck = await this.assemble(slides, options, manifest.title);
         await this.store.writeBinaryAtomic(EXPORT_OUTPUT, deck.bytes);
         await this.store.writeTextAtomic('build/export/meta.json', JSON.stringify({
@@ -256,6 +269,8 @@ export class BuildService {
       kind: 'render-video',
       slideId,
       quality,
+      compiler: 'manim',
+      builderMode: this.builderMode,
       lane: 'manim',
       scopeId: this.scopeId,
       run: async (context) => {
@@ -327,7 +342,7 @@ export class BuildService {
       throw new ProjectError('OUTPUT_MISSING', 'No successful build output exists for this slide.');
     }
     const currentHash = await this.inputHash(slide);
-    if (metadata.inputHash !== currentHash || metadata.builderMode !== 'real') {
+    if (!(await this.matchesSource(slide, metadata, currentHash)) || metadata.builderMode !== 'real') {
       throw new ProjectError('OUTPUT_STALE', 'The latest build output does not match the current slide source.');
     }
 
@@ -396,10 +411,13 @@ export class BuildService {
 
   private async enqueueSlide(slide: SlideMetadata, force: boolean): Promise<Job> {
     const video = slide.type === 'video';
+    const compiler = video ? 'manim' : deckCompiler(await this.project.readManifest());
     return this.queue.enqueue({
       kind: 'build-slide',
       slideId: slide.id,
       quality: video ? 'low' : null,
+      compiler,
+      builderMode: this.builderMode,
       lane: video ? 'manim' : 'latex',
       scopeId: this.scopeId,
       run: (context) => this.buildOne(slide, force, context, 'low'),
@@ -416,6 +434,8 @@ export class BuildService {
       throw new ProjectError('INVALID_SLIDE', 'Imported video slides do not need a Manim build.');
     }
     const slideId = slide.id;
+    // Read before clearing: a cache hit has no new compiler output to parse.
+    const cachedWarnings = (await this.readMetadata(slideId))?.warnings ?? [];
     this.setStatus(slideId, 'building');
     this.failedInputHashes.delete(slideId);
     this.diagnostics.replaceSlide(slideId, []);
@@ -442,6 +462,10 @@ export class BuildService {
       inputHash = await this.inputHash(slide);
       if (!force && await this.canUseCache(slide, inputHash, quality)) {
         loggedContext.log('stdout', `Build cache hit for ${slideId}.`);
+        if (cachedWarnings.length) {
+          this.diagnostics.replaceSlide(slideId, cachedWarnings);
+          this.publish('diagnostics.updated', { slideId, diagnostics: this.diagnostics.list(slideId) });
+        }
         this.statusOverrides.delete(slideId);
         context.setProgress(1);
         this.observedStatuses.set(slideId, 'ready');
@@ -458,9 +482,10 @@ export class BuildService {
       );
       const result = await builder.buildSlide(slide, quality, inputHash, loggedContext);
       const metadata: StoredBuildMetadata = result.metadata;
+      let warnings: Diagnostic[] = [];
       if (builder.mode === 'real' && slide.type === 'text') {
         const parsed = await builder.diagnose(buildLog.join('\n'), slide);
-        const warnings = parsed.filter((diagnostic) => diagnostic.severity === 'warning');
+        warnings = parsed.filter((diagnostic) => diagnostic.severity === 'warning');
         if (warnings.length) {
           this.diagnostics.replaceSlide(slideId, warnings);
           this.publish('diagnostics.updated', {
@@ -474,6 +499,7 @@ export class BuildService {
         : null;
       const completeMetadata: StoredBuildMetadata = {
         ...metadata,
+        ...(warnings.length ? { warnings } : {}),
         ...(sceneSourceHash ? {
           sceneSourceHash,
           ...(quality === 'low'
@@ -549,7 +575,7 @@ export class BuildService {
     const currentHash = await this.inputHash(slide);
     const outputsReady = await this.hasBuiltOutputs(slide, metadata.quality ?? 'low');
     return {
-      status: currentHash === metadata.inputHash &&
+      status: await this.matchesSource(slide, metadata, currentHash) &&
         metadata.builderMode === this.builderMode &&
         outputsReady
         ? 'ready'
@@ -565,15 +591,15 @@ export class BuildService {
   private async readMetadata(slideId: string): Promise<StoredBuildMetadata | null> {
     const path = `slides/${slideId}/build/meta.json`;
     if (!(await this.store.exists(path))) return null;
+    // This is a disposable cache: a damaged entry means "not built", so a rebuild can replace it.
+    const text = await this.store.readText(path);
     let value: unknown;
     try {
-      value = JSON.parse(await this.store.readText(path));
-    } catch (cause) {
-      throw new ProjectError('INVALID_PROJECT', `Build metadata for ${slideId} is invalid.`, { cause });
+      value = JSON.parse(text);
+    } catch {
+      return null;
     }
-    if (typeof value !== 'object' || value === null || Array.isArray(value)) {
-      throw new ProjectError('INVALID_PROJECT', `Build metadata for ${slideId} has an invalid shape.`);
-    }
+    if (typeof value !== 'object' || value === null || Array.isArray(value)) return null;
     const record = value as Record<string, unknown>;
     if (
       typeof record.inputHash !== 'string' ||
@@ -588,7 +614,7 @@ export class BuildService {
       || (record.lowRenderSourceHash !== undefined &&
         (typeof record.lowRenderSourceHash !== 'string' || !/^[a-f0-9]{64}$/.test(record.lowRenderSourceHash)))
     ) {
-      throw new ProjectError('INVALID_PROJECT', `Build metadata for ${slideId} has an invalid shape.`);
+      return null;
     }
     return record as unknown as StoredBuildMetadata;
   }
@@ -601,7 +627,7 @@ export class BuildService {
     }
     const metadata = await this.readMetadata(slide.id);
     if (!metadata?.quality || metadata.builderMode !== this.builderMode) return false;
-    if (metadata.inputHash !== await this.inputHash(slide)) return false;
+    if (!(await this.matchesSource(slide, metadata, await this.inputHash(slide)))) return false;
     return await this.store.exists(`slides/${slide.id}/build/scene.${metadata.quality}.mp4`) &&
       await this.store.exists(`slides/${slide.id}/build/poster.png`);
   }
@@ -614,7 +640,7 @@ export class BuildService {
     const metadata = await this.readMetadata(slide.id);
     if (
       !metadata ||
-      metadata.inputHash !== inputHash ||
+      !(await this.matchesSource(slide, metadata, inputHash)) ||
       metadata.builderMode !== this.builderMode ||
       (slide.type === 'video' && metadata.quality !== quality)
     ) return false;
@@ -640,13 +666,44 @@ export class BuildService {
     );
   }
 
-  private async inputHash(slide: SlideMetadata): Promise<string> {
+  /**
+   * Compares a stored build with the current source. Builds recorded before speaker notes
+   * were left out of the hash are upgraded here, so a later notes edit does not stale them.
+   */
+  private async matchesSource(
+    slide: SlideMetadata,
+    metadata: StoredBuildMetadata,
+    currentHash: string,
+  ): Promise<boolean> {
+    if (metadata.inputHash === currentHash) return true;
+    if (metadata.inputHash !== await this.inputHash(slide, true)) return false;
+    const latest = await this.readMetadata(slide.id);
+    if (latest?.inputHash === metadata.inputHash) {
+      await this.store.writeTextAtomic(
+        `slides/${slide.id}/build/meta.json`,
+        JSON.stringify({ ...latest, inputHash: currentHash }, null, 2),
+      ).catch(() => undefined); // A read-only project must still report its status.
+    }
+    metadata.inputHash = currentHash;
+    return true;
+  }
+
+  /** `withNotes` reproduces the hash of older builds, which covered the whole slide.json. */
+  private async inputHash(slide: SlideMetadata, withNotes = false): Promise<string> {
     const files: Record<string, string> = {};
     const slideDirectory = `slides/${slide.id}`;
     for (const relativePath of await this.store.listFiles(slideDirectory)) {
       if (relativePath === 'build' || relativePath.startsWith('build/')) continue;
       const path = `${slideDirectory}/${relativePath}`;
       const bytes = Buffer.from(await this.store.readBinary(path));
+      if (relativePath === 'slide.json' && !withNotes) {
+        // Parsed with sorted keys, because saving notes rewrites the file in its own layout.
+        const relevant = Object.entries(parseSlideMetadata(bytes.toString('utf8'), slide.id))
+          .filter(([key]) => key !== 'notes' && key !== 'autoplay' && key !== 'volume')
+          .sort(([left], [right]) => (left < right ? -1 : 1));
+        files[path] = Buffer.from(JSON.stringify(Object.fromEntries(relevant)), 'utf8').toString('base64');
+        continue;
+      }
       if (
         relativePath === 'slide.json' &&
         slide.type === 'video'
@@ -714,6 +771,10 @@ export class BuildService {
     this.observedStatuses.set(slideId, status);
     this.publish('slide.status', { slideId, status });
   }
+}
+
+function deckCompiler(manifest: ProjectManifest): JobCompiler {
+  return deckEngine(manifest) === 'typst' ? 'typst' : latexCompiler(manifest);
 }
 
 function cancellationError(): Error {

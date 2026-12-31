@@ -20,40 +20,6 @@
   flex-direction: column;
   overflow: auto;
 }
-.source-toolbar {
-  position: sticky;
-  z-index: 2;
-  top: 0;
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 2px;
-  padding: var(--space-1) var(--space-2);
-  border-bottom: 1px solid var(--border-hairline);
-  background: var(--bg-panel);
-}
-.source-toolbar .button {
-  padding: 0 var(--space-1);
-  border-color: transparent;
-  background: transparent;
-  box-shadow: none;
-  color: var(--text-2);
-}
-.source-toolbar .button:hover {
-  background: var(--bg-hover);
-  color: var(--text-1);
-}
-.source-toolbar-add {
-  flex: none;
-  color: var(--text-3);
-}
-.source-toolbar-spacer {
-  flex: 1;
-}
-.source-toolbar .icon-button {
-  width: 24px;
-  height: var(--control-height-sm);
-}
 .source-slides,
 .source-tree {
   margin: 0;
@@ -139,6 +105,31 @@
   padding: 0;
   border-color: transparent;
 }
+.source-section-heading {
+  position: relative;
+}
+/* Actions cover the count on hover so names keep the full width at rest. */
+.source-section-heading > .source-section-actions {
+  position: absolute;
+  top: 0;
+  right: 0;
+  bottom: 0;
+  display: flex;
+  flex: none;
+  align-items: center;
+  padding: 0 var(--space-1);
+  background: var(--bg-app);
+  opacity: 0;
+}
+.source-section-heading:is(:hover, :focus-within) > .source-section-actions {
+  opacity: 1;
+}
+@media (hover: none) {
+  .source-section-heading > .source-section-actions {
+    position: static;
+    opacity: 1;
+  }
+}
 .source-section-empty {
   padding: var(--space-3) var(--space-2);
   color: var(--text-3);
@@ -149,7 +140,7 @@
   display: flex;
   width: 100%;
   gap: var(--space-1);
-  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-1);
+  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
   border: 0;
   background: transparent;
   color: inherit;
@@ -172,12 +163,13 @@ li[data-active='true'] .source-slide-index {
   min-width: 0;
   flex: 1;
   flex-direction: column;
-  gap: 5px;
+  gap: 3px;
 }
 .source-thumbnail {
   position: relative;
   display: grid;
   width: 100%;
+  max-width: 120px;
   aspect-ratio: 16 / 9;
   place-items: center;
   overflow: hidden;
@@ -291,6 +283,59 @@ li[data-active='true'] .source-slide-index {
   to {
     transform: rotate(360deg);
   }
+}
+
+/* Slide context menu */
+.slide-menu {
+  position: fixed;
+  z-index: 50;
+  display: grid;
+  min-width: 208px;
+  padding: var(--space-1);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-medium);
+  background: var(--bg-elevated);
+  box-shadow: var(--shadow-popover);
+}
+.slide-menu button {
+  display: flex;
+  min-height: 28px;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-5);
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: var(--radius-small);
+  background: transparent;
+  color: var(--text-1);
+  font-size: var(--font-size-sm);
+  text-align: left;
+}
+.slide-menu button:is(:hover, :focus-visible):not(:disabled) {
+  background: var(--bg-hover);
+}
+.slide-menu button:focus-visible {
+  outline-offset: -2px;
+}
+.slide-menu button:disabled {
+  opacity: 0.45;
+  cursor: not-allowed;
+}
+.slide-menu button[data-divided] {
+  position: relative;
+  margin-top: 9px;
+}
+.slide-menu button[data-divided]::before {
+  position: absolute;
+  top: -5px;
+  right: 0;
+  left: 0;
+  border-top: 1px solid var(--border-hairline);
+  content: '';
+}
+.slide-menu small {
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
 }
 
 /* File tree */
@@ -454,6 +499,11 @@ li[data-active='true'] .source-slide-index {
   color: inherit;
   font-size: var(--font-size-sm);
   white-space: nowrap;
+}
+.source-tab-label {
+  max-width: 180px;
+  overflow: hidden;
+  text-overflow: ellipsis;
 }
 .source-tab .source-tab-close {
   display: grid;

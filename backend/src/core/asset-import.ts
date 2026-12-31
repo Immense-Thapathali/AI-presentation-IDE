@@ -14,7 +14,7 @@ const signatures = {
 };
 
 export function isBinaryAssetPath(path: string) {
-  return path.startsWith('assets/') && /\.(?:png|jpe?g|pdf|mp4|webm)$/i.test(path);
+  return path.toLowerCase().startsWith('assets/') && /\.(?:png|jpe?g|pdf|mp4|webm)$/i.test(path);
 }
 
 export async function importAsset(

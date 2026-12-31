@@ -239,3 +239,23 @@ describe('HttpApiClient build metadata', () => {
     })
   })
 })
+
+it('uses keepalive for closing-page updates that browsers accept', async () => {
+  const fetch = vi.fn(async () => Response.json({}))
+  vi.stubGlobal('fetch', fetch)
+  const client = new HttpApiClient()
+  await client.updateSlide('001', { notes: 'short' }, { keepalive: true })
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/api/slides/001',
+    expect.objectContaining({ method: 'PATCH', keepalive: true }),
+  )
+  await client.updateSlide(
+    '001',
+    { notes: 'é'.repeat(40_000) },
+    { keepalive: true },
+  )
+  expect(fetch).toHaveBeenLastCalledWith(
+    '/api/slides/001',
+    expect.not.objectContaining({ keepalive: true }),
+  )
+})

@@ -72,7 +72,7 @@ export function Welcome() {
       await openDocument(path)
       return
     }
-    if (!confirmLeave()) return
+    if (!(await confirmLeave())) return
     await load(path)
     const state = useWorkspaceStore.getState()
     if (state.error) return
@@ -80,7 +80,7 @@ export function Welcome() {
     navigate('/workspace')
   }
   const create = async () => {
-    if (!confirmLeave()) return
+    if (!(await confirmLeave())) return
     setCreateCollision(false)
     await createProject(createPath, title, engine, latexCompiler)
     const createError = useWorkspaceStore.getState().error

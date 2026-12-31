@@ -1,4 +1,4 @@
-import { useId, useMemo, useState } from 'react'
+import { useId, useLayoutEffect, useMemo, useRef, useState } from 'react'
 import {
   AlertTriangle,
   CircleX,
@@ -8,6 +8,15 @@ import {
 } from 'lucide-react'
 import type { Diagnostic, Health, Job } from '../../api/types'
 import { Badge, Button, EmptyState, Tabs } from '../../ui'
+import {
+  isActiveJob,
+  jobCompiler,
+  jobDuration,
+  jobKind,
+  jobMode,
+  jobSlide,
+  useNow,
+} from './jobInfo'
 import { logLevel, type ConsoleLogLine, type LogLevel } from './logLevel'
 import './banner.css'
 import './output.css'
@@ -59,16 +68,17 @@ const logFilters = [
   { value: 'error', label: 'Error' },
 ] as const
 const severityIcons = { error: CircleX, warning: AlertTriangle, info: Info }
-const active = (j: Job) => j.status === 'queued' || j.status === 'running'
 
-function jobTiming({ startedAt, finishedAt }: Job) {
-  if (!startedAt) return null
-  const start = new Date(startedAt)
-  if (Number.isNaN(start.getTime())) return null
-  const time = start.toLocaleTimeString([], { hour12: false })
-  if (!finishedAt) return time
-  const seconds = (new Date(finishedAt).getTime() - start.getTime()) / 1000
-  return `${time} · ${seconds.toFixed(1)}s`
+function clockTime(value: string | null | undefined) {
+  const date = value ? new Date(value) : null
+  return date && !Number.isNaN(date.getTime())
+    ? date.toLocaleTimeString([], { hour12: false })
+    : null
+}
+
+function jobTiming(job: Job, now: number) {
+  const time = clockTime(job.startedAt)
+  return time && `${time} · ${jobDuration(job, now)}`
 }
 
 export function BuildConsole({
@@ -106,20 +116,46 @@ export function BuildConsole({
   const visibleLogs =
     filter === 'all' ? jobLogs : jobLogs.filter((l) => logLevel(l) === filter)
   const problemCount = diagnostics.filter((d) => d.severity !== 'info').length
-  const activeJobs = jobs.filter(active).length
+  const activeJobs = jobs.filter(isActiveJob).length
+  const now = useNow(activeJobs > 0)
+  const logEnd = useRef<HTMLLIElement>(null)
+  const lastLogId = visibleLogs.at(-1)?.id
+  // New lines scroll into view only while the reader is at the end.
+  const following = useRef(true)
+  useLayoutEffect(() => {
+    following.current = true
+  }, [current, filter, jobFilter])
+  useLayoutEffect(() => {
+    if (current === 'log' && following.current)
+      logEnd.current?.scrollIntoView?.({ block: 'nearest' })
+  }, [current, filter, lastLogId, jobFilter])
+
+  const showLog = (jobId: string) => {
+    setJobFilter(jobId)
+    setFilter('all')
+    select('log')
+  }
 
   const items = (Object.keys(tabLabels) as ConsoleTab[]).map((v) => ({
     value: v,
     label:
-      v === 'problems' && diagnostics.length
-        ? `${tabLabels[v]} (${problemCount || diagnostics.length})`
+      v === 'problems' && problemCount
+        ? `${tabLabels[v]} (${problemCount})`
         : v === 'jobs' && activeJobs
           ? `${tabLabels[v]} (${activeJobs})`
           : tabLabels[v],
   }))
 
   return (
-    <section aria-label="Build console" className="build-console">
+    <section
+      aria-label="Build console"
+      className="build-console"
+      onScrollCapture={({ target }) => {
+        if (current !== 'log' || !(target instanceof HTMLElement)) return
+        const { scrollHeight, scrollTop, clientHeight } = target
+        following.current = scrollHeight - scrollTop - clientHeight < 24
+      }}
+    >
       <Tabs
         variant="underline"
         items={items}
@@ -161,7 +197,14 @@ export function BuildConsole({
                 <option value="">All jobs</option>
                 {jobs.map((j) => (
                   <option key={j.id} value={j.id}>
-                    {j.kind} {j.slideId ?? ''} ({j.id})
+                    {[
+                      jobKind(j),
+                      j.slideId,
+                      jobCompiler(j),
+                      clockTime(j.startedAt),
+                    ]
+                      .filter(Boolean)
+                      .join(' · ')}
                   </option>
                 ))}
               </select>
@@ -183,11 +226,21 @@ export function BuildConsole({
                   const lv = logLevel(l)
                   return (
                     <li key={l.id} data-level={lv}>
+                      {l.timestamp ? (
+                        <time
+                          className="console-time"
+                          dateTime={l.timestamp}
+                          title={l.timestamp}
+                        >
+                          {clockTime(l.timestamp)}
+                        </time>
+                      ) : null}
                       <span className="console-level">{lv.toUpperCase()}</span>
                       <span className="console-line">{l.line}</span>
                     </li>
                   )
                 })}
+                <li ref={logEnd} className="console-log-end" aria-hidden />
               </ol>
             )}
           </>
@@ -200,11 +253,11 @@ export function BuildConsole({
             </div>
           ) : (
             <ul className="console-list">
-              {diagnostics.map((d) => {
+              {diagnostics.map((d, index) => {
                 const jumpable = Boolean(d.file) && Boolean(onJumpToProblem)
                 const Icon = severityIcons[d.severity]
                 return (
-                  <li key={d.id} className="console-problem-row">
+                  <li key={`${index}:${d.id}`} className="console-problem-row">
                     <button
                       type="button"
                       className="console-problem"
@@ -214,7 +267,12 @@ export function BuildConsole({
                     >
                       <Icon size={14} aria-hidden="true" />
                       <span className="sr-only">{d.severity}: </span>
-                      <span className="console-message">{d.message}</span>
+                      <span className="console-message">
+                        {d.message}
+                        {d.snippet ? (
+                          <code className="console-snippet">{d.snippet}</code>
+                        ) : null}
+                      </span>
                       <span className="console-source">{d.source}</span>
                       {d.file ? (
                         <span className="console-location">
@@ -227,7 +285,8 @@ export function BuildConsole({
                     </button>
                     {onFixProblem && canFixProblem?.(d) ? (
                       <Button size="small" onClick={() => onFixProblem(d)}>
-                        Fix this error
+                        Fix this{' '}
+                        {d.severity === 'info' ? 'problem' : d.severity}
                       </Button>
                     ) : null}
                   </li>
@@ -257,12 +316,36 @@ export function BuildConsole({
                         aria-hidden="true"
                       />
                     ) : null}
-                    <strong>{j.kind}</strong>
+                    <strong>{jobKind(j)}</strong>
+                    {jobCompiler(j) ? (
+                      <span className="console-compiler">{jobCompiler(j)}</span>
+                    ) : null}
+                    {jobMode(j) ? (
+                      <span
+                        className="console-mode"
+                        data-mode={j.builderMode}
+                        title={
+                          j.builderMode === 'mock'
+                            ? 'Simulated output; no compiler ran'
+                            : 'Compiled by the local toolchain'
+                        }
+                      >
+                        {jobMode(j)}
+                      </span>
+                    ) : null}
                     <span>
-                      {[j.slideId, j.quality].filter(Boolean).join(' · ')}
+                      {[
+                        jobSlide(j) &&
+                          (j.status === 'failed' && !j.slideId
+                            ? `failed on ${jobSlide(j)}`
+                            : jobSlide(j)),
+                        j.quality,
+                      ]
+                        .filter(Boolean)
+                        .join(' · ')}
                     </span>
                   </span>
-                  <span className="console-timing">{jobTiming(j)}</span>
+                  <span className="console-timing">{jobTiming(j, now)}</span>
                   <progress
                     value={j.progress}
                     max={1}
@@ -285,7 +368,19 @@ export function BuildConsole({
                     {j.status}
                   </Badge>
                   <span className="console-job-action">
-                    {active(j) ? (
+                    <Button
+                      size="small"
+                      aria-label={`Show log for ${j.id}`}
+                      onClick={() => showLog(j.id)}
+                    >
+                      Log
+                    </Button>
+                    {j.status === 'failed' ? (
+                      <Button size="small" onClick={() => select('problems')}>
+                        Errors
+                      </Button>
+                    ) : null}
+                    {isActiveJob(j) ? (
                       <Button
                         size="small"
                         tone="danger"
