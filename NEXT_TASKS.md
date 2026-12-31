@@ -247,3 +247,9 @@ slide. WebGL rendering is covered in Chromium but not in Electron.
 ## After these tasks
 
 Freeze features, run CI on every change, and do a dedicated bug-hunting pass.
+Open limitations and the suggested order of work are in
+[docs/LIMITATIONS.md](./docs/LIMITATIONS.md).
+
+Bug-hunting pass (in progress):
+
+- [x] Cancelling a running build left the slide showing "Building".
