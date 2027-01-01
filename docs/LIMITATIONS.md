@@ -25,17 +25,18 @@ How to use this file:
 - **Done when:** builds run under OS-level isolation, with tests showing that a
   hostile project cannot read files outside its workspace or use the network.
 
-### 1.2 macOS is unverified
+### 1.2 macOS on Apple silicon is unverified
 
-- **Limit:** no macOS result exists for Apple silicon or Intel.
-- **Why:** in the two failed "Managed toolchain" runs inspected (52556103130 and
+- **Limit:** no Apple silicon result exists. Intel passed setup, offline check,
+  smoke and backend checks in "Managed toolchain" run 53135665168 on
+  `macos-15-intel`; the `macos-15` (Apple silicon) job in that run was cancelled.
+- **Why:** in two earlier failed "Managed toolchain" runs (52556103130 and
   52554137870), both macOS jobs ended with "The job was not acquired by Runner
-  of type hosted even after multiple attempts". They ran no steps. Ubuntu and
-  Windows passed in run 52556103130, so its red result was not a code failure.
+  of type hosted even after multiple attempts". They ran no steps.
 - **Next step:** start the workflow manually with `macos_15_arm_only`, or use
-  another macOS runner.
-- **Done when:** setup, offline check, smoke and backend checks pass on both
-  architectures.
+  another Apple silicon runner.
+- **Done when:** setup, offline check, smoke and backend checks pass on Apple
+  silicon too.
 
 ### 1.3 There is no project license
 
@@ -154,7 +155,7 @@ How to use this file:
 
 ## Suggested order
 
-1. Get a macOS result (1.2).
+1. Get an Apple silicon macOS result (1.2).
 2. Smoke-test the packaged app in Electron (section 2).
 3. PDF outline and deck-wide page numbers (section 3).
 4. Owner decisions: license (1.3) and toolchain redistribution (1.4).
