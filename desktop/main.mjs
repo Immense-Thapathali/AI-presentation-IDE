@@ -535,9 +535,16 @@ fetch('https://interactive.example.test/probe').then(() => {
             };
           })()`;
           const frame = await waitForRenderer(
-            `(${frameExpression})?.ready ? ${frameExpression} : null`,
+            `(() => {
+              const state = ${frameExpression};
+              const error = document.querySelector('.presenter-interactive-error');
+              if (error) return { error: error.textContent };
+              return state?.ready ? state : null;
+            })()`,
             "The isolated Electron canvas did not initialize.",
           );
+          if (frame.error)
+            throw new Error(`The Electron canvas slide failed: ${frame.error}`);
           if (frame.sandbox !== "allow-scripts" || !frame.opaque) {
             throw new Error("The Electron interactive frame was not isolated.");
           }
