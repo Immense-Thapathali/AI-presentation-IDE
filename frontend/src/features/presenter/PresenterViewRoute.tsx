@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button } from '../../ui'
 import { ElapsedTimer } from './ElapsedTimer'
-import { navigationDirection, type ViewState } from './model'
+import { useCommands } from '../keyboard/manager'
+import { type ViewState } from './model'
 import { openChannel, type SessionMessage } from './session'
 import { SlideFrame } from './SlideFrame'
 import { InteractiveParameterControls } from './InteractiveParameterControls'
@@ -60,36 +61,24 @@ function PresenterMonitor({ id }: { id: string | null }) {
     }
   }, [id])
 
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.ctrlKey ||
-        event.metaKey ||
-        event.altKey
-      )
-        return
-      const direction = navigationDirection(event.key)
-      const target = event.target
-      if (
-        !direction ||
-        (target instanceof HTMLElement &&
-          (target.isContentEditable ||
-            target.closest('input, textarea, select') ||
-            ([' ', 'Enter'].includes(event.key) &&
-              target.closest('button, a'))))
-      )
-        return
-      event.preventDefault()
-      channelRef.current?.postMessage({
-        type: 'move',
-        direction,
-        repeat: event.repeat,
-      } satisfies SessionMessage)
-    }
-    window.addEventListener('keydown', handleKey)
-    return () => window.removeEventListener('keydown', handleKey)
-  }, [])
+  useCommands({
+    'presenterView.next': {
+      run: (event) =>
+        channelRef.current?.postMessage({
+          type: 'move',
+          direction: 1,
+          repeat: event.repeat,
+        } satisfies SessionMessage),
+    },
+    'presenterView.previous': {
+      run: (event) =>
+        channelRef.current?.postMessage({
+          type: 'move',
+          direction: -1,
+          repeat: event.repeat,
+        } satisfies SessionMessage),
+    },
+  })
 
   if (!view) {
     const message = !id

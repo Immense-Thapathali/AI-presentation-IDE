@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- All shortcuts now come from one registry with a searchable, customisable
+  reference. Adds slide multi-selection, copy/cut/paste, slide undo/redo,
+  change layout, go to slide by title and text formatting keys. Ctrl/⌘+P now
+  opens the slide switcher in the workspace.
+- A new user starts in a simple editor with a slide inspector; the source editor
+  and build console are hidden until asked for.
 - **Changed slide show keys** to match PowerPoint: Space now goes on instead of
   playing the video (use K), N is next (notes moved to S), P is previous (pen
   moved to Ctrl/⌘+P). Add arrows up/down, Enter, Backspace, slide number +

@@ -12,11 +12,17 @@ const labels: Record<SlideLayout, string> = {
   section: 'Section',
 }
 
-export function SlideLayoutSelect({ blank = false }: { blank?: boolean }) {
+export function SlideLayoutSelect({
+  blank = false,
+  label = blank ? 'Layout' : 'Snippet',
+}: {
+  blank?: boolean
+  label?: string
+}) {
   const id = useId()
   return (
     <div className="source-form-field">
-      <label htmlFor={id}>{blank ? 'Layout' : 'Snippet'}</label>
+      <label htmlFor={id}>{label}</label>
       <select
         id={id}
         name="layout"

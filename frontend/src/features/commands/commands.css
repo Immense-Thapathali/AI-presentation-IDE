@@ -266,6 +266,7 @@ div.cmd-status:not(:has(p)) {
 }
 .cmd-shortcuts div {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   justify-content: space-between;
   gap: var(--space-3);
@@ -278,6 +279,14 @@ div.cmd-status:not(:has(p)) {
 .cmd-shortcuts dt,
 .cmd-shortcuts dd {
   margin: 0;
+}
+.cmd-shortcuts dd {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+}
+.cmd-shortcuts .cmd-warn {
+  flex-basis: 100%;
 }
 
 @media (prefers-reduced-motion: reduce) {

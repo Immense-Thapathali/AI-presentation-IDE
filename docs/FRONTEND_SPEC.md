@@ -93,8 +93,14 @@ filters.
 ### Other dialogs and quality
 
 Export supports depth filtering and skip/placeholder video slides. Settings
-include theme, editor font size, autosave and API base URL. Ctrl/Cmd+K opens a
-command palette with every action; `?` opens shortcut help.
+Ctrl/Cmd+Shift+P or Ctrl/Cmd+K opens a command palette, Ctrl/Cmd+P switches
+slides by title, and `?` or Ctrl/Cmd+/ opens the searchable shortcut reference,
+where shortcuts can be changed. Every shortcut is declared in
+`frontend/src/features/keyboard/commands.ts`.
+
+A new user starts in a simple editor: slide list, preview and a slide
+inspector, with the build console hidden and source editing behind Edit source.
+Saved view and console choices are kept.
 
 Provide skeletons, empty states, retryable error boundaries, toasts and a clear
 backend-unreachable banner. Store only UI preferences in localStorage (layout,

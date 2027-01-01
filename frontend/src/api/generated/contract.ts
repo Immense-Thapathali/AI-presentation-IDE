@@ -280,6 +280,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/slides/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a slide deletion made since the project was opened
+         * @description Restores the source files and former position of a deleted slide. Build output is not restored. Deleted slides are held in memory only.
+         */
+        post: operations["restoreSlide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/slides/{id}/media": {
         parameters: {
             query?: never;
@@ -1626,6 +1646,29 @@ export interface operations {
         requestBody?: never;
         responses: {
             /** @description Duplicated slide summary */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlideSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    restoreSlide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored slide summary */
             201: {
                 headers: {
                     [name: string]: unknown;

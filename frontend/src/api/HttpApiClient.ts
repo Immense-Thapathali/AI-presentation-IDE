@@ -210,6 +210,11 @@ export class HttpApiClient implements ApiClient {
       method: 'DELETE',
     })
   }
+  restoreSlide(id: SlideId): Promise<SlideSummary> {
+    return this.request(`/api/slides/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+    })
+  }
   async reorderSlides(
     ids: SlideId[],
     sections?: SectionMembership[],

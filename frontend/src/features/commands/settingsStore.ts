@@ -9,8 +9,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   editorFontSize: 13,
   autosave: true,
   apiBaseUrl: '',
-  view: 'split',
-  consoleOpen: true,
+  view: 'preview',
+  consoleOpen: false,
   notesOpen: true,
   ribbonCollapsed: false,
 }
@@ -61,8 +61,8 @@ export function sanitizeSettings(input: unknown): UiSettings {
       typeof o.apiBaseUrl === 'string' && !validateApiBaseUrl(o.apiBaseUrl)
         ? o.apiBaseUrl.trim()
         : DEFAULT_SETTINGS.apiBaseUrl,
-    view: o.view === 'code' || o.view === 'preview' ? o.view : 'split',
-    consoleOpen: o.consoleOpen !== false,
+    view: o.view === 'code' || o.view === 'split' ? o.view : 'preview',
+    consoleOpen: o.consoleOpen === true,
     notesOpen: o.notesOpen !== false,
     ribbonCollapsed: o.ribbonCollapsed === true,
   }

@@ -521,6 +521,26 @@ paths:
         default:
           $ref: '#/components/responses/Error'
 
+  /api/slides/{id}/restore:
+    post:
+      tags: [Slides]
+      operationId: restoreSlide
+      summary: Undo a slide deletion made since the project was opened
+      description: >-
+        Restores the source files and former position of a deleted slide. Build
+        output is not restored. Deleted slides are held in memory only.
+      parameters:
+        - $ref: '#/components/parameters/SlideId'
+      responses:
+        '201':
+          description: Restored slide summary
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
   /api/slides/{id}/media:
     get:
       tags: [Slides]
