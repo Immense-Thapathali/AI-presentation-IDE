@@ -26,8 +26,8 @@ workflow runs this after every merge to `main` and commits the result.
 
 ## Latest successful capture
 
-- Captured: 2027-01-01T16:11:09.445Z
-- Source commit: `e9f8bad661085a94b06baec3c2542eb7e507166c`
+- Captured: 2027-01-01T16:18:10.791Z
+- Source commit: `a42d1214871e2f4d2f48eae213ec80752f8278bd`
 - Uncommitted changes present at capture time: no
 - Browser: Chromium, 1600 x 900, light and dark themes
 - Build: **mock output, not a real LaTeX compile**
