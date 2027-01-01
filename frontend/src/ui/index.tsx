@@ -257,6 +257,15 @@ export function Dialog({
           (element) =>
             element.tabIndex >= 0 &&
             !element.matches(':disabled') &&
+            // Tab reaches only the checked button of a radio group.
+            !(
+              element instanceof HTMLInputElement &&
+              element.type === 'radio' &&
+              !element.checked &&
+              event.currentTarget.querySelector(
+                `input[name="${CSS.escape(element.name)}"]:checked`,
+              )
+            ) &&
             !element.closest('[inert]') &&
             element.getClientRects().length > 0 &&
             getComputedStyle(element).visibility === 'visible',

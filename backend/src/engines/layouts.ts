@@ -1,12 +1,16 @@
 // Kept free of platform dependencies so the browser mock and editor use the same templates.
 export const SLIDE_LAYOUTS = [
+  'blank',
+  'title',
   'title-content',
   'two-column',
-  'figure',
-  'equation',
-  'theorem',
-  'code',
   'section',
+  'image-text',
+  'full-image',
+  'equation',
+  'code',
+  'figure',
+  'theorem',
 ] as const;
 
 export type SlideLayout = typeof SLIDE_LAYOUTS[number];
@@ -17,6 +21,24 @@ export function isSlideLayout(value: unknown): value is SlideLayout {
 }
 
 const beamerBodies: Record<SlideLayout, string> = {
+  blank: String.raw`\mbox{}`,
+  title: String.raw`\centering
+  {\large Subtitle or author\par}`,
+  'image-text': String.raw`\begin{columns}[c,onlytextwidth]
+  \begin{column}{0.47\textwidth}
+    % Replace the box with \includegraphics[width=\linewidth]{assets/example.png}
+    \fbox{\rule{0pt}{3.5cm}\rule{.94\linewidth}{0pt}}
+  \end{column}
+  \begin{column}{0.47\textwidth}
+    \begin{itemize}
+      \item First point
+      \item Second point
+    \end{itemize}
+  \end{column}
+\end{columns}`,
+  'full-image': String.raw`\centering
+  % Replace the box with \includegraphics[width=\textwidth,height=.85\textheight,keepaspectratio]{assets/example.png}
+  \fbox{\rule{0pt}{.8\textheight}\rule{.95\textwidth}{0pt}}`,
   'title-content': String.raw`\begin{itemize}
   \item First point
   \item Second point
@@ -48,6 +70,18 @@ const beamerBodies: Record<SlideLayout, string> = {
 };
 
 const typstBodies: Record<SlideLayout, string> = {
+  blank: '#hide[.]',
+  title: '#align(center)[Subtitle or author]',
+  'image-text': `#grid(
+  columns: (1fr, 1fr),
+  gutter: 1em,
+  // Replace the box with image("/assets/example.png", width: 100%).
+  rect(width: 100%, height: 60mm),
+  [- First point
+   - Second point],
+)`,
+  'full-image': `// Replace the box with image("/assets/example.png", width: 100%, height: 1fr, fit: "contain").
+#rect(width: 100%, height: 1fr)`,
   'title-content': '- First point\n- Second point',
   'two-column': `#grid(
   columns: (1fr, 1fr),
@@ -91,9 +125,13 @@ export function layoutSource(engine: Engine, layout: SlideLayout, title: string)
   ).join('').replace(/\s+/g, ' ').trim();
   if (engine === 'typst') {
     const heading = `#text(${JSON.stringify(oneLine)})`;
-    return layout === 'section'
-      ? `= ${heading}\n`
-      : `== ${heading}\n\n${typstBodies[layout]}\n`;
+    if (layout === 'section') return `= ${heading}\n`;
+    // These have no slide heading: the first has its own, the others are all content.
+    if (layout === 'blank' || layout === 'full-image') return `${typstBodies[layout]}\n`;
+    if (layout === 'title') {
+      return `#align(center + horizon)[\n  #text(size: 1.8em, weight: "bold")[${heading}]\n\n  Subtitle or author\n]\n`;
+    }
+    return `== ${heading}\n\n${typstBodies[layout]}\n`;
   }
   const heading = oneLine.replace(/[\\{}$&#%_^~<>|]/g, (char) => latexEscapes[char]!);
   if (layout === 'section') {
@@ -101,6 +139,20 @@ export function layoutSource(engine: Engine, layout: SlideLayout, title: string)
       `\\section{${heading}}`,
       '\\begin{frame}[plain]',
       `\\centering\\Huge ${heading}\\par`,
+      '\\end{frame}',
+      '',
+    ].join('\n');
+  }
+  if (layout === 'blank' || layout === 'full-image') {
+    return `\\begin{frame}[plain]\n  ${beamerBodies[layout]}\n\\end{frame}\n`;
+  }
+  if (layout === 'title') {
+    return [
+      '\\begin{frame}[plain]',
+      '  \\centering',
+      `  {\\Huge ${heading}\\par}`,
+      '  \\vspace{1em}',
+      '  {\\large Subtitle or author\\par}',
       '\\end{frame}',
       '',
     ].join('\n');

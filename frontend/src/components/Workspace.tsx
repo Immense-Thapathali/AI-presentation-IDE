@@ -104,7 +104,7 @@ import { useSlideHistory } from '../features/source/slideHistory'
 import { shortcutFor } from '../features/keyboard/bindings'
 import { useCommands } from '../features/keyboard/manager'
 import { imageSource } from '../features/source/assetSource'
-import { SlideLayoutSelect } from '../features/source/SlideLayoutSelect'
+import { SlideLayoutGallery } from '../features/source/SlideLayoutGallery'
 import {
   isSlideLayout,
   snippetSource,
@@ -2066,7 +2066,12 @@ export function Workspace() {
               )
           }}
         >
-          <SlideLayoutSelect />
+          <SlideLayoutGallery
+            legend="Snippet"
+            initial="title-content"
+            omit={['blank']}
+            autoFocus
+          />
           <Button tone="primary" type="submit" disabled={!canInsertSnippet}>
             Insert
           </Button>
@@ -2087,7 +2092,7 @@ export function Workspace() {
               void source.changeLayout(selectedSlides(), layout)
           }}
         >
-          <SlideLayoutSelect label="Layout" />
+          <SlideLayoutGallery autoFocus />
           <p>
             Replaces the source of each selected text slide with the layout
             template. Undo restores it while the project stays open.

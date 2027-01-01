@@ -29,7 +29,7 @@ import { useWorkspaceStore } from '../../store/workspace'
 import { buildBlocker, slideStatusLabel } from '../output/buildable'
 import { fileKind } from './fileIcon'
 import { SlideThumbnail } from './SlideThumbnail'
-import { SlideLayoutSelect } from './SlideLayoutSelect'
+import { SlideLayoutGallery } from './SlideLayoutGallery'
 import { isSlideLayout } from '../../../../backend/src/engines/layouts'
 import { SlideMenu } from './SlideMenu'
 import { movedTogether } from './slideOrder'
@@ -998,7 +998,7 @@ export function SourceExplorer({
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          {creating === 'text' && <SlideLayoutSelect blank />}
+          {creating === 'text' && <SlideLayoutGallery />}
           <Button tone="primary" type="submit" disabled={!title.trim()}>
             Create
           </Button>

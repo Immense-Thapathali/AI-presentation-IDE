@@ -75,9 +75,7 @@ test('does not undo a layout change over later source edits', async ({
   await rows(page).nth(0).click()
   await page.getByRole('button', { name: 'Change layout…' }).click()
   const dialog = page.getByRole('dialog', { name: 'Change layout' })
-  await dialog
-    .getByRole('combobox', { name: 'Layout' })
-    .selectOption('two-column')
+  await dialog.getByRole('radio', { name: 'Two columns' }).check()
   await dialog.getByRole('button', { name: 'Apply layout' }).click()
 
   await page.getByRole('button', { name: 'Edit source' }).click()
