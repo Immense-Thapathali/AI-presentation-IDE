@@ -267,6 +267,9 @@ export async function buildInteractiveSrcDoc(
   for (const type of ['keydown', 'keyup']) {
     document.addEventListener(type, (event) => {
       if (!event.isTrusted) return;
+      // Pen and laser shortcuts must not open the print dialog or address bar.
+      if ((event.ctrlKey || event.metaKey) &&
+          ['p', 'l'].includes(event.key.toLowerCase())) event.preventDefault();
       parent.postMessage({
         type: 'interactive-key',
         event: type,

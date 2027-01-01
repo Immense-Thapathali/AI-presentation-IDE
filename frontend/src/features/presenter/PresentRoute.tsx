@@ -15,7 +15,9 @@ import { AnnotationStage, type Stroke } from './AnnotationStage'
 import { ElapsedTimer } from './ElapsedTimer'
 import {
   getPageCount,
+  navigationDirection,
   parseSlideDetails,
+  PLAYBACK_RATES,
   PRESENT_ROUTE,
   PRESENTER_VIEW_ROUTE,
   step,
@@ -101,12 +103,16 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
   const [interactiveCameraBySlide, setInteractiveCameraBySlide] = useState<
     Record<string, InteractiveCamera>
   >({})
-  const [blackout, setBlackout] = useState(false)
+  const [blank, setBlank] = useState<ViewState['blank']>(null)
   const [showNotes, setShowNotes] = useState(false)
   const [showTimer, setShowTimer] = useState(false)
   const [showJump, setShowJump] = useState(false)
   const [pen, setPen] = useState(false)
-  const [laser, setLaser] = useState(false)
+  const [laserHeld, setLaserHeld] = useState(false)
+  const [laserOn, setLaserOn] = useState(false)
+  const laser = laserHeld || laserOn
+  const typedNumber = useRef('')
+  const playStepHeld = useRef(false)
   const [ink, setInk] = useState<Record<string, Stroke[]>>({})
   const [notice, setNotice] = useState('')
   const [fullscreen, setFullscreen] = useState(() =>
@@ -201,10 +207,10 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           }
         : null,
       notes: details[slide.id]?.notes ?? '',
-      blackout,
+      blank,
     }
   }, [
-    blackout,
+    blank,
     counts,
     cursor,
     deck,
@@ -254,11 +260,54 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     },
     [slide.id, slide.type],
   )
+  const playVideo = useCallback((video: HTMLVideoElement) => {
+    void video.play().catch((error: unknown) => {
+      // Leaving or pausing before playback begins aborts the request.
+      if (error instanceof DOMException && error.name === 'AbortError') return
+      setNotice('The browser blocked playback. Click Play to start the video.')
+    })
+  }, [])
+
+  // Every "next" and "previous" input comes through here.
+  const move = useCallback(
+    (direction: -1 | 1, repeat = false) => {
+      typedNumber.current = ''
+      if (direction === 1) {
+        // Auto-repeat of the press that started a video must not skip past it.
+        if (repeat && playStepHeld.current) return
+        playStepHeld.current = false
+        const video = media.current?.querySelector('video')
+        if (video && video.paused && !video.dataset.started) {
+          if (repeat) return
+          playStepHeld.current = true
+          if (blank) {
+            setBlank(null)
+            return
+          }
+          // Marked before playing so that a refused video cannot trap the show.
+          video.dataset.started = 'true'
+          playVideo(video)
+          return
+        }
+      }
+      setCursor(
+        (current) => step(slides, current, counts, direction) ?? current,
+      )
+    },
+    [blank, counts, playVideo, slides],
+  )
+  const remoteMove = useCallback(
+    (direction: -1 | 1, repeat: boolean) => {
+      if (!showJump) move(direction, repeat)
+    },
+    [move, showJump],
+  )
   usePresenterChannel(
     deck.id,
     view,
     updateInteractiveParameters,
     updateInteractiveCamera,
+    remoteMove,
   )
 
   const upcomingPdf = nextSlide?.type === 'text' ? nextSlide.url : undefined
@@ -302,14 +351,6 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     },
     [slides],
   )
-  const move = useCallback(
-    (direction: -1 | 1) => {
-      setCursor(
-        (current) => step(slides, current, counts, direction) ?? current,
-      )
-    },
-    [counts, slides],
-  )
   const exit = useCallback(() => {
     if (exited.current) return
     exited.current = true
@@ -352,25 +393,27 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     }
   }, [])
 
-  const toggleBlackout = useCallback(() => {
+  const toggleBlank = useCallback((color: 'black' | 'white') => {
     media.current?.querySelector('video')?.pause()
-    setBlackout((value) => !value)
+    setBlank((value) => (value === color ? null : color))
   }, [])
 
   const toggleVideo = useCallback(() => {
     const video = media.current?.querySelector('video')
     if (!video) return
-    if (!video.paused) {
-      video.pause()
-      return
-    }
-    void video
-      .play()
-      .catch(() =>
-        setNotice(
-          'The browser blocked playback. Click Play to start the video.',
-        ),
-      )
+    if (video.paused) playVideo(video)
+    else video.pause()
+  }, [playVideo])
+
+  const changeSpeed = useCallback((direction: -1 | 1) => {
+    const video = media.current?.querySelector('video')
+    if (!video) return
+    const rate = video.playbackRate
+    const next =
+      direction > 0
+        ? PLAYBACK_RATES.find((value) => value > rate)
+        : PLAYBACK_RATES.findLast((value) => value < rate)
+    if (next) video.playbackRate = next
   }, [])
 
   const clearInk = useCallback(() => {
@@ -379,51 +422,77 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.metaKey ||
-        event.ctrlKey ||
-        event.altKey ||
-        showJump
-      )
-        return
+      if (event.defaultPrevented || event.altKey || showJump) return
       const key = event.key.toLowerCase()
+      if (['shift', 'control', 'alt', 'meta'].includes(key)) return
+      if (event.ctrlKey || event.metaKey) {
+        if (event.shiftKey || (key !== 'p' && key !== 'l')) return
+        // Claimed even on repeat, so the browser never prints or leaves.
+        event.preventDefault()
+        if (event.repeat) return
+        if (key === 'p') setPen((value) => !value)
+        else setLaserOn((value) => !value)
+        return
+      }
       if (key === 'escape') {
         event.preventDefault()
         exit()
         return
       }
       const target = event.target
-      if (
-        target instanceof HTMLElement &&
-        (target.isContentEditable ||
-          target.closest('input, textarea, select') ||
-          (key === ' ' && target.closest('button, a, video')) ||
-          (['arrowleft', 'arrowright'].includes(key) &&
-            target.closest('video')))
-      )
+      if (target instanceof HTMLElement) {
+        if (
+          target.isContentEditable ||
+          target.closest('input, textarea, select')
+        )
+          return
+        // A typed slide number outranks whichever button kept focus.
+        const jumping = key === 'enter' && Number(typedNumber.current) > 0
+        if (
+          !jumping &&
+          [' ', 'enter'].includes(key) &&
+          target.closest('button, a')
+        ) {
+          // A held key would click the button again and again.
+          if (event.repeat) event.preventDefault()
+          return
+        }
+        // The native video handles these itself.
+        if (
+          [
+            ' ',
+            'enter',
+            'arrowleft',
+            'arrowright',
+            'arrowup',
+            'arrowdown',
+            'home',
+            'end',
+          ].includes(key) &&
+          target.closest('video')
+        )
+          return
+      }
+      if (/^\d$/.test(key)) {
+        event.preventDefault()
+        if (!event.repeat) typedNumber.current += key
         return
-      if (
-        event.repeat &&
-        !['arrowright', 'arrowleft', 'pagedown', 'pageup', ' '].includes(key)
-      )
+      }
+      const number = Number(typedNumber.current)
+      typedNumber.current = ''
+      if (key === 'enter' && number > 0) {
+        event.preventDefault()
+        setCursor({ index: Math.min(number, slides.length) - 1, page: 1 })
         return
+      }
+      const direction = navigationDirection(key)
+      if (direction) {
+        event.preventDefault()
+        move(direction, event.repeat)
+        return
+      }
+      if (event.repeat) return
       switch (key) {
-        case ' ':
-          if (slide.type === 'video') {
-            toggleVideo()
-            break
-          }
-          move(1)
-          break
-        case 'arrowright':
-        case 'pagedown':
-          move(1)
-          break
-        case 'arrowleft':
-        case 'pageup':
-          move(-1)
-          break
         case 'home':
           setCursor(first)
           break
@@ -433,37 +502,58 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             page: getPageCount(slides[slides.length - 1], counts),
           })
           break
+        case '-':
+          exit()
+          break
         case 'g':
-          setLaser(false)
+          setLaserHeld(false)
+          setLaserOn(false)
           setShowJump(true)
           break
         case 'b':
-          toggleBlackout()
+        case '.':
+          toggleBlank('black')
+          break
+        case 'w':
+        case ',':
+          toggleBlank('white')
+          break
+        case 'k':
+          toggleVideo()
+          break
+        case 'm': {
+          const video = media.current?.querySelector('video')
+          if (video) video.muted = !video.muted
+          break
+        }
+        case '<':
+          changeSpeed(-1)
+          break
+        case '>':
+          changeSpeed(1)
           break
         case 'f':
           void toggleFullscreen()
           break
-        case 'n':
+        case 's':
           setShowNotes((value) => !value)
           break
         case 't':
           setShowTimer((value) => !value)
           break
-        case 'p':
-          setPen((value) => !value)
-          break
+        case 'e':
         case 'c':
           clearInk()
           break
         case 'l':
-          setLaser(true)
+          setLaserHeld(true)
           break
         default:
           return
       }
       event.preventDefault()
     }
-    const releaseLaser = () => setLaser(false)
+    const releaseLaser = () => setLaserHeld(false)
     const handleKeyUp = (event: KeyboardEvent) => {
       if (event.key.toLowerCase() === 'l') releaseLaser()
     }
@@ -476,14 +566,14 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
       window.removeEventListener('blur', releaseLaser)
     }
   }, [
+    changeSpeed,
     clearInk,
     counts,
     exit,
     move,
     showJump,
-    slide.type,
     slides,
-    toggleBlackout,
+    toggleBlank,
     toggleFullscreen,
     toggleVideo,
   ])
@@ -510,7 +600,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
 
   return (
     <main
-      className={`presenter-shell presenter-audience${blackout ? ' is-blackout' : ''}${idle && !notice ? ' is-idle' : ''}`}
+      className={`presenter-shell presenter-audience${blank ? ' is-blackout' : ''}${blank === 'white' ? ' is-whiteout' : ''}${idle && !notice ? ' is-idle' : ''}`}
       data-theme="graphite"
     >
       <header className="presenter-bar presenter-header">
@@ -544,7 +634,7 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
         </p>
       )}
       <div className="presenter-stage" ref={media} aria-label="Slide output">
-        <div className="presenter-stage-content" hidden={blackout}>
+        <div className="presenter-stage-content" hidden={blank !== null}>
           <AnnotationStage
             key={inkKey}
             pen={pen}
@@ -612,7 +702,9 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           </div>
           <IconButton
             label="Next step"
-            disabled={!step(slides, cursor, counts, 1)}
+            disabled={
+              slide.type !== 'video' && !step(slides, cursor, counts, 1)
+            }
             onClick={() => move(1)}
           >
             <ArrowRight size={16} />
@@ -636,18 +728,18 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             aria-pressed={showNotes}
             onClick={() => setShowNotes(!showNotes)}
           >
-            Notes <Kbd>N</Kbd>
+            Notes <Kbd>S</Kbd>
           </Button>
           <Button
             size="small"
             tone="ghost"
-            aria-pressed={blackout}
-            onClick={toggleBlackout}
+            aria-pressed={blank !== null}
+            onClick={() => toggleBlank(blank ?? 'black')}
           >
-            {blackout ? 'Restore output' : 'Blackout'} <Kbd>B</Kbd>
+            {blank ? 'Restore output' : 'Blackout'} <Kbd>B</Kbd>
           </Button>
           <IconButton
-            label="Pen (P)"
+            label="Pen (Ctrl+P)"
             aria-pressed={pen}
             onClick={() => setPen(!pen)}
           >
@@ -659,10 +751,10 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
             disabled={!strokes.length}
             onClick={clearInk}
           >
-            Clear ink <Kbd>C</Kbd>
+            Clear ink <Kbd>E</Kbd>
           </Button>
           <span className="presenter-laser-hint">
-            Hold <Kbd>L</Kbd> for laser
+            Hold <Kbd>L</Kbd> or press <Kbd>Ctrl+L</Kbd> for laser
           </span>
         </div>
       </footer>
@@ -676,12 +768,12 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
           style={{ width: `${((cursor.index + 1) / slides.length) * 100}%` }}
         />
       </div>
-      {blackout && (
+      {blank && (
         <button
           className="presenter-blackout-screen"
           type="button"
-          aria-label="Restore output (B)"
-          onClick={toggleBlackout}
+          aria-label={`Restore output (${blank === 'black' ? 'B' : 'W'})`}
+          onClick={() => toggleBlank(blank)}
         />
       )}
       <PresenterDialog

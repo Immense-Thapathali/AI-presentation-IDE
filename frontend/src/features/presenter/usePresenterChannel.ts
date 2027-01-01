@@ -7,11 +7,17 @@ export function usePresenterChannel(
   state: ViewState,
   onInteractiveParameters: (slideId: string, values: unknown) => void,
   onInteractiveCamera: (slideId: string, camera: unknown) => void,
+  onMove: (direction: -1 | 1, repeat: boolean) => void,
 ) {
   const channelRef = useRef<BroadcastChannel | null>(null)
   const latest = useRef<ViewState | null>(null)
   const updateParameters = useRef(onInteractiveParameters)
   const updateCamera = useRef(onInteractiveCamera)
+  const moveShow = useRef(onMove)
+
+  useEffect(() => {
+    moveShow.current = onMove
+  }, [onMove])
 
   useEffect(() => {
     updateParameters.current = onInteractiveParameters
@@ -36,6 +42,11 @@ export function usePresenterChannel(
     const handleRequest = (event: MessageEvent<SessionMessage>) => {
       if (event.data?.type === 'request') publish()
       else if (
+        event.data?.type === 'move' &&
+        (event.data.direction === 1 || event.data.direction === -1)
+      ) {
+        moveShow.current(event.data.direction, event.data.repeat === true)
+      } else if (
         event.data?.type === 'interactive-parameters' &&
         typeof event.data.slideId === 'string'
       ) {

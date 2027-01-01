@@ -470,6 +470,11 @@
   background: #000;
 }
 
+.presenter-audience.is-blackout.is-whiteout,
+.is-whiteout .presenter-blackout-screen {
+  background: #fff;
+}
+
 .presenter-blackout-screen:focus-visible {
   outline-offset: -2px;
 }
