@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2027-01-01T12:04:02.001Z",
-  "sourceCommit": "1359e4210b3914ef45010cff53d815bcb35f14b0",
+  "capturedAt": "2027-01-01T12:31:50.193Z",
+  "sourceCommit": "48bc15b7bd36e2d3a5dfcb09bcc54d2950318f1c",
   "workingTreeDirty": false,
   "viewport": {
     "width": 1600,
@@ -9,14 +9,14 @@
   "builder": "mock",
   "aiProvider": "fake",
   "job": {
-    "id": "1b7499c0-10b1-44a7-9ab0-ff09c068a681",
+    "id": "dc899de6-f4a0-4060-85b3-d0fdba333af7",
     "kind": "build-all",
     "slideId": null,
     "quality": null,
     "status": "succeeded",
     "progress": 1,
-    "startedAt": "2027-01-01T12:03:55.382Z",
-    "finishedAt": "2027-01-01T12:03:55.732Z",
+    "startedAt": "2027-01-01T12:31:44.716Z",
+    "finishedAt": "2027-01-01T12:31:45.023Z",
     "compiler": "pdflatex",
     "builderMode": "mock",
     "currentSlideId": null
