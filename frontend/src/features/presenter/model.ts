@@ -35,15 +35,6 @@ export type BuiltSlide =
 
 export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
 
-const NEXT_KEYS = ['arrowright', 'arrowdown', 'pagedown', ' ', 'enter', 'n']
-const PREVIOUS_KEYS = ['arrowleft', 'arrowup', 'pageup', 'backspace', 'p']
-
-/** Slide show direction of a `KeyboardEvent.key`, or 0 for other keys. */
-export function navigationDirection(key: string): -1 | 0 | 1 {
-  const name = key.toLowerCase()
-  return NEXT_KEYS.includes(name) ? 1 : PREVIOUS_KEYS.includes(name) ? -1 : 0
-}
-
 export type Cursor = { index: number; page: number }
 export type PageCounts = Record<string, number>
 export type SlideDetails = {

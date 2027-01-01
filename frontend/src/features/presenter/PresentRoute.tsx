@@ -8,6 +8,7 @@ import {
 } from 'lucide-react'
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react'
 import { api } from '../../api'
+import { useCommands } from '../keyboard/manager'
 import { navigate } from '../../routing'
 import { Badge, Button, IconButton, Kbd } from '../../ui'
 import { preloadVideo, warmPdfPage } from '../output'
@@ -15,7 +16,6 @@ import { AnnotationStage, type Stroke } from './AnnotationStage'
 import { ElapsedTimer } from './ElapsedTimer'
 import {
   getPageCount,
-  navigationDirection,
   parseSlideDetails,
   PLAYBACK_RATES,
   PRESENT_ROUTE,
@@ -420,163 +420,94 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     setInk((value) => ({ ...value, [inkKey]: [] }))
   }, [inkKey])
 
-  useEffect(() => {
-    const handleKey = (event: KeyboardEvent) => {
-      if (event.defaultPrevented || event.altKey || showJump) return
-      const key = event.key.toLowerCase()
-      if (['shift', 'control', 'alt', 'meta'].includes(key)) return
-      if (event.ctrlKey || event.metaKey) {
-        if (event.shiftKey || (key !== 'p' && key !== 'l')) return
-        // Claimed even on repeat, so the browser never prints or leaves.
-        event.preventDefault()
-        if (event.repeat) return
-        if (key === 'p') setPen((value) => !value)
-        else setLaserOn((value) => !value)
-        return
-      }
-      if (key === 'escape') {
-        event.preventDefault()
-        exit()
-        return
-      }
-      const target = event.target
-      if (target instanceof HTMLElement) {
-        if (
-          target.isContentEditable ||
-          target.closest('input, textarea, select')
-        )
-          return
+  /** Number typed before Enter, when this key press is that Enter. */
+  const jumpTarget = (event: KeyboardEvent) =>
+    event.key === 'Enter' ? Number(typedNumber.current) : 0
+  const enabled = !showJump
+  useCommands(
+    {
+      'presenter.next': {
+        enabled,
         // A typed slide number outranks whichever button kept focus.
-        const jumping = key === 'enter' && Number(typedNumber.current) > 0
-        if (
-          !jumping &&
-          [' ', 'enter'].includes(key) &&
-          target.closest('button, a')
-        ) {
-          // A held key would click the button again and again.
-          if (event.repeat) event.preventDefault()
-          return
-        }
-        // The native video handles these itself.
-        if (
-          [
-            ' ',
-            'enter',
-            'arrowleft',
-            'arrowright',
-            'arrowup',
-            'arrowdown',
-            'home',
-            'end',
-          ].includes(key) &&
-          target.closest('video')
-        )
-          return
-      }
-      if (/^\d$/.test(key)) {
-        event.preventDefault()
-        if (!event.repeat) typedNumber.current += key
-        return
-      }
-      const number = Number(typedNumber.current)
-      typedNumber.current = ''
-      if (key === 'enter' && number > 0) {
-        event.preventDefault()
-        setCursor({ index: Math.min(number, slides.length) - 1, page: 1 })
-        return
-      }
-      const direction = navigationDirection(key)
-      if (direction) {
-        event.preventDefault()
-        move(direction, event.repeat)
-        return
-      }
-      if (event.repeat) return
-      switch (key) {
-        case 'home':
-          setCursor(first)
-          break
-        case 'end':
+        overActivation: (event) => jumpTarget(event) > 0,
+        run: (event) => {
+          const number = jumpTarget(event)
+          typedNumber.current = ''
+          if (number > 0)
+            setCursor({ index: Math.min(number, slides.length) - 1, page: 1 })
+          else move(1, event.repeat)
+        },
+      },
+      'presenter.previous': {
+        enabled,
+        run: (event) => move(-1, event.repeat),
+      },
+      'presenter.first': { enabled, run: () => setCursor(first) },
+      'presenter.last': {
+        enabled,
+        run: () =>
           setCursor({
             index: slides.length - 1,
             page: getPageCount(slides[slides.length - 1], counts),
-          })
-          break
-        case '-':
-          exit()
-          break
-        case 'g':
+          }),
+      },
+      'presenter.digit': {
+        enabled,
+        run: (event) => {
+          typedNumber.current += event.key
+        },
+      },
+      'presenter.jump': {
+        enabled,
+        run: () => {
           setLaserHeld(false)
           setLaserOn(false)
           setShowJump(true)
-          break
-        case 'b':
-        case '.':
-          toggleBlank('black')
-          break
-        case 'w':
-        case ',':
-          toggleBlank('white')
-          break
-        case 'k':
-          toggleVideo()
-          break
-        case 'm': {
+        },
+      },
+      'presenter.black': { enabled, run: () => toggleBlank('black') },
+      'presenter.white': { enabled, run: () => toggleBlank('white') },
+      'presenter.video': { enabled, run: () => toggleVideo() },
+      'presenter.mute': {
+        enabled,
+        run: () => {
           const video = media.current?.querySelector('video')
           if (video) video.muted = !video.muted
-          break
-        }
-        case '<':
-          changeSpeed(-1)
-          break
-        case '>':
-          changeSpeed(1)
-          break
-        case 'f':
-          void toggleFullscreen()
-          break
-        case 's':
-          setShowNotes((value) => !value)
-          break
-        case 't':
-          setShowTimer((value) => !value)
-          break
-        case 'e':
-        case 'c':
-          clearInk()
-          break
-        case 'l':
-          setLaserHeld(true)
-          break
-        default:
-          return
-      }
-      event.preventDefault()
-    }
+        },
+      },
+      'presenter.slower': { enabled, run: () => changeSpeed(-1) },
+      'presenter.faster': { enabled, run: () => changeSpeed(1) },
+      'presenter.fullscreen': { enabled, run: () => void toggleFullscreen() },
+      'presenter.notes': {
+        enabled,
+        run: () => setShowNotes((value) => !value),
+      },
+      'presenter.timer': {
+        enabled,
+        run: () => setShowTimer((value) => !value),
+      },
+      'presenter.pen': { enabled, run: () => setPen((value) => !value) },
+      'presenter.erase': { enabled, run: () => clearInk() },
+      'presenter.laser': { enabled, run: () => setLaserOn((value) => !value) },
+      'presenter.laserHold': {
+        enabled,
+        run: () => setLaserHeld(true),
+        release: () => setLaserHeld(false),
+      },
+      'presenter.exit': { enabled, run: () => exit() },
+      'presenter.exitAlt': { enabled, run: () => exit() },
+    },
+    // Any other command drops a half-typed slide number.
+    (command) => {
+      if (command !== 'presenter.next' && command !== 'presenter.digit')
+        typedNumber.current = ''
+    },
+  )
+  useEffect(() => {
     const releaseLaser = () => setLaserHeld(false)
-    const handleKeyUp = (event: KeyboardEvent) => {
-      if (event.key.toLowerCase() === 'l') releaseLaser()
-    }
-    window.addEventListener('keydown', handleKey)
-    window.addEventListener('keyup', handleKeyUp)
     window.addEventListener('blur', releaseLaser)
-    return () => {
-      window.removeEventListener('keydown', handleKey)
-      window.removeEventListener('keyup', handleKeyUp)
-      window.removeEventListener('blur', releaseLaser)
-    }
-  }, [
-    changeSpeed,
-    clearInk,
-    counts,
-    exit,
-    move,
-    showJump,
-    slides,
-    toggleBlank,
-    toggleFullscreen,
-    toggleVideo,
-  ])
+    return () => window.removeEventListener('blur', releaseLaser)
+  }, [])
 
   const openPresenterView = () => {
     if (typeof BroadcastChannel === 'undefined') {

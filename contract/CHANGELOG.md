@@ -1,5 +1,10 @@
 # Contract changelog
 
+## 1.17.0 — undo slide deletion
+
+- `POST /api/slides/{id}/restore` restores a slide deleted since the project was
+  opened. Ids of restorable slides are not reused.
+
 ## 1.16.0 — visible build jobs
 
 - `Job` gains optional `compiler`, `builderMode` and `currentSlideId`.

@@ -39,8 +39,13 @@
 .source-slide-row:hover {
   background: var(--bg-hover);
 }
-.source-slides li[data-active='true'] {
+.source-slides li[data-active='true'],
+.source-slides li[data-selected='true'] {
   background: var(--accent-tint);
+}
+.source-slide-row[data-selected='true'] .source-thumbnail {
+  border-color: transparent;
+  box-shadow: 0 0 0 2px var(--accent);
 }
 .source-slide-row[data-over='true']::before {
   position: absolute;

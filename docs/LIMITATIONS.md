@@ -122,6 +122,17 @@ How to use this file:
   in the desktop app. F5 during a show (some clickers send it) is left to the
   browser, and reloading ends the show. The presenter view forwards only next
   and previous keys.
+- Browsers keep Ctrl+N (use Alt+N) and may take Ctrl+Shift+P, Ctrl+Shift+B/D or
+  Ctrl+J first. macOS may take ⌘↑↓. Shortcuts were checked in Chromium only, not
+  in the desktop app or on a Mac.
+- A custom shortcut may not reach the slide show while an interactive slide has
+  the focus, because only a fixed set of keys is forwarded from its frame.
+- Slide undo is held by the page and the backend: it is lost on reload or
+  restart, keeps 50 deleted slides or 32 MB, and does not restore build output.
+  Section creation and deletion are not undoable. Slide copy and cut use an
+  internal clipboard.
+- Slides are source files, so there is no object grouping, stacking, nudging,
+  grid, guides or rulers.
 - The optional MCP terminal is not sandboxed. It is off unless
   `SLIDEFORGE_ENABLE_TERMINAL=1`.
 

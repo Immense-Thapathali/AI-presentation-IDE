@@ -86,22 +86,41 @@ not silently muted.
 
 ### Slide show keys
 
-| Action                          | Keys                                   |
-| ------------------------------- | -------------------------------------- |
-| Next                            | → ↓ Page Down, Space, Enter, N         |
-| Previous                        | ← ↑ Page Up, Backspace, P              |
-| First / last                    | Home / End                             |
-| Go to slide                     | number then Enter, or G for a list     |
-| Black / white screen            | B or . / W or ,                        |
-| End the show                    | Esc or -                               |
-| Pen / laser / erase ink         | Ctrl+P / Ctrl+L or hold L / E          |
-| Play or pause video / mute      | K / M                                  |
-| Video slower / faster           | < / >                                  |
-| Fullscreen / notes / timer      | F / S / T                              |
-| Start from beginning / current  | F5 / Shift+F5 (in the workspace)       |
+| Action                         | Keys                               |
+| ------------------------------ | ---------------------------------- |
+| Next                           | → ↓ Page Down, Space, Enter, N     |
+| Previous                       | ← ↑ Page Up, Backspace, P          |
+| First / last                   | Home / End                         |
+| Go to slide                    | number then Enter, or G for a list |
+| Black / white screen           | B or . / W or ,                    |
+| End the show                   | Esc or -                           |
+| Pen / laser / erase ink        | Ctrl+P / Ctrl+L or hold L / E      |
+| Play or pause video / mute     | K / M                              |
+| Video slower / faster          | < / >                              |
+| Fullscreen / notes / timer     | F / S / T                          |
+| Start from beginning / current | F5 / Shift+F5 (in the workspace)   |
 
 On macOS, ⌘P and ⌘L also work. The presenter view window accepts the next and
 previous keys.
+
+### Editing shortcuts
+
+Press **?** or **Ctrl+/** (**⌘/**) for the full, searchable list and to change
+shortcuts. Shortcuts do not fire while you type, except commands such as Save.
+
+| Action                                  | Windows / Linux          | macOS            |
+| --------------------------------------- | ------------------------ | ---------------- |
+| Command palette / go to slide           | Ctrl+Shift+P / Ctrl+P    | ⌘⇧P / ⌘P         |
+| New / duplicate / delete slide          | Ctrl+M / Ctrl+D / Delete | ⌃M / ⌘D / Delete |
+| Select all, extend (in the slide list)  | Ctrl+A, Shift+↑↓         | ⌘A, ⇧↑↓          |
+| Move slide                              | Ctrl+↑↓ or Alt+↑↓        | ⌘↑↓ or ⌥↑↓       |
+| Copy / cut / paste slides               | Ctrl+C / X / V           | ⌘C / X / V       |
+| Undo / redo slide changes               | Ctrl+Z / Ctrl+Shift+Z    | ⌘Z / ⌘⇧Z         |
+| Bold, italic, underline (source editor) | Ctrl+B / I / U           | ⌘B / I / U       |
+| Export PDF / Build all                  | Ctrl+Shift+E / B         | ⌘⇧E / B          |
+
+Slide undo lasts while the project stays open. A deleted slide can be restored
+until the backend restarts. Section creation and deletion are not undoable.
 
 ### Editor help
 
