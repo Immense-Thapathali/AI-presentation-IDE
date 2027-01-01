@@ -1,11 +1,11 @@
 # Latest screenshot run
 
-- Captured: 2027-01-01T12:31:50.193Z
-- Source: `48bc15b7bd36e2d3a5dfcb09bcc54d2950318f1c` (working tree dirty: false)
+- Captured: 2027-01-01T12:38:33.072Z
+- Source: `bd4d773cf842132486174e14669f7d0dc0d2c4d8` (working tree dirty: false)
 - Command: `npm run screenshots`
 - Builder: **mock**; no real source compilation was attempted.
 - AI: **fake**, offline proposal rejected without modifying source.
-- Job: `dc899de6-f4a0-4060-85b3-d0fdba333af7`, succeeded.
+- Job: `69851454-3a4c-40ff-b4fe-e24599bb8d58`, succeeded.
 - Browser console errors: 0; recorded verbatim in latest-run.json.
 - Unhandled browser exceptions: 0.
 
