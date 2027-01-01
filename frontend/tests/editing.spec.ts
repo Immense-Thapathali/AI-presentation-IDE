@@ -1,0 +1,176 @@
+import { test, expect, type Page } from '@playwright/test'
+
+// A new user: none of the stored preferences the other specs start with.
+test.use({ storageState: { cookies: [], origins: [] } })
+
+async function openWorkspace(page: Page) {
+  await page.goto('/workspace')
+  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.locator('.source-slide').first()).toBeVisible()
+}
+
+const titles = (page: Page) => page.locator('.source-slide-title')
+const rows = (page: Page) => page.locator('.source-slide')
+
+test('opens a normal project in the simple editor', async ({ page }) => {
+  await openWorkspace(page)
+  await expect(
+    page.getByRole('region', { name: 'Slide inspector' }),
+  ).toBeVisible()
+  await expect(page.locator('.studio-console')).toHaveCount(0)
+  await expect(
+    page.getByRole('textbox', { name: /Source editor/ }),
+  ).toHaveCount(0)
+
+  await page
+    .getByRole('region', { name: 'Slide inspector' })
+    .getByRole('button', { name: 'Edit source' })
+    .click()
+  await expect(
+    page.getByRole('textbox', { name: /Source editor/ }),
+  ).toBeVisible()
+})
+
+test('selects several slides and undoes bulk changes from the keyboard', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  const count = await rows(page).count()
+  const original = await titles(page).allTextContents()
+
+  await rows(page).nth(0).click()
+  await rows(page)
+    .nth(1)
+    .click({ modifiers: ['Shift'] })
+  await expect(
+    page.getByRole('heading', { name: '2 slides selected' }),
+  ).toBeVisible()
+
+  await page.keyboard.press('ControlOrMeta+d')
+  await expect(rows(page)).toHaveCount(count + 2)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(rows(page)).toHaveCount(count)
+
+  await rows(page).nth(0).click()
+  await page.keyboard.press('ControlOrMeta+a')
+  await expect(
+    page.getByRole('heading', { name: `${count} slides selected` }),
+  ).toBeVisible()
+  await page.keyboard.press('Escape')
+
+  await rows(page).nth(1).click()
+  await page.keyboard.press('Delete')
+  await page
+    .getByRole('dialog', { name: 'Delete slide' })
+    .getByRole('button', { name: 'Delete' })
+    .click()
+  await expect(rows(page)).toHaveCount(count - 1)
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(titles(page)).toHaveText(original)
+  await page.keyboard.press('ControlOrMeta+Shift+z')
+  await expect(rows(page)).toHaveCount(count - 1)
+})
+
+test('does not undo a layout change over later source edits', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await rows(page).nth(0).click()
+  await page.getByRole('button', { name: 'Change layout…' }).click()
+  const dialog = page.getByRole('dialog', { name: 'Change layout' })
+  await dialog.getByRole('radio', { name: 'Two columns' }).check()
+  await dialog.getByRole('button', { name: 'Apply layout' }).click()
+
+  await page
+    .getByRole('region', { name: 'Slide inspector' })
+    .getByRole('button', { name: 'Edit source' })
+    .click()
+  const editor = page.getByRole('textbox', { name: /Source editor/ })
+  await editor.click()
+  await page.keyboard.type('% mine')
+  await page.keyboard.press('ControlOrMeta+s')
+  await expect(editor).toContainText('% mine')
+
+  await rows(page).nth(0).click()
+  await page.keyboard.press('ControlOrMeta+z')
+  await expect(
+    page.getByText(/was edited after the layout change/),
+  ).toBeVisible()
+  await expect(editor).toContainText('% mine')
+})
+
+test('hides panels, remembers that, and still opens slide dialogs', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('tab', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Slide panel' }).click()
+  await page.getByRole('button', { name: 'Slide properties' }).click()
+  const explorer = page.getByRole('complementary', { name: 'Explorer' })
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  await expect(explorer).toBeHidden()
+  await expect(inspector).toHaveCount(0)
+
+  await page.reload()
+  await expect(inspector).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Home', exact: true }).click()
+  await page.getByRole('button', { name: 'New slide', exact: true }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'New text slide' }),
+  ).toBeVisible()
+})
+
+test('switches slides by title and leaves typing alone', async ({ page }) => {
+  await openWorkspace(page)
+  await page.keyboard.press('ControlOrMeta+p')
+  const switcher = page.getByRole('combobox', { name: 'Go to slide' })
+  await switcher.fill('faraday')
+  await switcher.press('Enter')
+  await expect(page.locator('.source-slide[aria-current]')).toContainText(
+    'Faraday',
+  )
+
+  const title = page.getByRole('textbox', { name: 'Title' })
+  await title.focus()
+  await title.press('End')
+  await title.press('Delete')
+  await title.press('PageUp')
+  await expect(page.getByRole('dialog')).toHaveCount(0)
+  await expect(page.locator('.source-slide[aria-current]')).toContainText(
+    'Faraday',
+  )
+
+  await title.fill('Induction')
+  await title.press('Enter')
+  await expect(page.locator('.source-slide[aria-current]')).toContainText(
+    'Induction',
+  )
+})
+
+test('toggles slide numbers from the palette, including on a blank slide', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'New slide' }).first().click()
+  await page.getByRole('radio', { name: 'Blank' }).check()
+  await page
+    .getByRole('dialog')
+    .getByRole('textbox', { name: 'Title' })
+    .fill('Blank')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await expect(page.locator('.source-slide[aria-current]')).toContainText(
+    'Blank',
+  )
+  await page.keyboard.press('ControlOrMeta+Enter')
+
+  const run = async (title: string) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search commands' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  const number = page.getByRole('img', { name: /^Slide number/ }).first()
+  await run('Show slide numbers')
+  await expect(number).toBeVisible()
+  await run('Hide slide numbers')
+  await expect(number).toHaveCount(0)
+})

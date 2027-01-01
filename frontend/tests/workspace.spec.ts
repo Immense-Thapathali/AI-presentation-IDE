@@ -175,8 +175,11 @@ test('opens a nested file, saves a change and jumps to its mock diagnostic', asy
     page.getByRole('button', { name: 'Save', exact: true }),
   ).toBeDisabled()
   await editor.press('Control+Enter')
-  await expect(page.getByText('failed', { exact: true }).first()).toBeVisible()
-  await page.getByRole('tab', { name: 'Problems' }).click()
+  // A failed build opens the console on its diagnostics.
+  await expect(page.getByRole('tab', { name: 'Problems' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
   await page.getByRole('button', { name: /MOCK_ERROR/ }).click()
   await expect(editor).toBeFocused()
   await expect(page.getByLabel('error on this line').first()).toBeVisible()
@@ -433,20 +436,27 @@ for (const engine of ['beamer', 'typst'] as const) {
     await page.getByRole('button', { name: 'Create project' }).click()
     await page.getByRole('button', { name: 'New slide', exact: true }).click()
     const create = page.getByRole('dialog', { name: 'New text slide' })
-    await create.getByLabel('Title').fill('Two perspectives')
-    const picker = create.getByLabel('Layout')
-    await expect(picker).toHaveValue('')
-    await expect(picker.getByRole('option')).toHaveText([
+    await create
+      .getByRole('textbox', { name: 'Title' })
+      .fill('Two perspectives')
+    const picker = create.getByRole('group', { name: 'Layout' })
+    await expect(
+      picker.getByRole('radio', { name: 'Title and content' }),
+    ).toBeChecked()
+    await expect(picker.locator('.layout-card span')).toHaveText([
       'Blank',
+      'Title',
       'Title and content',
-      'Two-column',
-      'Figure with caption',
+      'Two columns',
+      'Section divider',
+      'Image and text',
+      'Full image',
       'Equation',
-      'Theorem',
       'Code',
-      'Section',
+      'Figure with caption',
+      'Theorem',
     ])
-    await picker.selectOption('two-column')
+    await picker.getByRole('radio', { name: 'Two columns' }).check()
     await create.getByRole('button', { name: 'Create' }).click()
     const editor = page.locator('.cm-content')
     await expect(editor).toContainText('Two perspectives')
@@ -464,7 +474,7 @@ for (const engine of ['beamer', 'typst'] as const) {
       .fill('snippet')
     await page.getByRole('option', { name: /Insert snippet/ }).click()
     const snippet = page.getByRole('dialog', { name: 'Insert snippet' })
-    await snippet.getByLabel('Snippet').selectOption('code')
+    await snippet.getByRole('radio', { name: 'Code' }).check()
     await snippet.getByRole('button', { name: 'Insert', exact: true }).click()
     await expect(editor.locator('.cm-line')).toHaveText([
       'before',

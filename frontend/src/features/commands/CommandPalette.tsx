@@ -20,9 +20,13 @@ function filterCommands(
 export function CommandPalette({
   commands,
   onClose,
+  title = 'Command palette',
+  placeholder = 'Type a command…',
 }: {
   commands: WorkspaceCommand[]
   onClose: () => void
+  title?: string
+  placeholder?: string
 }) {
   const [query, setQuery] = useState('')
   const [active, setActive] = useState(0)
@@ -61,7 +65,7 @@ export function CommandPalette({
 
   return (
     <Dialog
-      title="Command palette"
+      title={title}
       onClose={onClose}
       className="cmd-palette"
       align="top"
@@ -77,8 +81,8 @@ export function CommandPalette({
           aria-activedescendant={
             results[index] ? `cmd-opt-${results[index].id}` : undefined
           }
-          aria-label="Search commands"
-          placeholder="Type a command…"
+          aria-label={title === 'Command palette' ? 'Search commands' : title}
+          placeholder={placeholder}
           value={query}
           onChange={(e) => {
             setQuery(e.target.value)

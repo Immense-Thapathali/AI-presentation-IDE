@@ -57,6 +57,8 @@ import { sourceHighlight, sourceTheme } from './editorTheme'
 import { fileKind } from './fileIcon'
 import { loadLanguage } from './languages'
 import { imageSource } from './assetSource'
+import { FORMAT_MARKUP, type FormatId } from './formatting'
+import { useCommands } from '../keyboard/manager'
 import { restoreLineEndings, toLf } from './lineEndings'
 import { assetCompletion, commandCompletion } from './editorCompletions'
 import { isVideoFile } from '../../api/videoAsset'
@@ -292,6 +294,35 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
       // eslint-disable-next-line react-hooks/exhaustive-deps
       [ws.diagnostics],
     )
+
+    const format = (id: FormatId) => ({
+      run: () => {
+        const editor = view.current
+        const markup = imageSource(shown.current)
+        if (!editor || !markup) return false
+        const [before, after] = FORMAT_MARKUP[markup][id]
+        const { from, to } = editor.state.selection.main
+        editor.dispatch({
+          changes: [
+            { from, insert: before },
+            { from: to, insert: after },
+          ],
+          selection: {
+            anchor: from + before.length,
+            head: to + before.length,
+          },
+          userEvent: 'input',
+        })
+      },
+    })
+    useCommands({
+      'format.bold': format('format.bold'),
+      'format.italic': format('format.italic'),
+      'format.underline': format('format.underline'),
+      'format.alignLeft': format('format.alignLeft'),
+      'format.alignCenter': format('format.alignCenter'),
+      'format.alignRight': format('format.alignRight'),
+    })
 
     useImperativeHandle(ref, () => ({
       jumpTo: (target) => void useSourceStore.getState().openFile(target),
@@ -765,6 +796,7 @@ export const SourceEditor = forwardRef<SourceEditorHandle, SourceEditorProps>(
           )}
           <div
             ref={host}
+            data-key-context="editor"
             onDragOver={(event) => {
               if (!event.dataTransfer.types.includes('Files')) return
               event.preventDefault()

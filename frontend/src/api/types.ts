@@ -8,6 +8,7 @@ export type DeckEngine = Schemas['DeckEngine']
 export type LatexCompiler = Schemas['LatexCompiler']
 export type SlideStatus = Schemas['SlideStatus']
 export type SlideSummary = Schemas['SlideSummary']
+export type SlideDepth = Schemas['SlideDepth']
 export type DeckSection = Schemas['DeckSection']
 export type SectionId = Schemas['SectionId']
 export type SectionMembership = {
@@ -17,6 +18,7 @@ export type SectionMembership = {
 export type BuildMetadata = Schemas['BuildMetadata']
 export type Health = Schemas['Health']
 export type Job = Schemas['Job']
+export type BuildEstimate = Schemas['BuildEstimate']
 export type VideoQuality = NonNullable<Job['quality']>
 export type ExportOptions =
   operations['exportPdf']['requestBody']['content']['application/json']

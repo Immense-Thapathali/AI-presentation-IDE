@@ -9,6 +9,7 @@ import type {
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
+  BuildEstimate,
   CreateSlideRequest,
   Diagnostic,
   ExportOptions,
@@ -60,6 +61,8 @@ export interface ApiClient {
   ): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>
+  /** Undoes a delete made since the project was opened. */
+  restoreSlide(id: SlideId): Promise<SlideSummary>
   reorderSlides(ids: SlideId[], sections?: SectionMembership[]): Promise<void>
   createSection(title: string): Promise<DeckSection>
   updateSection(
@@ -70,6 +73,8 @@ export interface ApiClient {
   reorderSections(ids: SectionId[]): Promise<SectionId[]>
   buildSlide(id: SlideId): Promise<Job>
   buildAll(): Promise<Job>
+  /** Static inspection of what a build of every slide would take on this computer. */
+  buildEstimate(): Promise<BuildEstimate>
   renderVideo(id: SlideId, quality: VideoQuality): Promise<Job>
   verifyVideo(id: SlideId, verified: boolean): Promise<SlideSummary>
   exportPdf(options: ExportOptions): Promise<Job>

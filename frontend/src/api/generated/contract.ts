@@ -280,6 +280,26 @@ export interface paths {
         patch?: never;
         trace?: never;
     };
+    "/api/slides/{id}/restore": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        get?: never;
+        put?: never;
+        /**
+         * Undo a slide deletion made since the project was opened
+         * @description Restores the source files and former position of a deleted slide. Build output is not restored. Deleted slides are held in memory only.
+         */
+        post: operations["restoreSlide"];
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
     "/api/slides/{id}/media": {
         parameters: {
             query?: never;
@@ -384,6 +404,26 @@ export interface paths {
         get?: never;
         /** Replace slide order */
         put: operations["reorderSlides"];
+        post?: never;
+        delete?: never;
+        options?: never;
+        head?: never;
+        patch?: never;
+        trace?: never;
+    };
+    "/api/builds/estimate": {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        /**
+         * Estimate a deck build on this computer
+         * @description Static inspection of sources and cached outputs; never executes project code, so it works for unapproved projects.
+         */
+        get: operations["getBuildEstimate"];
+        put?: never;
         post?: never;
         delete?: never;
         options?: never;
@@ -837,7 +877,7 @@ export interface components {
          * @description Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
          * @enum {string}
          */
-        SlideLayout: "title-content" | "two-column" | "figure" | "equation" | "theorem" | "code" | "section";
+        SlideLayout: "blank" | "title" | "title-content" | "two-column" | "section" | "image-text" | "full-image" | "equation" | "code" | "figure" | "theorem";
         /** @enum {string} */
         SlideDepth: "core" | "deep-dive" | "appendix";
         /** @enum {string} */
@@ -949,6 +989,54 @@ export interface components {
             builderMode?: "real" | "mock";
             /** @description Slide being processed. A failed deck-wide job keeps the slide it failed on. */
             currentSlideId?: components["schemas"]["SlideId"] | null;
+            /** @description Deck builds only. Slides compiled so far, of those that needed compiling. */
+            slidesDone?: number;
+            /** @description Deck builds only. Slides that needed compiling; up-to-date outputs are not counted. */
+            slidesTotal?: number;
+            /** @description Deck builds only. Estimated seconds left, refined while building. */
+            remainingSeconds?: number;
+        };
+        BuildEstimate: {
+            /** @enum {string} */
+            builderMode: "real" | "mock";
+            /**
+             * @description concurrent only for projects created on this computer; linear (one slide at a time, in slide order) for packages and other folders.
+             * @enum {string}
+             */
+            scheduling: "linear" | "concurrent";
+            fromPackage: boolean;
+            /** @description Whether real builds are already approved for this project. */
+            trusted: boolean;
+            slides: {
+                total: number;
+                text: number;
+                /** @description Manim video slides. */
+                video: number;
+                importedVideo: number;
+                interactive: number;
+            };
+            toBuild: {
+                text: number;
+                video: number;
+            };
+            /** @description Buildable slides whose cached output is current; they count as zero time. */
+            upToDate: number;
+            estimatedSeconds: number;
+            /**
+             * @description low until this computer has measured a few builds of each kind.
+             * @enum {string}
+             */
+            confidence: "low" | "medium" | "high";
+            heavy: boolean;
+            warnings: string[];
+            concurrency: {
+                text: number;
+                video: number;
+            };
+            machine: {
+                cores: number;
+                memoryGb: number;
+            };
         };
         Diagnostic: {
             id: string;
@@ -1657,6 +1745,29 @@ export interface operations {
             default: components["responses"]["Error"];
         };
     };
+    restoreSlide: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path: {
+                id: components["parameters"]["SlideId"];
+            };
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description Restored slide summary */
+            201: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["SlideSummary"];
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
     getImportedVideo: {
         parameters: {
             query?: never;
@@ -1868,6 +1979,27 @@ export interface operations {
                     "application/json": {
                         slides: components["schemas"]["SlideSummary"][];
                     };
+                };
+            };
+            default: components["responses"]["Error"];
+        };
+    };
+    getBuildEstimate: {
+        parameters: {
+            query?: never;
+            header?: never;
+            path?: never;
+            cookie?: never;
+        };
+        requestBody?: never;
+        responses: {
+            /** @description The estimate for building every slide now. */
+            200: {
+                headers: {
+                    [name: string]: unknown;
+                };
+                content: {
+                    "application/json": components["schemas"]["BuildEstimate"];
                 };
             };
             default: components["responses"]["Error"];

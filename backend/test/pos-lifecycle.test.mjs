@@ -9,9 +9,51 @@ import { promisify } from 'node:util';
 import { Client } from '@modelcontextprotocol/sdk/client/index.js';
 import { StdioClientTransport } from '@modelcontextprotocol/sdk/client/stdio.js';
 import { createServer } from '../.build/server/app.js';
-import { openPos } from '../.build/documents/pos.js';
+import { openPos, savePos } from '../.build/documents/pos.js';
+import { SLIDE_LAYOUTS } from '../.build/engines/layouts.js';
 
 const execute = promisify(execFile);
+
+test('an existing POS keeps new layouts, order, restored slides and media through edit, save, close and reopen', async (t) => {
+  const root = await mkdtemp(join(tmpdir(), 'pos-editing-'));
+  t.after(() => rm(root, { recursive: true, force: true }));
+  const directory = join(root, 'demo');
+  await cp(new URL('../../fixtures/demo-lecture', import.meta.url), directory, { recursive: true });
+  const archive = join(root, 'existing.pos');
+  await savePos(directory, archive);
+
+  let app = await createServer({ projectPath: archive, logger: false });
+  t.after(() => app.close());
+  const call = async (method, url, payload) => {
+    const response = await app.inject({ method, url, payload });
+    assert.ok(response.statusCode < 300, `${method} ${url}: ${response.body}`);
+    return response;
+  };
+  const existing = (await call('GET', '/api/project')).json().slides.map((slide) => slide.id);
+  const added = [];
+  for (const layout of SLIDE_LAYOUTS) {
+    added.push((await call('POST', '/api/slides', { type: 'text', title: layout, layout })).json().id);
+  }
+  await call('DELETE', `/api/slides/${existing[0]}`);
+  await call('POST', `/api/slides/${existing[0]}/restore`);
+  const order = [...added, ...existing];
+  await call('PUT', '/api/slides/order', { ids: order });
+  const source = `slides/${added[0]}/slide.tex`;
+  const file = (await call('GET', `/api/files?path=${encodeURIComponent(source)}`)).json();
+  const content = '\\begin{frame}\n\\includegraphics{assets/figure.png}\n\\end{frame}\n';
+  await call('PUT', '/api/files', { ...file, content });
+  await call('PUT', '/api/files', { path: 'assets/figure.png.txt', content: 'media\n', expectedHash: null });
+  const edited = (await call('GET', '/api/project')).json();
+  await call('POST', '/api/project/package', {});
+  await app.close();
+
+  app = await createServer({ projectPath: archive, logger: false });
+  const reopened = (await call('GET', '/api/project')).json();
+  assert.deepEqual(reopened.manifest, edited.manifest);
+  assert.deepEqual(reopened.slides.map((slide) => slide.id), order);
+  assert.equal((await call('GET', `/api/files?path=${encodeURIComponent(source)}`)).json().content, content);
+  assert.equal((await call('GET', '/api/files?path=assets%2Ffigure.png.txt')).json().content, 'media\n');
+});
 
 test('native document attaches, reopens, tracks edits and refuses to overwrite a changed package', async (t) => {
   const root = await mkdtemp(join(tmpdir(), 'pos-lifecycle-'));

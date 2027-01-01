@@ -1,12 +1,31 @@
 # Contract changelog
 
-## 1.17.0 — PDF export options and slide numbers
+## 1.20.0 — PDF export options and slide numbers
 
 - The manifest gains optional `settings.slideNumbers` (`enabled`, `position`,
   `start`, `skipTitle`), also accepted by `PATCH /api/project/settings`.
   Existing projects are unchanged.
 - `POST /api/export/pdf` accepts `videoSlides: text` and optional `slideIds`,
   `slideNumbers`, `paper` and `orientation`.
+
+## 1.19.0 — build estimates and deck scheduling
+
+- Add `GET /api/builds/estimate` (`BuildEstimate`): static, side-effect free
+  for unapproved projects, and never executes project code.
+- `Job` gains optional `slidesDone`, `slidesTotal` and `remainingSeconds` for
+  deck-wide builds.
+- A deck-wide build compiles several slides at once for projects created on this
+  computer, and one at a time in slide order otherwise. While several compile,
+  `currentSlideId` is the most recently started one.
+
+## 1.18.0 — more slide layouts
+
+- `SlideLayout` gains `blank`, `title`, `image-text` and `full-image`.
+
+## 1.17.0 — undo slide deletion
+
+- `POST /api/slides/{id}/restore` restores a slide deleted since the project was
+  opened. Ids of restorable slides are not reused.
 
 ## 1.16.0 — visible build jobs
 

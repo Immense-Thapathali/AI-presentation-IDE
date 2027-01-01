@@ -7,12 +7,8 @@ import {
   editorCompletionKeymap,
   editorSearchKeymap,
 } from '../source/editorHelpKeys'
-import { buildShortcuts } from './commandModel'
-import {
-  editorHelpKeys,
-  isProjectSearchShortcut,
-  shortcutLabel,
-} from './shortcuts'
+import { shortcutFor } from '../keyboard/bindings'
+import { editorHelpKeys, fixedShortcuts, shortcutLabel } from './shortcuts'
 
 function actualKeys(
   bindings: readonly KeyBinding[],
@@ -73,25 +69,14 @@ it.each(['mac', 'win', 'linux'] as const)(
   },
 )
 
-it('lists the editor help keys and distinguishes file find from project search', () => {
-  const keys = buildShortcuts()
+it('lists the editor help keys and keeps file find apart from project search', () => {
+  const keys = fixedShortcuts()
     .map((entry) => entry.keys)
     .join(' ')
-  for (const key of [
-    editorHelpKeys.find,
-    editorHelpKeys.complete,
-    editorHelpKeys.projectSearch,
-  ]) {
+  for (const key of [editorHelpKeys.find, editorHelpKeys.complete]) {
     expect(keys).toContain(shortcutLabel(key))
   }
-  expect(
-    isProjectSearchShortcut(
-      new KeyboardEvent('keydown', { ctrlKey: true, key: 'f' }),
-    ),
-  ).toBe(false)
-  expect(
-    isProjectSearchShortcut(
-      new KeyboardEvent('keydown', { ctrlKey: true, shiftKey: true, key: 'F' }),
-    ),
-  ).toBe(true)
+  expect(shortcutFor('search.project', false)).toBe(
+    shortcutLabel(editorHelpKeys.projectSearch),
+  )
 })

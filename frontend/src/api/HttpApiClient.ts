@@ -10,6 +10,7 @@ import type {
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
+  BuildEstimate,
   CreateSlideRequest,
   Diagnostic,
   ExportOptions,
@@ -210,6 +211,11 @@ export class HttpApiClient implements ApiClient {
       method: 'DELETE',
     })
   }
+  restoreSlide(id: SlideId): Promise<SlideSummary> {
+    return this.request(`/api/slides/${encodeURIComponent(id)}/restore`, {
+      method: 'POST',
+    })
+  }
   async reorderSlides(
     ids: SlideId[],
     sections?: SectionMembership[],
@@ -266,6 +272,9 @@ export class HttpApiClient implements ApiClient {
       method: 'POST',
       body: JSON.stringify({ scope: 'all', slideId: null, force: false }),
     })
+  }
+  buildEstimate(): Promise<BuildEstimate> {
+    return this.request('/api/builds/estimate')
   }
   renderVideo(id: SlideId, quality: VideoQuality): Promise<Job> {
     return this.request(`/api/videos/${encodeURIComponent(id)}/render`, {

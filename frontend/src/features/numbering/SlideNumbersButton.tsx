@@ -7,9 +7,9 @@ import {
   type SlideNumberSettings,
 } from '../../../../backend/src/core/slide-numbers'
 import { RibbonButton } from '../../components/Ribbon'
-import { api } from '../../api'
 import { useWorkspaceStore } from '../../store/workspace'
 import { Dialog, DialogHeader } from '../commands/Dialog'
+import { saveSlideNumbers } from './slideNumberLabels'
 
 function SlideNumbersDialog({
   initial,
@@ -18,7 +18,6 @@ function SlideNumbersDialog({
   initial: SlideNumberSettings
   onClose: () => void
 }) {
-  const run = useWorkspaceStore((state) => state.run)
   const [enabled, setEnabled] = useState(initial.enabled)
   const [position, setPosition] = useState(initial.position)
   const [start, setStart] = useState(String(initial.start))
@@ -31,11 +30,7 @@ function SlideNumbersDialog({
     value <= MAX_SLIDE_NUMBER_START
 
   const save = () => {
-    const slideNumbers = { enabled, position, start: value, skipTitle }
-    void run(async () => {
-      const project = await api.updateProjectSettings({ slideNumbers })
-      useWorkspaceStore.setState({ project })
-    })
+    saveSlideNumbers({ enabled, position, start: value, skipTitle })
     onClose()
   }
 

@@ -3,10 +3,12 @@ import { CommandPalette } from './CommandPalette'
 import { ExportDialog } from './ExportDialog'
 import { SettingsDialog } from './SettingsDialog'
 import { ShortcutsHelp } from './ShortcutsHelp'
-import { isProjectSearchShortcut } from './shortcuts'
 import { ProjectSearchPanel } from '../source/ProjectSearchPanel'
-import type { FileSearchMatch } from '../../api'
-import { buildCommands, buildShortcuts } from './commandModel'
+import type { FileSearchMatch, SlideId } from '../../api'
+import { shortcutFor, useBindings } from '../keyboard/bindings'
+import type { CommandId } from '../keyboard/commands'
+import { useCommands } from '../keyboard/manager'
+import { buildCommands } from './commandModel'
 import type { SettingsStore } from './settingsStore'
 import type {
   ExportPdfOptions,
@@ -19,12 +21,50 @@ import type {
 } from './types'
 
 export type CommandDialog =
-  'palette' | 'export' | 'settings' | 'help' | 'project-search' | null
+  | 'palette'
+  | 'switcher'
+  | 'export'
+  | 'settings'
+  | 'help'
+  | 'project-search'
+  | null
+
+/** Palette entries that also have a shortcut, which users may have changed. */
+const PALETTE_KEYS: Record<string, CommandId> = {
+  welcome: 'file.new',
+  'save-pos': 'file.save',
+  'save-as-pos': 'file.saveAs',
+  'export-pdf': 'file.export',
+  settings: 'app.preferences',
+  shortcuts: 'help.shortcuts',
+  'search-project': 'search.project',
+  'switch-slide': 'palette.switcher',
+  'new-slide': 'slide.new',
+  'duplicate-slide': 'slide.duplicate',
+  'delete-slide': 'slide.delete',
+  'move-up': 'slide.moveUp',
+  'move-down': 'slide.moveDown',
+  undo: 'edit.undo',
+  redo: 'edit.redo',
+  'build-slide': 'build.slide',
+  'build-all': 'build.all',
+  present: 'present.start',
+  'present-current': 'present.current',
+  'ai-assistant': 'view.ai',
+  'fit-slide': 'view.zoomFit',
+  'toggle-ribbon': 'view.ribbon',
+  'toggle-console': 'view.console',
+  problems: 'view.diagnostics',
+  toolchain: 'view.toolchain',
+}
 
 export interface CommandSurfaceProps {
   actions?: WorkspaceActions
   extraCommands?: WorkspaceCommand[]
   extraShortcuts?: ShortcutEntry[]
+  /** Slides offered by the quick switcher. */
+  slides?: { id: SlideId; title: string }[]
+  onSelectSlide?: (id: SlideId) => void
   /** Omit when the export endpoint is unavailable; the command is then disabled. */
   onExport?: (options: ExportPdfOptions) => Promise<ExportSubmitResult>
   exportStatus?: ExportStatus
@@ -40,18 +80,12 @@ export interface CommandSurfaceProps {
   onDialogChange?: (dialog: CommandDialog) => void
 }
 
-function isTypingTarget(t: EventTarget | null) {
-  const el = t as HTMLElement | null
-  if (!el?.closest) return false
-  return !!el.closest(
-    'input,textarea,select,[contenteditable=""],[contenteditable="true"],.cm-editor',
-  )
-}
-
 export function CommandSurface({
   actions,
   extraCommands,
   extraShortcuts,
+  slides,
+  onSelectSlide,
   onExport,
   exportStatus,
   settingsStore,
@@ -79,42 +113,25 @@ export function CommandSurface({
     return settingsStore.subscribe(onSettingsChange)
   }, [settingsStore, onSettingsChange])
 
-  useEffect(() => {
-    if (shortcutsBlocked) return
-    const onKey = (e: KeyboardEvent) => {
-      if (e.defaultPrevented || e.repeat) return
-      if (
-        onOpenSearchMatch &&
-        (!dialog || dialog === 'palette') &&
-        isProjectSearchShortcut(e)
-      ) {
-        e.preventDefault()
-        setDialog('project-search')
-      } else if (
-        (e.ctrlKey || e.metaKey) &&
-        !e.altKey &&
-        !e.shiftKey &&
-        dialog !== 'project-search' &&
-        e.key.toLowerCase() === 'k'
-      ) {
-        e.preventDefault()
-        setDialog(dialog === 'palette' ? null : 'palette')
-      } else if (
-        e.key === '?' &&
-        !e.ctrlKey &&
-        !e.metaKey &&
-        !e.altKey &&
-        !dialog &&
-        !isTypingTarget(e.target)
-      ) {
-        e.preventDefault()
-        setDialog('help')
-      }
-    }
-    window.addEventListener('keydown', onKey)
-    return () => window.removeEventListener('keydown', onKey)
-  }, [dialog, onOpenSearchMatch, setDialog, shortcutsBlocked])
+  const open = (next: CommandDialog, enabled = true) => ({
+    enabled: !shortcutsBlocked && enabled,
+    run: () => setDialog(next),
+  })
+  const toggle = (name: 'palette' | 'switcher', enabled = true) =>
+    open(dialog === name ? null : name, enabled && dialog !== 'project-search')
+  useCommands({
+    'palette.open': toggle('palette'),
+    'palette.switcher': toggle('switcher', !!onSelectSlide),
+    'search.project': open(
+      'project-search',
+      !!onOpenSearchMatch && (!dialog || dialog === 'palette'),
+    ),
+    'help.shortcuts': open('help', !dialog),
+    'file.export': open('export', !dialog && !!onExport),
+    'app.preferences': open('settings', !dialog),
+  })
 
+  const overrides = useBindings((state) => state.overrides)
   const commands = useMemo(
     () =>
       buildCommands({
@@ -123,12 +140,13 @@ export function CommandSurface({
         canExport: !!onExport,
         canSearch: !!onOpenSearchMatch,
         open: (d) => setDialog(d),
+      }).map((command) => {
+        const id = PALETTE_KEYS[command.id]
+        return id && overrides
+          ? { ...command, shortcut: shortcutFor(id) || undefined }
+          : command
       }),
-    [actions, extraCommands, onExport, onOpenSearchMatch, setDialog],
-  )
-  const shortcuts = useMemo(
-    () => buildShortcuts(extraShortcuts),
-    [extraShortcuts],
+    [actions, extraCommands, onExport, onOpenSearchMatch, overrides, setDialog],
   )
   const close = () => setDialog(null)
 
@@ -136,6 +154,19 @@ export function CommandSurface({
     <>
       {dialog === 'palette' && (
         <CommandPalette commands={commands} onClose={close} />
+      )}
+      {dialog === 'switcher' && onSelectSlide && (
+        <CommandPalette
+          title="Go to slide"
+          placeholder="Type a slide title or number…"
+          commands={(slides ?? []).map((slide, index) => ({
+            id: `slide-${slide.id}`,
+            title: slide.title,
+            group: `Slide ${index + 1}`,
+            run: () => onSelectSlide(slide.id),
+          }))}
+          onClose={close}
+        />
       )}
       {dialog === 'export' && onExport && (
         <ExportDialog
@@ -155,7 +186,7 @@ export function CommandSurface({
         />
       )}
       {dialog === 'help' && (
-        <ShortcutsHelp shortcuts={shortcuts} onClose={close} />
+        <ShortcutsHelp shortcuts={extraShortcuts} onClose={close} />
       )}
       {dialog === 'project-search' && onOpenSearchMatch && (
         <ProjectSearchPanel onClose={close} onOpen={onOpenSearchMatch} />

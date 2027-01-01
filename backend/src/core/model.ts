@@ -153,6 +153,10 @@ export interface Job {
   compiler?: JobCompiler;
   builderMode?: 'real' | 'mock';
   currentSlideId?: string | null;
+  /** Deck builds only: slides compiled so far, out of those that needed compiling. */
+  slidesDone?: number;
+  slidesTotal?: number;
+  remainingSeconds?: number;
 }
 
 export type JobCompiler = LatexCompiler | 'typst' | 'manim';

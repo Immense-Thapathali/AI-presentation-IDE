@@ -4,6 +4,22 @@ import { hashInputs } from './hash-service.js';
 import { parseSlideMetadata } from './manifest.js';
 import { ProjectError } from './errors.js';
 import { directoryTrustKey, isProjectTrusted } from './project-trust.js';
+import {
+  BuildTimings,
+  confidenceFor,
+  heavyWarnings,
+  slideCost,
+  wallSeconds,
+  type BuildEstimate,
+  type SlideCost,
+} from './build-estimate.js';
+import {
+  concurrencyFor,
+  isLocalProject,
+  machineProfile,
+  type MachineProfile,
+  type Scheduling,
+} from './build-scheduling.js';
 import type { DiagnosticStore } from './diagnostic-store.js';
 import { createDiagnostic } from './diagnostic-store.js';
 import type { JobExecutionContext, JobQueue } from './job-queue.js';
@@ -59,6 +75,24 @@ interface StoredBuildMetadata {
   warnings?: Diagnostic[];
 }
 
+export interface BuildPlanning {
+  /** Defaults to concurrent only for projects created on this computer. */
+  scheduling?: () => Promise<Scheduling>;
+  timings?: BuildTimings;
+  machine?: MachineProfile;
+  fromPackage?: boolean;
+}
+
+interface PlannedSlide {
+  slide: SlideMetadata;
+  kind: 'text' | 'video';
+  buildable: boolean;
+  pending: boolean;
+  cost: SlideCost | null;
+  seconds: number;
+  samples: number;
+}
+
 interface SlideBuildStatus {
   status: SlideStatus;
   pageCount: number | null;
@@ -80,6 +114,7 @@ export class BuildService {
     private readonly getRealBuilderTools?: () => Promise<RealBuilderTools>,
     private readonly isTrusted: () => Promise<boolean> = async () =>
       isProjectTrusted(await directoryTrustKey(scopeId)),
+    private readonly planning: BuildPlanning = {},
   ) {
     this.diagnostics.replaceProject(builderMode === 'mock'
       ? [createDiagnostic(
@@ -123,24 +158,7 @@ export class BuildService {
       lane: 'exclusive',
       scopeId: this.scopeId,
       run: async (context) => {
-        for (const [index, slide] of slides.entries()) {
-          if (context.signal.aborted) throw cancellationError();
-          context.setCurrentSlide?.(slide.id);
-          const progressContext = this.progressContext(context, index, slides.length + 1);
-          if (slide.type === 'interactive') {
-            progressContext.log('stdout', `Using ${slide.id}'s fallback image in the PDF deck.`);
-            continue;
-          }
-          if (isImportedVideoSlide(slide)) {
-            progressContext.log('stdout', `Using imported video asset for ${slide.id}.`);
-            continue;
-          }
-          if (!force && await this.videoRenderCurrent(slide)) {
-            progressContext.log('stdout', `Build cache hit for ${slide.id}.`);
-            continue;
-          }
-          await this.buildOne(slide, force, progressContext, 'low');
-        }
+        await this.buildDeckSlides(slides, force, context);
         context.setCurrentSlide?.(null);
         if (slides.length === 0) return;
         const deck = await this.assemble(slides, { depthFilter: 'full', videoSlides: 'placeholder' }, manifest);
@@ -149,6 +167,196 @@ export class BuildService {
         context.setProgress(1);
       },
     });
+  }
+
+  /** Static inspection only: nothing from the project is executed, so no trust is needed. */
+  async estimate(): Promise<BuildEstimate> {
+    const manifest = await this.project.readManifest();
+    const slides = await Promise.all(manifest.slides.map((id) => this.project.readSlide(id)));
+    const machine = this.machine();
+    const concurrency = concurrencyFor(machine);
+    const scheduling = await this.scheduling();
+    const planned = await this.planSlides(slides, false);
+    const pending = planned.filter((item) => item.pending);
+    const suspicious = pending.filter((item) => item.cost!.suspicious).map((item) => item.slide.id);
+    const seconds = wallSeconds(pending, concurrency, scheduling);
+    const imported = slides.filter(isImportedVideoSlide).length;
+    const counts = {
+      total: slides.length,
+      text: slides.filter((slide) => slide.type === 'text').length,
+      video: slides.filter((slide) => slide.type === 'video').length - imported,
+      importedVideo: imported,
+      interactive: slides.filter((slide) => slide.type === 'interactive').length,
+    };
+    const toBuild = {
+      text: pending.filter((item) => item.kind === 'text').length,
+      video: pending.filter((item) => item.kind === 'video').length,
+    };
+    const warnings = heavyWarnings({
+      seconds,
+      slides: counts.total,
+      videos: toBuild.video,
+      slowest: Math.max(0, ...pending.map((item) => item.seconds)),
+      suspicious,
+    });
+    return {
+      builderMode: this.builderMode,
+      scheduling,
+      fromPackage: this.planning.fromPackage ?? false,
+      trusted: this.builderMode === 'mock' || await this.isTrusted(),
+      slides: counts,
+      toBuild,
+      upToDate: planned.filter((item) => item.buildable && !item.pending).length,
+      estimatedSeconds: Math.ceil(seconds),
+      confidence: confidenceFor(pending.map((item) => item.samples), suspicious.length > 0),
+      heavy: warnings.length > 0,
+      warnings,
+      concurrency: scheduling === 'linear' ? { text: 1, video: 1 } : concurrency,
+      machine,
+    };
+  }
+
+  private machine(): MachineProfile {
+    return this.planning.machine ?? machineProfile();
+  }
+
+  private async scheduling(): Promise<Scheduling> {
+    return this.planning.scheduling
+      ? this.planning.scheduling()
+      : await isLocalProject(this.scopeId) ? 'concurrent' : 'linear';
+  }
+
+  private get timings(): BuildTimings {
+    return this.planning.timings ??= new BuildTimings();
+  }
+
+  private async costOf(slide: SlideMetadata): Promise<SlideCost> {
+    const manifest = await this.project.readManifest();
+    return slideCost(this.store, slide, {
+      mode: this.builderMode,
+      engine: deckEngine(manifest),
+      compiler: latexCompiler(manifest),
+    });
+  }
+
+  private async planSlides(slides: SlideMetadata[], force: boolean): Promise<PlannedSlide[]> {
+    const price = await this.timings.pricer(this.machine());
+    const planned: PlannedSlide[] = [];
+    for (const slide of slides) {
+      const kind = slide.type === 'video' ? 'video' : 'text';
+      const buildable = slide.type !== 'interactive' && !isImportedVideoSlide(slide);
+      const pending = buildable && (force || !(
+        await this.videoRenderCurrent(slide) ||
+        await this.canUseCache(slide, await this.inputHash(slide), 'low')
+      ));
+      const cost = pending ? await this.costOf(slide) : null;
+      planned.push({ slide, kind, buildable, pending, cost, ...(cost ? price(cost) : { seconds: 0, samples: 0 }) });
+    }
+    return planned;
+  }
+
+  /**
+   * Compiles a deck's slides. Received decks go one at a time in slide order; projects created
+   * on this computer compile several at once, and stop starting slides after the first failure.
+   */
+  private async buildDeckSlides(
+    slides: SlideMetadata[],
+    force: boolean,
+    context: JobExecutionContext,
+  ): Promise<void> {
+    const scheduling = await this.scheduling();
+    const concurrency = concurrencyFor(this.machine());
+    const planned = await this.planSlides(slides, force);
+    const total = planned.filter((item) => item.pending).length;
+    const unfinished = new Set(planned.filter((item) => item.pending));
+    const startedAt = new Map<PlannedSlide, number>();
+    const ratios: Record<'text' | 'video', number[]> = { text: [], video: [] };
+    const report = () => {
+      // Later slides are rescaled by how this run has actually compared with the estimate.
+      const remaining = [...unfinished].map((item) => {
+        const measured = ratios[item.kind];
+        const ratio = measured.length ? measured.reduce((a, b) => a + b, 0) / measured.length : 1;
+        const started = startedAt.get(item);
+        const elapsed = started === undefined ? 0 : (performance.now() - started) / 1000;
+        return { kind: item.kind, seconds: Math.max(0, item.seconds * ratio - elapsed) };
+      });
+      context.setBuildProgress?.({
+        slidesDone: total - unfinished.size,
+        slidesTotal: total,
+        remainingSeconds: unfinished.size
+          ? Math.max(1, Math.ceil(wallSeconds(remaining, concurrency, scheduling)))
+          : 0,
+      });
+    };
+    const compile = async (item: PlannedSlide, slideContext: JobExecutionContext) => {
+      const { slide } = item;
+      if (slide.type === 'interactive') {
+        slideContext.log('stdout', `Using ${slide.id}'s fallback image in the PDF deck.`);
+      } else if (isImportedVideoSlide(slide)) {
+        slideContext.log('stdout', `Using imported video asset for ${slide.id}.`);
+      } else if (!force && await this.videoRenderCurrent(slide)) {
+        slideContext.log('stdout', `Build cache hit for ${slide.id}.`);
+      } else {
+        const started = performance.now();
+        startedAt.set(item, started);
+        if (item.pending) report();
+        await this.buildOne(slide, force, slideContext, 'low');
+        if (item.pending && item.seconds > 0) {
+          ratios[item.kind].push((performance.now() - started) / 1000 / item.seconds);
+        }
+      }
+      if (unfinished.delete(item)) report();
+    };
+
+    report();
+    const ticker = setInterval(report, 2_000);
+    try {
+      if (scheduling === 'linear') {
+        for (const [index, item] of planned.entries()) {
+          if (context.signal.aborted) throw cancellationError();
+          context.setCurrentSlide?.(item.slide.id);
+          await compile(item, this.progressContext(context, index, slides.length + 1));
+        }
+        return;
+      }
+
+      const stop = new AbortController();
+      const signal = AbortSignal.any([context.signal, stop.signal]);
+      let finished = 0;
+      let failure: { error: unknown; slideId: string } | null = null;
+      const slideContext: JobExecutionContext = {
+        signal,
+        setProgress: () => undefined,
+        log: (stream, line) => context.log(stream, line),
+      };
+      const pool = async (kind: 'text' | 'video') => {
+        const queue = planned.filter((item) => item.kind === kind);
+        const worker = async () => {
+          for (let item = queue.shift(); item && !signal.aborted; item = queue.shift()) {
+            context.setCurrentSlide?.(item.slide.id);
+            try {
+              await compile(item, slideContext);
+              context.setProgress(++finished / (slides.length + 1));
+            } catch (error) {
+              if (!signal.aborted) {
+                failure = { error, slideId: item.slide.id };
+                stop.abort();
+              }
+            }
+          }
+        };
+        await Promise.all(Array.from({ length: concurrency[kind] }, worker));
+      };
+      await Promise.all([pool('text'), pool('video')]);
+      if (context.signal.aborted) throw cancellationError();
+      if (failure) {
+        const { error, slideId } = failure as { error: unknown; slideId: string };
+        context.setCurrentSlide?.(slideId);
+        throw error;
+      }
+    } finally {
+      clearInterval(ticker);
+    }
   }
 
   async exportPdf(options: ExportOptions): Promise<Job> {
@@ -516,7 +724,13 @@ export class BuildService {
           ? `Starting labelled mock build for ${slideId}.`
           : `Running trusted local ${slide.type === 'text' ? builder.engine.label : 'Python/Manim'} project source.`,
       );
+      const startedAt = performance.now();
       const result = await builder.buildSlide(slide, quality, inputHash, loggedContext);
+      // Final-quality renders are far slower and would skew preview estimates.
+      if (quality === 'low') {
+        const seconds = (performance.now() - startedAt) / 1000;
+        await this.costOf(slide).then((cost) => this.timings.record(cost, seconds)).catch(() => undefined);
+      }
       const metadata: StoredBuildMetadata = result.metadata;
       let warnings: Diagnostic[] = [];
       if (builder.mode === 'real' && slide.type === 'text') {

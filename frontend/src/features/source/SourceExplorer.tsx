@@ -29,10 +29,20 @@ import { useWorkspaceStore } from '../../store/workspace'
 import { buildBlocker, slideStatusLabel } from '../output/buildable'
 import { fileKind } from './fileIcon'
 import { SlideThumbnail } from './SlideThumbnail'
-import { SlideLayoutSelect } from './SlideLayoutSelect'
+import { SlideLayoutGallery } from './SlideLayoutGallery'
 import { isSlideLayout } from '../../../../backend/src/engines/layouts'
 import { SlideMenu } from './SlideMenu'
-import { movedOrder } from './slideOrder'
+import { movedTogether } from './slideOrder'
+import {
+  clearSelection,
+  select,
+  selectedSlides,
+  selectRange,
+  toggleSelected,
+  useSelection,
+} from './selection'
+import { shortcutFor } from '../keyboard/bindings'
+import { useCommands } from '../keyboard/manager'
 import { useSourceWorkspace } from './useSourceWorkspace'
 import { isVideoFile } from '../../api/videoAsset'
 import './source.css'
@@ -299,6 +309,8 @@ export function SourceExplorer({
   const jobs = useWorkspaceStore((state) => state.jobs)
   const project = useWorkspaceStore((state) => state.project)
   const { slides, sections, selectedId } = ws
+  const selectionIds = useSelection((state) => state.ids)
+  const selected = selectedSlides(selectionIds, selectedId)
   const [tab, setTab] = useState(defaultTab)
   const [title, setTitle] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
@@ -327,7 +339,7 @@ export function SourceExplorer({
     requestAnimationFrame(() => rows.current.get(id)?.focus())
 
   const openMenu = (slide: SlideSummary, x: number, y: number) => {
-    if (slide.id !== selectedId) ws.selectSlide(slide.id)
+    if (!selected.includes(slide.id)) ws.selectSlide(slide.id)
     setMenu({ slide, x, y })
   }
 
@@ -339,29 +351,58 @@ export function SourceExplorer({
       event.preventDefault()
       const { left, top } = event.currentTarget.getBoundingClientRect()
       openMenu(slide, left + 40, top + 24)
-    } else if (
-      event.altKey &&
-      (event.key === 'ArrowUp' || event.key === 'ArrowDown')
-    ) {
-      event.preventDefault()
-      void ws
-        .moveSlide(slide.id, event.key === 'ArrowUp' ? -1 : 1)
-        .then(() => focusRow(slide.id))
-    } else if (event.key === 'ArrowUp' || event.key === 'ArrowDown') {
-      event.preventDefault()
-      const visible = slides.filter(
-        (item) => item.id === slide.id || !sectionFor(item.id)?.collapsed,
-      )
-      const next =
-        visible[visible.indexOf(slide) + (event.key === 'ArrowUp' ? -1 : 1)]
-      if (next) {
-        ws.selectSlide(next.id)
-        focusRow(next.id)
-      }
-    } else if (event.key === 'Delete') {
-      event.preventDefault()
-      setDeleting(slide)
     }
+  }
+
+  /** Rows shown in the navigator, in order. */
+  const visibleIds = () =>
+    slides
+      .filter(
+        (slide) => slide.id === selectedId || !sectionFor(slide.id)?.collapsed,
+      )
+      .map((slide) => slide.id)
+
+  const step = (delta: -1 | 1, extend: boolean) => {
+    const visible = visibleIds()
+    const next = visible[visible.indexOf(selectedId ?? '') + delta]
+    if (!next) return
+    if (extend) selectRange(next, visible)
+    else {
+      clearSelection()
+      ws.selectSlide(next)
+    }
+    focusRow(next)
+  }
+
+  useCommands({
+    'slide.selectAll': {
+      run: () => {
+        if (selectedId)
+          select(
+            slides.map((slide) => slide.id),
+            selectedId,
+          )
+      },
+    },
+    'navigator.up': { run: () => step(-1, false) },
+    'navigator.down': { run: () => step(1, false) },
+    'navigator.extendUp': { run: () => step(-1, true) },
+    'navigator.extendDown': { run: () => step(1, true) },
+  })
+
+  /** A dragged slide brings the rest of the selection with it. */
+  const dragged = (id: SlideId) =>
+    selected.includes(id)
+      ? selected
+      : slides.some((s) => s.id === id)
+        ? [id]
+        : []
+
+  const drop = (targetId: SlideId, transferred?: string) => {
+    const from = transferred || dragId
+    setDragId(null)
+    setOverId(null)
+    if (from) void ws.placeSlides(dragged(from), targetId, 'before')
   }
 
   const canonicalOrder = (
@@ -375,52 +416,22 @@ export function SourceExplorer({
     ]
   }
 
-  const drop = (
-    targetId: SlideId,
-    targetSectionId: string | null,
-    transferred?: string,
-  ) => {
-    const from = transferred || dragId
-    setDragId(null)
-    setOverId(null)
-    if (!from || from === targetId) return
-    const memberships = sections.map((section) => ({
-      ...section,
-      slides: section.slides.filter((id) => id !== from),
-    }))
-    const targetSection = memberships.find(
-      (section) => section.id === targetSectionId,
-    )
-    if (targetSection) {
-      targetSection.slides.splice(
-        targetSection.slides.indexOf(targetId),
-        0,
-        from,
-      )
-    }
-    const ids = slides.map((slide) => slide.id).filter((id) => id !== from)
-    ids.splice(ids.indexOf(targetId), 0, from)
-    void ws.reorderSlides(
-      canonicalOrder(ids, memberships),
-      memberships.length
-        ? memberships.map(({ id: sectionId, slides: sectionSlides }) => ({
-            id: sectionId,
-            slides: sectionSlides,
-          }))
-        : undefined,
-    )
-  }
-
   const dropIntoSection = (sectionId: string | null, transferred?: string) => {
     const from = transferred || dragId
     if (!from) return
+    const moving = dragged(from)
+    if (!moving.length) return
     const memberships = sections.map((section) => ({
       ...section,
-      slides: section.slides.filter((id) => id !== from),
+      slides: section.slides.filter((id) => !moving.includes(id)),
     }))
-    memberships.find((section) => section.id === sectionId)?.slides.push(from)
-    const ids = slides.map((slide) => slide.id).filter((id) => id !== from)
-    ids.push(from)
+    memberships
+      .find((section) => section.id === sectionId)
+      ?.slides.push(...moving)
+    const ids = slides
+      .map((slide) => slide.id)
+      .filter((id) => !moving.includes(id))
+    ids.push(...moving)
     setDragId(null)
     setOverId(null)
     void ws.reorderSlides(
@@ -478,8 +489,10 @@ export function SourceExplorer({
 
   const submitDelete = async () => {
     if (!deleting) return
+    const ids = selected.includes(deleting.id) ? selected : [deleting.id]
     setDeleting(null)
-    await ws.deleteSlide(deleting.id)
+    if (ids.length > 1) await ws.deleteSlides(ids)
+    else await ws.deleteSlide(ids[0])
     requestAnimationFrame(() => {
       if (document.activeElement !== document.body) return
       const next =
@@ -508,12 +521,37 @@ export function SourceExplorer({
 
   const menuItems = (slide: SlideSummary) => {
     const canMove = (delta: -1 | 1) =>
-      !!project && movedOrder(project, slide.id, delta) !== null
+      !!project && movedTogether(project, targets, delta) !== null
+    const targets = selected.includes(slide.id) ? selected : [slide.id]
+    const many = targets.length > 1
+    const noun = many ? `${targets.length} slides` : 'slide'
+    const clipboard = useSelection.getState().clipboard
     return [
       { label: 'New slide after this', run: () => setCreating('text') },
       {
-        label: 'Duplicate slide',
-        run: () => ws.duplicateSlide(slide.id),
+        label: `Duplicate ${noun}`,
+        hint: shortcutFor('slide.duplicate'),
+        run: () =>
+          many ? ws.duplicateSlides(targets) : ws.duplicateSlide(slide.id),
+      },
+      {
+        label: `Copy ${noun}`,
+        hint: shortcutFor('edit.copy'),
+        divided: true,
+        run: () =>
+          useSelection.setState({ clipboard: { ids: targets, cut: false } }),
+      },
+      {
+        label: `Cut ${noun}`,
+        hint: shortcutFor('edit.cut'),
+        run: () =>
+          useSelection.setState({ clipboard: { ids: targets, cut: true } }),
+      },
+      {
+        label: 'Paste after',
+        hint: shortcutFor('edit.paste'),
+        disabled: !clipboard,
+        run: () => ws.pasteSlides(),
       },
       {
         label: 'Build slide',
@@ -524,20 +562,20 @@ export function SourceExplorer({
       },
       {
         label: 'Move up',
-        hint: 'Alt+↑',
+        hint: shortcutFor('slide.moveUp'),
         divided: true,
         disabled: !canMove(-1),
-        run: () => ws.moveSlide(slide.id, -1),
+        run: () => ws.moveSlides(targets, -1),
       },
       {
         label: 'Move down',
-        hint: 'Alt+↓',
+        hint: shortcutFor('slide.moveDown'),
         disabled: !canMove(1),
-        run: () => ws.moveSlide(slide.id, 1),
+        run: () => ws.moveSlides(targets, 1),
       },
       {
-        label: 'Delete slide…',
-        hint: 'Del',
+        label: `Delete ${noun}…`,
+        hint: shortcutFor('slide.delete'),
         divided: true,
         run: () => setDeleting(slide),
       },
@@ -557,6 +595,7 @@ export function SourceExplorer({
         key={slide.id}
         className="source-slide-row"
         data-active={slide.id === selectedId}
+        data-selected={selected.length > 1 && selected.includes(slide.id)}
         data-over={overId === slide.id && dragId !== slide.id}
         data-dragging={dragId === slide.id}
         draggable
@@ -580,11 +619,7 @@ export function SourceExplorer({
               sectionFor(slide.id)?.id,
             )
           } else {
-            drop(
-              slide.id,
-              sectionFor(slide.id)?.id ?? null,
-              event.dataTransfer.getData('text/plain'),
-            )
+            drop(slide.id, event.dataTransfer.getData('text/plain'))
           }
         }}
         onDragEnd={() => {
@@ -600,8 +635,16 @@ export function SourceExplorer({
             else rows.current.delete(slide.id)
           }}
           aria-current={slide.id === selectedId ? 'true' : undefined}
-          aria-keyshortcuts="Alt+ArrowUp Alt+ArrowDown"
-          onClick={() => ws.selectSlide(slide.id)}
+          data-key-context="navigator"
+          data-slide-id={slide.id}
+          onClick={(event) => {
+            if (event.shiftKey) selectRange(slide.id, visibleIds())
+            else if (event.ctrlKey || event.metaKey) toggleSelected(slide.id)
+            else {
+              clearSelection()
+              ws.selectSlide(slide.id)
+            }
+          }}
           onKeyDown={(event) => onRowKey(event, slide)}
           onContextMenu={(event) => {
             event.preventDefault()
@@ -623,6 +666,9 @@ export function SourceExplorer({
                 {slide.title}
               </span>
               <SlideStatusChip slide={slide} />
+              {selected.length > 1 && selected.includes(slide.id) && (
+                <span className="sr-only">Selected</span>
+              )}{' '}
               {slide.depth !== 'core' && (
                 <span className="source-depth">{slide.depth}</span>
               )}
@@ -952,7 +998,7 @@ export function SourceExplorer({
               onChange={(e) => setTitle(e.target.value)}
             />
           </label>
-          {creating === 'text' && <SlideLayoutSelect blank />}
+          {creating === 'text' && <SlideLayoutGallery />}
           <Button tone="primary" type="submit" disabled={!title.trim()}>
             Create
           </Button>
@@ -993,7 +1039,12 @@ export function SourceExplorer({
         title="Delete slide"
         onClose={() => setDeleting(null)}
       >
-        <p>Delete “{deleting?.title}” and its files? This cannot be undone.</p>
+        <p>
+          {deleting && selected.length > 1 && selected.includes(deleting.id)
+            ? `Delete ${selected.length} slides and their files?`
+            : `Delete “${deleting?.title}” and its files?`}{' '}
+          Undo can restore this while the project stays open.
+        </p>
         <div className="source-form-actions">
           <Button data-dialog-initial-focus onClick={() => setDeleting(null)}>
             Cancel

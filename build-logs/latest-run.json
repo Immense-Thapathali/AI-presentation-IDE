@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2027-01-01T14:37:48.033Z",
-  "sourceCommit": "f1a6bee38ac24caa97e41feef5aeec9e84ee4388",
+  "capturedAt": "2027-01-01T16:18:10.791Z",
+  "sourceCommit": "a42d1214871e2f4d2f48eae213ec80752f8278bd",
   "workingTreeDirty": false,
   "viewport": {
     "width": 1600,
@@ -9,17 +9,20 @@
   "builder": "mock",
   "aiProvider": "fake",
   "job": {
-    "id": "ef0b6a22-ea79-47a3-9e7d-83d80af07841",
+    "id": "b0cbc148-c705-4742-8d65-17123a27f379",
     "kind": "build-all",
     "slideId": null,
     "quality": null,
     "status": "succeeded",
     "progress": 1,
-    "startedAt": "2027-01-01T14:37:41.303Z",
-    "finishedAt": "2027-01-01T14:37:41.673Z",
+    "startedAt": "2027-01-01T16:18:01.638Z",
+    "finishedAt": "2027-01-01T16:18:02.043Z",
     "compiler": "pdflatex",
     "builderMode": "mock",
-    "currentSlideId": null
+    "currentSlideId": null,
+    "slidesDone": 10,
+    "slidesTotal": 10,
+    "remainingSeconds": 0
   },
   "health": {
     "builderMode": "mock",
@@ -115,11 +118,11 @@
     },
     {
       "file": "04-editor-workspace-light.png",
-      "description": "Light workspace with source editor, navigator and saved fixture preview"
+      "description": "Default light workspace: slide thumbnails, preview and slide properties"
     },
     {
       "file": "05-command-buttons-toolbar.png",
-      "description": "Command bar: save, build, layouts, panels, export and presentation"
+      "description": "Command bar: save, layouts, slide actions, export and presentation"
     },
     {
       "file": "06-ai-assistant-panel.png",
@@ -171,15 +174,19 @@
     },
     {
       "file": "18-new-slide-layouts.png",
-      "description": "New text slide dialog and layout choices"
+      "description": "New text slide dialog with the layout gallery"
     },
     {
       "file": "19-code-only.png",
       "description": "Code-only editor layout"
     },
     {
+      "file": "23-source-editing.png",
+      "description": "Source editing beside the preview, opened with Edit source"
+    },
+    {
       "file": "20-preview-only.png",
-      "description": "Preview-only layout with mock output"
+      "description": "Preview only: slide and properties panels hidden"
     },
     {
       "file": "21-toolchain.png",

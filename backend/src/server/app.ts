@@ -16,6 +16,7 @@ import {
   packageTrustKey,
   trustProject,
 } from '../core/project-trust.js';
+import { recordLocalProject } from '../core/build-scheduling.js';
 import { DiagnosticStore } from '../core/diagnostic-store.js';
 import { JobQueue } from '../core/job-queue.js';
 import { isSearchExcludedPath } from '../core/project-search-text.js';
@@ -267,6 +268,8 @@ async function createContext(
     (event, data) => emit(events, event, data),
     getRealBuilderTools,
     document && (async () => isProjectTrusted(await documentTrustKey(document))),
+    // A package is extracted to a fresh temporary folder, so it is never "created here".
+    { fromPackage: Boolean(document?.package) },
   );
   return {
     rootPath: absolutePath,
@@ -480,7 +483,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
         getRealBuilderTools,
       );
       await opened.project.create(title, '', engine, compiler);
-      if (fresh) await trustProject(await directoryTrustKey(opened.rootPath));
+      if (fresh) {
+        await trustProject(await directoryTrustKey(opened.rootPath));
+        await recordLocalProject(opened.rootPath);
+      }
       const project = await opened.builds.projectSnapshot();
       context = opened;
       emit(events, 'project.reloaded', { project });
@@ -681,6 +687,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return reply.code(201).send(slide);
   });
 
+  app.post<{ Params: { id: string } }>('/api/slides/:id/restore', async (request, reply) => {
+    const opened = requireProject();
+    const slide = await opened.slides.restore(request.params.id);
+    await opened.builds.refreshStatuses();
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.code(201).send(slide);
+  });
+
   app.get<{ Params: { id: string } }>('/api/slides/:id/media', async (request, reply) => {
     const opened = requireProject();
     const slide = await opened.project.readSlide(validateSlideId(request.params.id));
@@ -865,6 +879,10 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     if (slideId !== undefined) await opened.project.readSlide(validateSlideId(slideId));
     return reply.send({ diagnostics: opened.builds.diagnosticsFor(slideId) });
   });
+
+  app.get('/api/builds/estimate', async (_request, reply) =>
+    reply.send(await requireProject().builds.estimate()),
+  );
 
   app.post('/api/builds', async (request, reply) => {
     const body = recordBody(request.body, ['scope', 'slideId', 'force'], ['scope']);

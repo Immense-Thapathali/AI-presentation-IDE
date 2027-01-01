@@ -35,11 +35,12 @@ Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 
 ### Slide layouts and snippets
 
-When creating a text slide, choose **Blank**, **Title and content**,
-**Two-column**, **Figure with caption**, **Equation**, **Theorem**, **Code**,
-or **Section**. Layouts seed editable Beamer or Typst source. The figure layout
-starts with a box that compiles without an image; replace it with a reference
-to an imported file in `assets/`.
+When creating a text slide, pick a layout from the previews: **Blank**,
+**Title**, **Title and content**, **Two columns**, **Section divider**, **Image
+and text**, **Full image**, **Equation**, **Code**, **Figure with caption** or
+**Theorem**. Layouts seed editable Beamer or Typst source. Image layouts start
+with a box that compiles without an image; replace it with a reference to an
+imported file in `assets/`.
 
 To add part of a layout to an existing source file, open the command palette
 and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
@@ -86,22 +87,41 @@ not silently muted.
 
 ### Slide show keys
 
-| Action                          | Keys                                   |
-| ------------------------------- | -------------------------------------- |
-| Next                            | → ↓ Page Down, Space, Enter, N         |
-| Previous                        | ← ↑ Page Up, Backspace, P              |
-| First / last                    | Home / End                             |
-| Go to slide                     | number then Enter, or G for a list     |
-| Black / white screen            | B or . / W or ,                        |
-| End the show                    | Esc or -                               |
-| Pen / laser / erase ink         | Ctrl+P / Ctrl+L or hold L / E          |
-| Play or pause video / mute      | K / M                                  |
-| Video slower / faster           | < / >                                  |
-| Fullscreen / notes / timer      | F / S / T                              |
-| Start from beginning / current  | F5 / Shift+F5 (in the workspace)       |
+| Action                         | Keys                               |
+| ------------------------------ | ---------------------------------- |
+| Next                           | → ↓ Page Down, Space, Enter, N     |
+| Previous                       | ← ↑ Page Up, Backspace, P          |
+| First / last                   | Home / End                         |
+| Go to slide                    | number then Enter, or G for a list |
+| Black / white screen           | B or . / W or ,                    |
+| End the show                   | Esc or -                           |
+| Pen / laser / erase ink        | Ctrl+P / Ctrl+L or hold L / E      |
+| Play or pause video / mute     | K / M                              |
+| Video slower / faster          | < / >                              |
+| Fullscreen / notes / timer     | F / S / T                          |
+| Start from beginning / current | F5 / Shift+F5 (in the workspace)   |
 
 On macOS, ⌘P and ⌘L also work. The presenter view window accepts the next and
 previous keys.
+
+### Editing shortcuts
+
+Press **?** or **Ctrl+/** (**⌘/**) for the full, searchable list and to change
+shortcuts. Shortcuts do not fire while you type, except commands such as Save.
+
+| Action                                  | Windows / Linux          | macOS            |
+| --------------------------------------- | ------------------------ | ---------------- |
+| Command palette / go to slide           | Ctrl+Shift+P / Ctrl+P    | ⌘⇧P / ⌘P         |
+| New / duplicate / delete slide          | Ctrl+M / Ctrl+D / Delete | ⌃M / ⌘D / Delete |
+| Select all, extend (in the slide list)  | Ctrl+A, Shift+↑↓         | ⌘A, ⇧↑↓          |
+| Move slide                              | Ctrl+↑↓ or Alt+↑↓        | ⌘↑↓ or ⌥↑↓       |
+| Copy / cut / paste slides               | Ctrl+C / X / V           | ⌘C / X / V       |
+| Undo / redo slide changes               | Ctrl+Z / Ctrl+Shift+Z    | ⌘Z / ⌘⇧Z         |
+| Bold, italic, underline (source editor) | Ctrl+B / I / U           | ⌘B / I / U       |
+| Export PDF / Build all                  | Ctrl+Shift+E / B         | ⌘⇧E / B          |
+
+Slide undo lasts while the project stays open. A deleted slide can be restored
+until the backend restarts. Section creation and deletion are not undoable.
 
 ### Editor help
 
@@ -129,6 +149,29 @@ literal asset references are reported as warnings so you can save drafts.
 
 See [the format spec](./docs/POS_FORMAT_SPEC.md) for package semantics and CLI
 commands for validating, unpacking, and repackaging agent-edited projects.
+
+### Build estimates and scheduling
+
+When you open a `.pos` deck that has slides to build, a dialog shows its slide
+and video counts and an **estimated** build time for this computer. The estimate
+uses cores, memory and earlier lower-quality render times, counts up-to-date
+slides as zero, and says when confidence is low. It only reads source files, so
+nothing runs, and it does not replace [project approval](#trusting-a-project-for-real-builds).
+Unusually large work asks for confirmation. The slide show preflight shows the
+same summary.
+
+**Build all** shows progress and can be cancelled. The console stays closed
+unless the build fails; open it from the ribbon at any time.
+
+How a project is scheduled:
+
+- **Created on this computer** (New project, or MCP `create_deck` in a new
+  folder): slides render concurrently, limited by cores and memory.
+- **Everything else** (every `.pos`, copied or downloaded folders, and projects
+  created before this feature): one slide at a time, in slide order.
+
+The backend records created folders in `local-projects.json` in its per-user
+configuration directory. Nothing inside a project or package can change this.
 
 ## Run locally
 

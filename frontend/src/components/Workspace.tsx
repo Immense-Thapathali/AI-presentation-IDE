@@ -17,11 +17,14 @@ import {
   ImagePlus,
   Keyboard,
   Layers,
+  LayoutTemplate,
   ListChecks,
   Maximize,
   Moon,
   MousePointerClick,
   PanelBottom,
+  PanelLeft,
+  PanelRight,
   Play,
   Presentation,
   Redo2,
@@ -94,8 +97,17 @@ import type {
   EditHistory,
   SourceEditorHandle,
 } from '../features/source/SourceEditor'
+import {
+  clearSelection,
+  selectedSlides,
+  useSelection,
+} from '../features/source/selection'
+import { SlideInspector } from '../features/source/SlideInspector'
+import { useSlideHistory } from '../features/source/slideHistory'
+import { shortcutFor } from '../features/keyboard/bindings'
+import { useCommands } from '../features/keyboard/manager'
 import { imageSource } from '../features/source/assetSource'
-import { SlideLayoutSelect } from '../features/source/SlideLayoutSelect'
+import { SlideLayoutGallery } from '../features/source/SlideLayoutGallery'
 import {
   isSlideLayout,
   snippetSource,
@@ -137,8 +149,14 @@ import {
   type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
-import { slideNumberLabels } from '../features/numbering/slideNumberLabels'
+import {
+  slideNumberLabels,
+  toggleSlideNumbers,
+} from '../features/numbering/slideNumberLabels'
 import { SlideNumbersButton } from '../features/numbering/SlideNumbersButton'
+import { BuildEstimateDialog } from '../features/estimate/BuildEstimateDialog'
+import { BuildStatus } from '../features/estimate/BuildStatus'
+import { confirmHeavyBuild } from '../features/estimate/estimate'
 import './workspace.css'
 
 const SourceEditor = lazy(async () => ({
@@ -371,6 +389,7 @@ export function Workspace() {
   const view = settings.view
   const setView = (view: ViewPreset) => settingsStore.update({ view })
   const { consoleOpen, notesOpen, ribbonCollapsed } = settings
+  const { navigatorOpen, inspectorOpen } = settings
   const consoleLayout = useDefaultLayout({
     id: 'slideforge.layout.console',
     panelIds: consoleOpen ? ['main', 'console'] : ['main'],
@@ -393,6 +412,10 @@ export function Workspace() {
   const [backstage, setBackstage] = useState(false)
   const [ribbonTab, setRibbonTab] = useState('home')
   const [creatingSection, setCreatingSection] = useState(false)
+  const [changingLayout, setChangingLayout] = useState(false)
+  const undoLabel = useSlideHistory((state) => state.past.at(-1)?.label)
+  const redoLabel = useSlideHistory((state) => state.future.at(-1)?.label)
+  const selectionIds = useSelection((state) => state.ids)
   const [zoom, setZoom] = useState(1)
   const [edits, setEdits] = useState<EditHistory>({ undo: false, redo: false })
   const trackEdits = useCallback(
@@ -422,6 +445,7 @@ export function Workspace() {
     backstage ||
     snippetOpen ||
     creatingSection ||
+    changingLayout ||
     creating !== null ||
     deleting !== null
   const engine = deckEngine(project?.manifest)
@@ -491,8 +515,18 @@ export function Workspace() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
+  const hideConsole = useCallback(
+    () => settingsStore.update({ consoleOpen: false }),
+    [],
+  )
+  const showFailure = useCallback(() => {
+    const failed = useWorkspaceStore.getState().diagnostics
+    setConsoleTab(Object.values(failed).flat().length ? 'problems' : 'log')
+    settingsStore.update({ consoleOpen: true })
+  }, [])
+
   const build = useCallback(
-    (id: string | null) => {
+    (id: string | null, confirmed = false) => {
       if (busy || buildUnavailable || actionPending.current || !project) return
       const blocker = buildBlocker(
         project.slides.find((slide) => slide.id === id),
@@ -506,65 +540,57 @@ export function Workspace() {
         return
       }
       actionPending.current = true
-      showConsole('jobs')
       void run(async () => {
         await flushNotes()
-        return id ? api.buildSlide(id) : api.buildAll()
+        if (id) return api.buildSlide(id)
+        if (confirmed || (await confirmHeavyBuild())) return api.buildAll()
       }).finally(() => {
         actionPending.current = false
       })
     },
     [buildUnavailable, busy, dirty, project, run],
   )
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => {
-      if (
-        event.defaultPrevented ||
-        event.repeat ||
-        event.altKey ||
-        event.key !== 'Enter' ||
-        (!event.ctrlKey && !event.metaKey) ||
+  useCommands({
+    'build.slide': {
+      run: (event) => {
         // In the AI panel the shortcut sends the request; it must not build.
-        (event.target instanceof Element &&
-          event.target.closest('.ai-panel')) ||
-        !selectedId ||
-        dialog ||
-        modalOpen
-      )
-        return
-      event.preventDefault()
-      event.stopPropagation()
-      build(selectedId)
-    }
-    window.addEventListener('keydown', handle, true)
-    return () => window.removeEventListener('keydown', handle, true)
-  }, [build, dialog, modalOpen, selectedId])
-
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => {
-      if (event.key !== 'F1' || !event.ctrlKey || event.altKey) return
-      event.preventDefault()
-      settingsStore.update({
-        ribbonCollapsed: !settingsStore.get().ribbonCollapsed,
-      })
-    }
-    window.addEventListener('keydown', handle)
-    return () => window.removeEventListener('keydown', handle)
-  }, [])
-
-  useEffect(() => {
-    const handle = (event: KeyboardEvent) => {
-      if (event.key !== 'F5' || event.ctrlKey || event.metaKey || event.altKey)
-        return
-      if (!project) return
-      // Also swallowed while a dialog is open: a second F5 must not reload.
-      event.preventDefault()
-      if (event.repeat || dialog || modalOpen) return
-      setPreflight({ startId: event.shiftKey ? selectedId : null })
-    }
-    window.addEventListener('keydown', handle, true)
-    return () => window.removeEventListener('keydown', handle, true)
-  }, [dialog, modalOpen, project, selectedId])
+        if (
+          (event.target instanceof Element &&
+            event.target.closest('.ai-panel')) ||
+          !selectedId ||
+          dialog ||
+          modalOpen
+        )
+          return false
+        build(selectedId)
+      },
+    },
+    'build.all': {
+      run: () => {
+        if (!project) return false
+        build(null)
+      },
+    },
+    'view.ribbon': {
+      run: () =>
+        settingsStore.update({
+          ribbonCollapsed: !settingsStore.get().ribbonCollapsed,
+        }),
+    },
+    // Also swallowed while a dialog is open: a second F5 must not reload.
+    'present.start': {
+      enabled: !!project,
+      run: () => {
+        if (!dialog && !modalOpen) setPreflight({ startId: null })
+      },
+    },
+    'present.current': {
+      enabled: !!project,
+      run: () => {
+        if (!dialog && !modalOpen) setPreflight({ startId: selectedId })
+      },
+    },
+  })
 
   function openSource(path: string, line?: number) {
     if (view === 'preview') setView('split')
@@ -612,7 +638,6 @@ export function Workspace() {
     if (busy)
       throw new Error('Wait for the current job to finish or cancel it.')
     const job = await api.exportPdf(options)
-    showConsole('jobs')
     return { jobId: job.id }
   }
 
@@ -628,6 +653,17 @@ export function Workspace() {
 
   function toggleNotes() {
     settingsStore.update({ notesOpen: !notesOpen })
+  }
+
+  function toggleNavigator() {
+    settingsStore.update({ navigatorOpen: !navigatorOpen })
+  }
+
+  function toggleInspector() {
+    // The inspector belongs to the slide view.
+    if (view !== 'preview')
+      settingsStore.update({ view: 'preview', inspectorOpen: true })
+    else settingsStore.update({ inspectorOpen: !inspectorOpen })
   }
 
   function setVideoAutoplay(videoAutoplay: boolean) {
@@ -662,7 +698,6 @@ export function Workspace() {
       setNotice('Save your changes before rendering.')
       return
     }
-    showConsole('jobs')
     void run(() => api.renderVideo(id, quality))
   }
 
@@ -755,6 +790,17 @@ export function Workspace() {
   const canMove = (delta: -1 | 1) =>
     !!project && !!selected && movedOrder(project, selected.id, delta) !== null
   const slideVisible = view !== 'code'
+  const explorer = (
+    <SourceExplorer
+      creating={creating}
+      onCreateChange={setCreating}
+      deleting={deleting}
+      onDeleteChange={setDeleting}
+      creatingSection={creatingSection}
+      onCreateSectionChange={setCreatingSection}
+      onBuildSlide={busy || buildUnavailable ? undefined : build}
+    />
+  )
   const canZoom = slideVisible && !!pdfOutput
   const blocker = buildBlocker(selected)
   const canBuildSlide = !!selectedId && !blocker && !busy && !buildUnavailable
@@ -843,7 +889,6 @@ export function Workspace() {
       id: 'save',
       title: 'Save source',
       group: 'Source',
-      shortcut: 'Ctrl/⌘+S',
       disabled: !source.activePath,
       run: () => {
         void source.save()
@@ -875,10 +920,66 @@ export function Workspace() {
       run: () => setCreatingSection(true),
     },
     {
+      id: 'change-layout',
+      title: 'Change layout…',
+      group: 'Slides',
+      disabled: selected?.type !== 'text',
+      disabledReason: 'Select a text slide first',
+      run: () => setChangingLayout(true),
+    },
+    {
+      id: 'switch-slide',
+      title: 'Go to slide by title…',
+      group: 'Slides',
+      disabled: !slideCount,
+      run: () => setDialog('switcher'),
+    },
+    {
+      id: 'undo',
+      title: undoLabel ? `Undo: ${undoLabel}` : 'Undo slide change',
+      group: 'Slides',
+      disabled: !undoLabel,
+      run: () => void source.stepSlides('undo'),
+    },
+    {
+      id: 'redo',
+      title: redoLabel ? `Redo: ${redoLabel}` : 'Redo slide change',
+      group: 'Slides',
+      disabled: !redoLabel,
+      run: () => void source.stepSlides('redo'),
+    },
+    {
       id: 'toggle-notes',
       title: notesOpen ? 'Hide speaker notes' : 'Show speaker notes',
       group: 'View',
       run: toggleNotes,
+    },
+    {
+      id: 'toggle-navigator',
+      title: navigatorOpen ? 'Hide slide panel' : 'Show slide panel',
+      keywords: ['thumbnails', 'navigator'],
+      group: 'View',
+      run: toggleNavigator,
+    },
+    {
+      id: 'toggle-inspector',
+      title:
+        view === 'preview' && inspectorOpen
+          ? 'Hide slide properties'
+          : 'Show slide properties',
+      keywords: ['inspector'],
+      group: 'View',
+      run: toggleInspector,
+    },
+    {
+      id: 'toggle-slide-numbers',
+      title: project?.manifest.settings.slideNumbers?.enabled
+        ? 'Hide slide numbers'
+        : 'Show slide numbers',
+      keywords: ['toggle', 'page numbers'],
+      group: 'Slides',
+      disabled: !project || loading,
+      run: () => project && toggleSlideNumbers(project),
     },
     {
       id: 'fit-slide',
@@ -891,7 +992,6 @@ export function Workspace() {
       id: 'toggle-ribbon',
       title: ribbonCollapsed ? 'Expand the ribbon' : 'Collapse the ribbon',
       group: 'View',
-      shortcut: 'Ctrl+F1',
       run: () => settingsStore.update({ ribbonCollapsed: !ribbonCollapsed }),
     },
     {
@@ -903,6 +1003,7 @@ export function Workspace() {
     {
       id: 'problems',
       title: 'Show problems',
+      keywords: ['diagnostics'],
       group: 'Build',
       run: () => showConsole('problems'),
     },
@@ -1053,6 +1154,152 @@ export function Workspace() {
     },
   ]
 
+  /** Keeps the keyboard in the slide list when its row moves. */
+  function focusCurrentRow(event?: KeyboardEvent) {
+    const row =
+      event?.target instanceof Element &&
+      event.target.closest('[data-key-context="navigator"]')
+    if (!row) return
+    const id = row.getAttribute('data-slide-id')
+    requestAnimationFrame(() =>
+      window.document
+        .querySelector<HTMLElement>(
+          id && !selectedSlides().includes(id)
+            ? `.source-slide[data-slide-id="${CSS.escape(id)}"]`
+            : '.source-slide[aria-current]',
+        )
+        ?.focus(),
+    )
+  }
+  const focusedSlide = (event: KeyboardEvent) =>
+    (event.target as Element)
+      .closest?.('[data-slide-id]')
+      ?.getAttribute('data-slide-id')
+  // A key pressed on a navigator row outside the selection acts on that row.
+  const targets = (event: KeyboardEvent) => {
+    const id = focusedSlide(event)
+    const ids = selectedSlides()
+    if (!id || ids.includes(id)) return ids
+    clearSelection()
+    source.selectSlide(id)
+    return [id]
+  }
+  const moveSelected = (delta: -1 | 1) => ({
+    enabled: !!selected,
+    run: (event: KeyboardEvent) => {
+      // Moving a row leaves the selection and open source as they were.
+      const id = focusedSlide(event)
+      const ids = selectedSlides()
+      void source
+        .moveSlides(id && !ids.includes(id) ? [id] : ids, delta)
+        .then(() => focusCurrentRow(event))
+    },
+  })
+  const goTo = (index: (current: number) => number) => ({
+    enabled: slideCount > 0,
+    run: (event: KeyboardEvent) => {
+      const at = Math.min(Math.max(index(selectedIndex), 0), slideCount - 1)
+      const slide = project?.slides[at]
+      if (!slide) return
+      clearSelection()
+      source.selectSlide(slide.id)
+      focusCurrentRow(event)
+    },
+  })
+  const clip = (cut: boolean, event: KeyboardEvent) => {
+    const ids = targets(event)
+    if (!ids.length) return false
+    useSelection.setState({ clipboard: { ids, cut } })
+    setNotice(
+      `${cut ? 'Cut' : 'Copied'} ${ids.length === 1 ? 'slide' : `${ids.length} slides`}.`,
+    )
+  }
+  // Highlighted text is copied by the browser, not the slide selection.
+  const textSelected = () => !!window.getSelection()?.toString()
+  const zoomBy = (next: number) => ({
+    enabled: canZoom,
+    run: () => setZoom(clampZoom(next)),
+  })
+  const newProject = () => {
+    if (documentBusy) return
+    navigate('/')
+    requestAnimationFrame(() =>
+      requestAnimationFrame(() =>
+        window.document.getElementById('title')?.focus(),
+      ),
+    )
+  }
+  useCommands({
+    'file.new': { run: newProject },
+    'file.open': {
+      run: () => {
+        if (documentBusy) return
+        if (apiMode === 'live' && window.paperOSDocuments) void openDocument()
+        else openWelcome()
+      },
+    },
+    'slide.new': {
+      enabled: !!project && !loading,
+      run: () => setCreating('text'),
+    },
+    'slide.duplicate': {
+      enabled: !!selected,
+      run: (event) => {
+        const ids = targets(event)
+        if (ids.length > 1) void source.duplicateSlides(ids)
+        else void source.duplicateSlide(ids[0])
+      },
+    },
+    'slide.delete': {
+      enabled: !!selected,
+      run: (event) => {
+        targets(event)
+        const id = useWorkspaceStore.getState().selectedId
+        setDeleting(project?.slides.find((slide) => slide.id === id) ?? null)
+      },
+    },
+    'slide.moveUp': moveSelected(-1),
+    'slide.moveDown': moveSelected(1),
+    'slide.previous': goTo((at) => at - 1),
+    'slide.next': goTo((at) => at + 1),
+    'slide.first': goTo(() => 0),
+    'slide.last': goTo(() => slideCount - 1),
+    'edit.copy': {
+      run: (event) => (textSelected() ? false : clip(false, event)),
+    },
+    'edit.cut': {
+      run: (event) => (textSelected() ? false : clip(true, event)),
+    },
+    'edit.paste': {
+      run: (event) => {
+        if (!useSelection.getState().clipboard) return false
+        targets(event)
+        void source.pasteSlides()
+      },
+    },
+    'edit.undo': {
+      enabled: !!undoLabel,
+      run: () => void source.stepSlides('undo'),
+    },
+    'edit.redo': {
+      enabled: !!redoLabel,
+      run: () => void source.stepSlides('redo'),
+    },
+    'selection.clear': {
+      run: () => {
+        if (selectedSlides().length < 2) return false
+        clearSelection()
+      },
+    },
+    'view.zoomIn': zoomBy(zoom + ZOOM_STEP),
+    'view.zoomOut': zoomBy(zoom - ZOOM_STEP),
+    'view.zoomFit': zoomBy(1),
+    'view.ai': { enabled: !!project, run: toggleAi },
+    'view.console': { run: toggleConsole },
+    'view.toolchain': { run: () => showConsole('toolchain') },
+    'view.diagnostics': { run: () => showConsole('problems') },
+  })
+
   const cannotEdit = !project || loading
   const newTile = (
     <RibbonButton
@@ -1172,6 +1419,15 @@ export function Workspace() {
           <RibbonGroup label="Slides">
             {newTile}
             <RibbonStack>{newOther('small')}</RibbonStack>
+            <RibbonButton
+              size="large"
+              icon={LayoutTemplate}
+              label="Layout"
+              name="Change layout"
+              tip="Choose a layout for the selected slide"
+              disabled={selected?.type !== 'text'}
+              onClick={() => setChangingLayout(true)}
+            />
             <RibbonStack compact>
               <RibbonButton
                 icon={Copy}
@@ -1197,7 +1453,7 @@ export function Workspace() {
                 icon={ArrowUp}
                 label="Move up"
                 name="Move slide up"
-                tip="Move the selected slide up (Alt+↑ in the slide list)"
+                tip="Move the selected slide up (Alt+↑)"
                 disabled={!canMove(-1)}
                 onClick={() =>
                   selected && void source.moveSlide(selected.id, -1)
@@ -1207,7 +1463,7 @@ export function Workspace() {
                 icon={ArrowDown}
                 label="Move down"
                 name="Move slide down"
-                tip="Move the selected slide down (Alt+↓ in the slide list)"
+                tip="Move the selected slide down (Alt+↓)"
                 disabled={!canMove(1)}
                 onClick={() =>
                   selected && void source.moveSlide(selected.id, 1)
@@ -1217,7 +1473,17 @@ export function Workspace() {
           </RibbonGroup>
           <RibbonGroup label="Source">
             <RibbonStack>
-              {insertSource('small')}
+              {view === 'preview' ? (
+                <RibbonButton
+                  icon={Code}
+                  label="Edit source"
+                  tip="Show the slide source beside the preview"
+                  disabled={!selected}
+                  onClick={() => setView('split')}
+                />
+              ) : (
+                insertSource('small')
+              )}
               <RibbonButton
                 icon={TextSearch}
                 label="Search files"
@@ -1227,13 +1493,15 @@ export function Workspace() {
               />
             </RibbonStack>
           </RibbonGroup>
-          <RibbonGroup label="Build">
-            {buildTiles}
-            <RibbonStack>
-              {consoleButton('small')}
-              {problemsButton('small')}
-            </RibbonStack>
-          </RibbonGroup>
+          {view !== 'preview' && (
+            <RibbonGroup label="Build">
+              {buildTiles}
+              <RibbonStack>
+                {consoleButton('small')}
+                {problemsButton('small')}
+              </RibbonStack>
+            </RibbonGroup>
+          )}
           <RibbonGroup label="Assistant">
             <RibbonButton
               size="large"
@@ -1402,6 +1670,24 @@ export function Workspace() {
           <RibbonGroup label="Show">
             <RibbonButton
               size="large"
+              icon={PanelLeft}
+              label="Slides"
+              name="Slide panel"
+              tip={navigatorOpen ? 'Hide slide panel' : 'Show slide panel'}
+              aria-pressed={navigatorOpen}
+              onClick={toggleNavigator}
+            />
+            <RibbonButton
+              size="large"
+              icon={PanelRight}
+              label="Properties"
+              name="Slide properties"
+              tip="Show or hide slide properties"
+              aria-pressed={view === 'preview' && inspectorOpen}
+              onClick={toggleInspector}
+            />
+            <RibbonButton
+              size="large"
               icon={StickyNote}
               label="Notes"
               name="Speaker notes"
@@ -1532,18 +1818,42 @@ export function Workspace() {
               <Save size={16} aria-hidden="true" />
             </IconButton>
             <IconButton
-              label="Undo source edit"
-              title={`Undo source edit (${modKey}+Z)`}
-              disabled={!edits.undo}
-              onClick={() => sourceEditor.current?.undo()}
+              label={
+                !edits.undo && undoLabel
+                  ? `Undo: ${undoLabel}`
+                  : 'Undo source edit'
+              }
+              title={
+                !edits.undo && undoLabel
+                  ? `Undo: ${undoLabel} (${shortcutFor('edit.undo')})`
+                  : `Undo source edit (${modKey}+Z)`
+              }
+              disabled={!edits.undo && !undoLabel}
+              onClick={() =>
+                edits.undo
+                  ? sourceEditor.current?.undo()
+                  : void source.stepSlides('undo')
+              }
             >
               <Undo2 size={16} aria-hidden="true" />
             </IconButton>
             <IconButton
-              label="Redo source edit"
-              title={`Redo source edit (${modKey}+Y)`}
-              disabled={!edits.redo}
-              onClick={() => sourceEditor.current?.redo()}
+              label={
+                !edits.redo && redoLabel
+                  ? `Redo: ${redoLabel}`
+                  : 'Redo source edit'
+              }
+              title={
+                !edits.redo && redoLabel
+                  ? `Redo: ${redoLabel} (${shortcutFor('edit.redo')})`
+                  : `Redo source edit (${modKey}+Y)`
+              }
+              disabled={!edits.redo && !redoLabel}
+              onClick={() =>
+                edits.redo
+                  ? sourceEditor.current?.redo()
+                  : void source.stepSlides('redo')
+              }
             >
               <Redo2 size={16} aria-hidden="true" />
             </IconButton>
@@ -1682,23 +1992,46 @@ export function Workspace() {
               ) : (
                 <SplitPane
                   key={view}
-                  storageId="slideforge.layout.panes"
-                  left={
-                    <SourceExplorer
-                      creating={creating}
-                      onCreateChange={setCreating}
-                      deleting={deleting}
-                      onDeleteChange={setDeleting}
-                      creatingSection={creatingSection}
-                      onCreateSectionChange={setCreatingSection}
-                      onBuildSlide={
-                        busy || buildUnavailable ? undefined : build
-                      }
-                    />
+                  storageId={
+                    view === 'preview'
+                      ? 'slideforge.layout.simple'
+                      : 'slideforge.layout.panes'
                   }
+                  inspector={view === 'preview'}
+                  left={navigatorOpen ? explorer : undefined}
                   middle={slideVisible ? preview : editor}
-                  right={view === 'split' ? editor : undefined}
+                  right={
+                    view === 'split' ? (
+                      editor
+                    ) : view === 'preview' && inspectorOpen ? (
+                      <SlideInspector
+                        slide={selected}
+                        selectedCount={
+                          selectedSlides(selectionIds, selectedId).length
+                        }
+                        canMoveUp={canMove(-1)}
+                        canMoveDown={canMove(1)}
+                        onUpdate={(patch) => {
+                          if (selectedId)
+                            void source.updateSlide(selectedId, patch)
+                        }}
+                        onChangeLayout={() => setChangingLayout(true)}
+                        onDuplicate={() =>
+                          void source.duplicateSlides(selectedSlides())
+                        }
+                        onDelete={() => setDeleting(selected ?? null)}
+                        onMove={(delta) =>
+                          void source.moveSlides(selectedSlides(), delta)
+                        }
+                        onEditSource={() => setView('split')}
+                      />
+                    ) : undefined
+                  }
                 />
+              )}
+              {!navigatorOpen && !loading && (
+                // Stays mounted so its slide dialogs still open.
+                <div className="navigator-offstage">{explorer}</div>
               )}
             </main>
             {aiOpen && !loading && project && <AiPanel slide={selected} />}
@@ -1735,6 +2068,20 @@ export function Workspace() {
           </>
         )}
       </Group>
+      <BuildStatus
+        epoch={projectEpoch}
+        jobs={jobs}
+        onSucceeded={hideConsole}
+        onFailed={showFailure}
+        onCancel={cancelJob}
+        onShowLog={() => showConsole('log')}
+      />
+      <BuildEstimateDialog
+        epoch={projectEpoch}
+        loaded={!!project && !loading}
+        busy={busy || buildUnavailable}
+        onBuild={() => build(null, true)}
+      />
       <StatusBar
         slideNumber={selectedIndex + 1}
         slideCount={slideCount}
@@ -1764,6 +2111,11 @@ export function Workspace() {
       />
       {notice && <Toast message={notice} />}
       <CommandSurface
+        slides={project?.slides}
+        onSelectSlide={(id) => {
+          clearSelection()
+          source.selectSlide(id)
+        }}
         actions={{
           buildSlide: canBuildSlide ? () => build(selectedId) : undefined,
           buildSlideBlocker: blocker ?? undefined,
@@ -1834,9 +2186,39 @@ export function Workspace() {
               )
           }}
         >
-          <SlideLayoutSelect />
+          <SlideLayoutGallery
+            legend="Snippet"
+            initial="title-content"
+            omit={['blank']}
+            autoFocus
+          />
           <Button tone="primary" type="submit" disabled={!canInsertSnippet}>
             Insert
+          </Button>
+        </form>
+      </Dialog>
+      <Dialog
+        open={changingLayout}
+        title="Change layout"
+        onClose={() => setChangingLayout(false)}
+      >
+        <form
+          className="source-form"
+          onSubmit={(event) => {
+            event.preventDefault()
+            const layout = new FormData(event.currentTarget).get('layout')
+            setChangingLayout(false)
+            if (isSlideLayout(layout))
+              void source.changeLayout(selectedSlides(), layout)
+          }}
+        >
+          <SlideLayoutGallery autoFocus />
+          <p>
+            Replaces the source of each selected text slide with the layout
+            template. Undo restores it while the project stays open.
+          </p>
+          <Button tone="primary" type="submit">
+            Apply layout
           </Button>
         </form>
       </Dialog>

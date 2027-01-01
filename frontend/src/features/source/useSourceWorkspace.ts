@@ -5,6 +5,7 @@ import { api, apiMode, ApiClientError } from '../../api'
 import type {
   ApiEvent,
   FileNode,
+  SlideDepth,
   SlideId,
   SlideLayout,
   SlideSummary,
@@ -16,7 +17,15 @@ import type {
 import { createVideoPoster } from '../../api/videoAsset'
 import { useWorkspaceStore } from '../../store/workspace'
 import { deckEngine, ENGINES } from '../engines'
-import { movedOrder } from './slideOrder'
+import { layoutSource } from '../../../../backend/src/engines/layouts'
+import { deckOrder, movedOrder, movedTogether, placedOrder } from './slideOrder'
+import {
+  asOneChange,
+  clearSlideHistory,
+  recordChange,
+  stepHistory,
+} from './slideHistory'
+import { selectedSlides, select, useSelection } from './selection'
 
 export interface SourceBuffer {
   path: string
@@ -460,6 +469,7 @@ useWorkspaceStore.subscribe((next, previous) => {
   )
     return
   projectGeneration++
+  clearSlideHistory()
   useSourceStore.setState({
     buffers: {},
     externalChanges: {},
@@ -501,6 +511,27 @@ function onEvent(event: ApiEvent) {
     void store.checkExternalChanges([event.data.path])
   }
 }
+
+/** Saves a slide's open edits, so that undo can bring them back, then deletes it. */
+async function removeSlide(id: SlideId) {
+  const { openPaths, save, closeFile } = useSourceStore.getState()
+  const paths = openPaths.filter((path) => slidePathId(path) === id)
+  for (const path of paths) await save(path)
+  await flushNotes()
+  await api.deleteSlide(id)
+  paths.forEach(closeFile)
+}
+
+const recordCreated = (label: string, id: SlideId) =>
+  recordChange({
+    label,
+    undo: () => removeSlide(id),
+    redo: () => api.restoreSlide(id),
+  })
+
+type Order = ReturnType<typeof deckOrder>
+const applyOrder = (order: Order) =>
+  api.reorderSlides(order.slides, order.sections)
 
 export function useSourceSession() {
   const projectEpoch = useWorkspaceStore((s) => s.projectEpoch)
@@ -576,7 +607,10 @@ export function useSourceWorkspace() {
         await refresh()
         return created
       })
-      if (slide) selectSlide(slide.id)
+      if (slide) {
+        recordCreated('Add slide', slide.id)
+        selectSlide(slide.id)
+      }
       return slide
     },
     [refresh, run, selectSlide],
@@ -598,6 +632,7 @@ export function useSourceWorkspace() {
           sectionId,
         })
         await refresh()
+        recordCreated('Import video', slide.id)
         selectSlide(slide.id)
         await useSourceStore.getState().loadTree()
         return slide
@@ -614,23 +649,49 @@ export function useSourceWorkspace() {
         await refresh()
         return copy
       })
-      if (slide) selectSlide(slide.id)
+      if (slide) {
+        recordCreated('Duplicate slide', slide.id)
+        selectSlide(slide.id)
+      }
       return slide
     },
     [refresh, run, selectSlide],
   )
 
+  const duplicateSlides = useCallback(
+    async (ids: SlideId[]) => {
+      const copies: SlideId[] = []
+      await asOneChange('Duplicate slides', async () => {
+        for (const id of ids) {
+          const copy = await duplicateSlide(id)
+          if (!copy) break
+          copies.push(copy.id)
+        }
+      })
+      if (copies.length > 1) select(copies, copies.at(-1)!, copies[0])
+    },
+    [duplicateSlide],
+  )
+
   const deleteSlide = useCallback(
     async (id: SlideId) => {
-      const list = useWorkspaceStore.getState().project?.slides ?? []
+      const project = useWorkspaceStore.getState().project
+      const list = project?.slides ?? []
       const index = list.findIndex((slide) => slide.id === id)
       const neighbour = list[index + 1] ?? list[index - 1]
       await run(async () => {
-        await api.deleteSlide(id)
-        const store = useSourceStore.getState()
-        store.openPaths
-          .filter((path) => slidePathId(path) === id)
-          .forEach((path) => store.closeFile(path))
+        await removeSlide(id)
+        if (project) {
+          const before = deckOrder(project)
+          recordChange({
+            label: 'Delete slide',
+            undo: async () => {
+              await api.restoreSlide(id)
+              await applyOrder(before)
+            },
+            redo: () => removeSlide(id),
+          })
+        }
         await refresh()
       })
       if (useWorkspaceStore.getState().selectedId === id && neighbour) {
@@ -638,6 +699,14 @@ export function useSourceWorkspace() {
       }
     },
     [refresh, run, selectSlide],
+  )
+
+  const deleteSlides = useCallback(
+    (ids: SlideId[]) =>
+      asOneChange('Delete slides', async () => {
+        for (const id of ids) await deleteSlide(id)
+      }),
+    [deleteSlide],
   )
 
   const reorderSlides = useCallback(
@@ -668,6 +737,16 @@ export function useSourceWorkspace() {
         return true
       })
       if (!ok) useWorkspaceStore.setState({ project: previous })
+      else if (previous) {
+        const before = deckOrder(previous)
+        const after = { slides: ids, sections: memberships ?? before.sections }
+        if (JSON.stringify(before) !== JSON.stringify(after))
+          recordChange({
+            label: 'Move slides',
+            undo: () => applyOrder(before),
+            redo: () => applyOrder(after),
+          })
+      }
     },
     [run],
   )
@@ -681,6 +760,140 @@ export function useSourceWorkspace() {
         : Promise.resolve()
     },
     [reorderSlides],
+  )
+
+  const moveSlides = useCallback(
+    (ids: SlideId[], delta: -1 | 1) => {
+      const { project } = useWorkspaceStore.getState()
+      const order = project && movedTogether(project, ids, delta)
+      return order
+        ? reorderSlides(order.slides, order.sections)
+        : Promise.resolve()
+    },
+    [reorderSlides],
+  )
+
+  const placeSlides = useCallback(
+    (ids: SlideId[], targetId: SlideId, where: 'before' | 'after') => {
+      const { project } = useWorkspaceStore.getState()
+      const order = project && placedOrder(project, ids, targetId, where)
+      return order
+        ? reorderSlides(order.slides, order.sections)
+        : Promise.resolve()
+    },
+    [reorderSlides],
+  )
+
+  /** Copies (or, after a cut, moves) the clipboard slides after the selection. */
+  const pasteSlides = useCallback(async () => {
+    const { clipboard } = useSelection.getState()
+    const deck = useWorkspaceStore.getState().project?.slides ?? []
+    const ids = clipboard
+      ? deck.map((slide) => slide.id).filter((id) => clipboard.ids.includes(id))
+      : []
+    const target = selectedSlides().at(-1)
+    if (!clipboard || !ids.length || !target) return
+    await asOneChange('Paste slides', async () => {
+      if (clipboard.cut) {
+        if (ids.includes(target)) return
+        await placeSlides(ids, target, 'after')
+        useSelection.setState({ clipboard: null })
+        select(ids, ids.at(-1)!, ids[0])
+        return
+      }
+      const copies: SlideId[] = []
+      for (const id of ids) {
+        const copy = await duplicateSlide(id)
+        if (!copy) break
+        copies.push(copy.id)
+      }
+      if (!copies.length) return
+      await placeSlides(copies, target, 'after')
+      select(copies, copies.at(-1)!, copies[0])
+    })
+  }, [duplicateSlide, placeSlides])
+
+  /** Replaces the source of the given text slides with a layout template. */
+  const changeLayout = useCallback(
+    (ids: SlideId[], layout: SlideLayout) =>
+      asOneChange('Change layout', () =>
+        run(async () => {
+          const project = useWorkspaceStore.getState().project
+          const engine = deckEngine(project?.manifest)
+          // Refuses, rather than overwrite edits made since `from` was written.
+          const replace = async (path: string, from: string, to: string) => {
+            const buffer = useSourceStore.getState().buffers[path]
+            const file = await api.readFile(path)
+            if (
+              file.content !== from ||
+              (buffer && buffer.content !== buffer.saved)
+            )
+              throw new Error(
+                `${path} was edited after the layout change, so it was left as it is.`,
+              )
+            const { expectedHash } = file
+            await api.writeFile({ path, content: to, expectedHash })
+            await useSourceStore.getState().checkExternalChanges([path])
+          }
+          for (const slide of project?.slides ?? []) {
+            if (slide.type !== 'text' || !ids.includes(slide.id)) continue
+            const path = primaryFile(slide)
+            const buffer = useSourceStore.getState().buffers[path]
+            if (buffer && buffer.content !== buffer.saved)
+              await useSourceStore.getState().save(path)
+            const before = (await api.readFile(path)).content
+            const after = layoutSource(engine, layout, slide.title)
+            await replace(path, before, after)
+            recordChange({
+              label: 'Change layout',
+              undo: () => replace(path, after, before),
+              redo: () => replace(path, before, after),
+            })
+          }
+          await refresh()
+          return true
+        }),
+      ),
+    [refresh, run],
+  )
+
+  const updateSlide = useCallback(
+    (id: SlideId, patch: { title?: string; depth?: SlideDepth }) =>
+      run(async () => {
+        const slide = useWorkspaceStore
+          .getState()
+          .project?.slides.find((item) => item.id === id)
+        if (!slide) return false
+        const before = { title: slide.title, depth: slide.depth }
+        const apply = () => api.updateSlide(id, patch)
+        await apply()
+        recordChange({
+          label: 'Edit slide details',
+          undo: () => api.updateSlide(id, before),
+          redo: apply,
+        })
+        await refresh()
+        return true
+      }),
+    [refresh, run],
+  )
+
+  const stepSlides = useCallback(
+    (direction: 'undo' | 'redo') =>
+      stepHistory(direction, async (operation) => {
+        // One `run`, as a second one would clear the error of a failed step.
+        const ok = await run(async () => {
+          try {
+            await flushNotes()
+            await operation()
+          } finally {
+            await refresh()
+          }
+          return true
+        })
+        return !!ok
+      }),
+    [refresh, run],
   )
 
   const createSection = useCallback(
@@ -768,8 +981,16 @@ export function useSourceWorkspace() {
     createSlide,
     importVideo,
     duplicateSlide,
+    duplicateSlides,
     deleteSlide,
+    deleteSlides,
     moveSlide,
+    moveSlides,
+    placeSlides,
+    pasteSlides,
+    changeLayout,
+    updateSlide,
+    stepSlides,
     reorderSlides,
     createSection,
     updateSection,

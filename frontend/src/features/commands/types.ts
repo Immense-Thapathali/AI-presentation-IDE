@@ -8,6 +8,8 @@ export interface UiSettings {
   view: ViewPreset
   consoleOpen: boolean
   notesOpen: boolean
+  navigatorOpen: boolean
+  inspectorOpen: boolean
   ribbonCollapsed: boolean
 }
 

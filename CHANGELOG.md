@@ -3,9 +3,26 @@
 ## Unreleased
 
 - Add optional deck-wide slide numbers (position, start number, unnumbered title
-  slide), shown in the preview, slide show and exported PDF.
+  slide), shown in the preview, slide show and exported PDF. They can also be
+  switched on and off from the command palette.
 - Add PDF export options: all, selected or custom slide ranges, video frames on
   or off, slide numbers on or off, and A4 or Letter pages.
+- Keep the build console closed during successful builds, show "Build done", and
+  open it on failure.
+- Estimate build time and count slides and videos before building a received
+  `.pos` deck, with a warning for unusually large work.
+- Build received decks one slide at a time with progress, and render projects
+  created on this computer concurrently.
+- Layouts are picked from a visual gallery, with new Blank, Title, Image and
+  text and Full image layouts. The ribbon is one compact row, build tools join
+  Home only while source is shown, and the slide list and properties can be
+  hidden.
+- All shortcuts now come from one registry with a searchable, customisable
+  reference. Adds slide multi-selection, copy/cut/paste, slide undo/redo,
+  change layout, go to slide by title and text formatting keys. Ctrl/⌘+P now
+  opens the slide switcher in the workspace.
+- A new user starts in a simple editor with a slide inspector; the source editor
+  and build console are hidden until asked for.
 - **Changed slide show keys** to match PowerPoint: Space now goes on instead of
   playing the video (use K), N is next (notes moved to S), P is previous (pen
   moved to Ctrl/⌘+P). Add arrows up/down, Enter, Backspace, slide number +

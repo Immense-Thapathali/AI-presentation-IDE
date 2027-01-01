@@ -17,6 +17,7 @@ export interface JobExecutionContext {
   setProgress(progress: number): void;
   log(stream: JobLogStream, line: string): void;
   setCurrentSlide?(slideId: string | null): void;
+  setBuildProgress?(progress: Required<Pick<Job, 'slidesDone' | 'slidesTotal' | 'remainingSeconds'>>): void;
 }
 
 export interface JobLogEntry {
@@ -205,6 +206,10 @@ export class JobQueue {
         task.job.currentSlideId = slideId;
         this.publishUpdated(task.job);
       },
+      setBuildProgress: (progress) => {
+        Object.assign(task.job, progress);
+        this.publishUpdated(task.job);
+      },
     };
 
     let status: JobStatus = 'succeeded';
@@ -225,6 +230,7 @@ export class JobQueue {
     task.job.status = status;
     task.job.finishedAt = new Date().toISOString();
     if (status === 'succeeded') task.job.progress = 1;
+    if (task.job.remainingSeconds !== undefined) task.job.remainingSeconds = 0;
     this.publishUpdated(task.job);
   }
 

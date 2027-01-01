@@ -5,6 +5,7 @@ import { navigate } from '../../routing'
 import { useWorkspaceStore } from '../../store/workspace'
 import { flushNotes, hasPendingNotes } from '../notes/notesStore'
 import { isDirty, useSourceStore } from '../source/useSourceWorkspace'
+import { useCommands } from '../keyboard/manager'
 
 interface NativeDocuments {
   open(): Promise<string | null>
@@ -240,27 +241,25 @@ export function useDocumentSession() {
         event.returnValue = ''
       }
     }
-    const shortcut = (event: KeyboardEvent) => {
-      if (
-        window.location.pathname !== '/workspace' ||
-        event.repeat ||
-        event.altKey ||
-        !(event.metaKey || event.ctrlKey) ||
-        event.key.toLowerCase() !== 's' ||
-        !(event.shiftKey || useDocumentStore.getState().info?.path)
-      )
-        return
-      event.preventDefault()
-      event.stopPropagation()
-      saveDocument(event.shiftKey)
-    }
     window.addEventListener('beforeunload', warn)
-    window.addEventListener('keydown', shortcut, true)
     return () => {
       stopOpen?.()
       stopSave?.()
       window.removeEventListener('beforeunload', warn)
-      window.removeEventListener('keydown', shortcut, true)
     }
   }, [])
+
+  const inWorkspace = () =>
+    apiMode === 'live' && window.location.pathname === '/workspace'
+  useCommands({
+    'file.save': {
+      enabled: inWorkspace,
+      // Without a package yet, the editor saves its source file instead.
+      run: () => {
+        if (!useDocumentStore.getState().info?.path) return false
+        saveDocument()
+      },
+    },
+    'file.saveAs': { enabled: inWorkspace, run: () => void saveDocument(true) },
+  })
 }

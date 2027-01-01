@@ -973,6 +973,16 @@ test('project, file, and slide routes preserve the contract shapes and reject tr
   assert.equal(removed.statusCode, 204);
   const manifest = JSON.parse(await readFile(path.join(directory, 'lecture', 'slideforge.json'), 'utf8'));
   assert.deepEqual(manifest.slides, ['001-changing-flux', '003-changing-flux-copy']);
+
+  const restored = await app.inject({ method: 'POST', url: '/api/slides/002-summary/restore' });
+  assert.equal(restored.statusCode, 201, restored.body);
+  const after = JSON.parse(await readFile(path.join(directory, 'lecture', 'slideforge.json'), 'utf8'));
+  assert.equal(after.slides.length, 3);
+  assert.ok(after.slides.includes('002-summary'));
+  assert.equal(
+    (await app.inject({ method: 'POST', url: '/api/slides/002-summary/restore' })).statusCode,
+    404,
+  );
 });
 
 test('build, job, and diagnostic routes return their contract shapes', async (t) => {

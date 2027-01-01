@@ -38,16 +38,52 @@ function slugify(title: string): string {
   return slug || 'slide';
 }
 
-function makeId(manifest: ProjectManifest, title: string): string {
-  const prefix = manifest.slides.reduce((max, id) => {
+function makeId(manifest: ProjectManifest, title: string, reserved: Iterable<string>): string {
+  // Ids of deleted slides stay reserved so that undoing the delete cannot collide.
+  const taken = [...manifest.slides, ...reserved];
+  const prefix = taken.reduce((max, id) => {
     const value = Number(id.match(/^([0-9]+)-/)?.[1]);
     return Number.isInteger(value) ? Math.max(max, value) : max;
   }, 0) + 1;
   const base = `${String(prefix).padStart(3, '0')}-${slugify(title)}`;
-  if (!manifest.slides.includes(base)) return base;
+  if (!taken.includes(base)) return base;
   let suffix = 2;
-  while (manifest.slides.includes(`${base}-${suffix}`)) suffix++;
+  while (taken.includes(`${base}-${suffix}`)) suffix++;
   return `${base}-${suffix}`;
+}
+
+interface DeletedSlide {
+  files: Array<{ path: string; bytes: Uint8Array }>;
+  manifest: ProjectManifest;
+}
+
+const MAX_RESTORABLE_SLIDES = 50;
+const MAX_RESTORABLE_BYTES = 32 * 1024 * 1024;
+
+/** Puts a deleted slide back after its closest former predecessor that is still there. */
+function reinsert(current: ProjectManifest, before: ProjectManifest, id: string): ProjectManifest {
+  const sections = current.sections?.map((section) => ({ ...section, slides: [...section.slides] }));
+  const formerSection = before.sections?.find((section) => section.slides.includes(id));
+  const target = sections?.find((section) => section.id === formerSection?.id);
+  const place = (list: string[], former: readonly string[]) => {
+    const previous = former
+      .slice(0, former.indexOf(id))
+      .reverse()
+      .find((entry) => list.includes(entry));
+    list.splice(previous ? list.indexOf(previous) + 1 : 0, 0, id);
+  };
+  const slides = [...current.slides];
+  if (target && formerSection) {
+    place(target.slides, formerSection.slides);
+    slides.push(id);
+  } else {
+    place(slides, before.slides);
+  }
+  return {
+    ...current,
+    slides: sections?.length ? canonicalSlideOrder(slides, sections) : slides,
+    ...(sections === undefined ? {} : { sections }),
+  };
 }
 
 function createMetadata(
@@ -145,6 +181,9 @@ export class SlideService {
     private readonly store: ProjectStore,
   ) {}
 
+  /** Source files of recently deleted slides, kept in memory for undo. */
+  private readonly deleted = new Map<string, DeletedSlide>();
+
   // Each mutator reads and rewrites project metadata, so concurrent calls take turns.
   private exclusive<A extends unknown[], R>(action: (...args: A) => Promise<R>): (...args: A) => Promise<R> {
     return (...args) => withProjectLock(this.store, () => action.apply(this, args));
@@ -155,6 +194,7 @@ export class SlideService {
   readonly patch = this.exclusive(this.patchUnlocked);
   readonly markVideoVerified = this.exclusive(this.markVideoVerifiedUnlocked);
   readonly delete = this.exclusive(this.deleteUnlocked);
+  readonly restore = this.exclusive(this.restoreUnlocked);
   readonly reorder = this.exclusive(this.reorderUnlocked);
   readonly createSection = this.exclusive(this.createSectionUnlocked);
   readonly updateSection = this.exclusive(this.updateSectionUnlocked);
@@ -201,7 +241,7 @@ export class SlideService {
       }
     }
     const manifest = await this.project.readManifest();
-    const id = makeId(manifest, cleanTitle);
+    const id = makeId(manifest, cleanTitle, this.deleted.keys());
     const engine = getEngine(deckEngine(manifest));
     if (type === 'interactive' && imported) {
       throw new ProjectError('INVALID_SLIDE', 'Imported video assets cannot be attached to an interactive slide.');
@@ -287,7 +327,7 @@ export class SlideService {
   private async duplicateUnlocked(id: string): Promise<SlideSummary> {
     const source = await this.project.readSlide(id);
     const manifest = await this.project.readManifest();
-    const newId = makeId(manifest, `${source.title} copy`);
+    const newId = makeId(manifest, `${source.title} copy`, this.deleted.keys());
     const directory = `slides/${newId}`;
     const metadata: SlideMetadata = source.type === 'video' && !isImportedVideoSlide(source)
       ? { ...source, id: newId, title: `${source.title} (copy)`, verified: false }
@@ -449,6 +489,7 @@ export class SlideService {
         slides: sections?.length ? canonicalSlideOrder(slides, sections) : slides,
         sections: sections ?? [],
       };
+    const snapshot = await this.snapshot(safeId);
     await this.project.saveManifest(next);
     try {
       await this.store.removeDirectory(`slides/${safeId}`);
@@ -463,6 +504,43 @@ export class SlideService {
       }
       throw deleteError;
     }
+    this.deleted.delete(safeId);
+    if (snapshot) this.deleted.set(safeId, { files: snapshot, manifest });
+    if (this.deleted.size > MAX_RESTORABLE_SLIDES) {
+      this.deleted.delete(this.deleted.keys().next().value!);
+    }
+  }
+
+  /** Source files of a slide without build output, or null when too large to keep. */
+  private async snapshot(id: string): Promise<DeletedSlide['files'] | null> {
+    const files: DeletedSlide['files'] = [];
+    let total = 0;
+    for (const relativePath of await this.store.listFiles(`slides/${id}`)) {
+      if (relativePath.startsWith('build/')) continue;
+      const path = `slides/${id}/${normalizeProjectPath(relativePath)}`;
+      total += await this.store.fileSize(path);
+      if (total > MAX_RESTORABLE_BYTES) return null;
+      files.push({ path, bytes: await this.store.readBinary(path) });
+    }
+    return files;
+  }
+
+  private async restoreUnlocked(id: string): Promise<SlideSummary> {
+    const safeId = validateSlideId(id);
+    const entry = this.deleted.get(safeId);
+    if (!entry) {
+      throw new ProjectError('SLIDE_NOT_FOUND', `Deleted slide ${safeId} can no longer be restored.`);
+    }
+    const manifest = await this.project.readManifest();
+    if (manifest.slides.includes(safeId) || (await this.store.exists(`slides/${safeId}`))) {
+      throw new ProjectError('SLIDE_ALREADY_EXISTS', `Slide directory already exists: ${safeId}`);
+    }
+    for (const file of entry.files) {
+      await this.store.writeBinaryAtomic(file.path, file.bytes, { createOnly: true });
+    }
+    await this.project.saveManifest(reinsert(manifest, entry.manifest, safeId));
+    this.deleted.delete(safeId);
+    return summary(await this.project.readSlide(safeId));
   }
 
   private async reorderUnlocked(

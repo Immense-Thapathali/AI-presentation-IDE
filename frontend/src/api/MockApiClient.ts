@@ -37,6 +37,7 @@ import type {
   AiUndoResult,
   ApiEvent,
   BuildMetadata,
+  BuildEstimate,
   CreateSlideRequest,
   DeckEngine,
   DeckSection,
@@ -191,6 +192,17 @@ let assets = new Map<string, File>()
 let sections: DeckSection[] = []
 let videoAutoplay = false
 let slideNumberSettings: ProjectManifest['settings']['slideNumbers']
+/** Deleted slides that can still be restored, like the backend. */
+const deleted = new Map<
+  SlideId,
+  {
+    slide: SlideSummary
+    order: SlideId[]
+    section?: SectionId
+    files: [string, string][]
+    assets: [string, File][]
+  }
+>()
 const projects = new Map<
   string,
   {
@@ -341,10 +353,10 @@ const slugify = (title: string) =>
     .replace(/^-|-$/g, '')
     .slice(0, 40) || 'slide'
 const nextId = (title: string) => {
-  const highest = slides.reduce(
-    (max, slide) => Math.max(max, Number(slide.id.split('-')[0])),
-    0,
-  )
+  const highest = [
+    ...slides.map((slide) => slide.id),
+    ...deleted.keys(),
+  ].reduce((max, id) => Math.max(max, Number(id.split('-')[0])), 0)
   return `${String(highest + 1).padStart(3, '0')}-${slugify(title)}`
 }
 const nextSectionId = () => {
@@ -511,6 +523,7 @@ export class MockApiClient implements ApiClient {
     if (!path) throw apiError('VALIDATION_ERROR', 'Project path is required.')
     if (path === projectPath) return snapshot()
     saveProject()
+    deleted.clear()
     const saved = projects.get(path)
     projectPath = path
     projectEngine = saved?.engine ?? 'beamer'
@@ -541,6 +554,7 @@ export class MockApiClient implements ApiClient {
       )
     }
     saveProject()
+    deleted.clear()
     projectPath = path
     projectTitle = title
     projectEngine = request.engine ?? 'beamer'
@@ -926,7 +940,16 @@ export class MockApiClient implements ApiClient {
   }
 
   async deleteSlide(id: SlideId): Promise<void> {
-    find(id)
+    const slide = find(id)
+    deleted.set(id, {
+      slide,
+      order: slides.map((item) => item.id),
+      section: sections.find((section) => section.slides.includes(id))?.id,
+      files: Object.entries(files).filter(([path]) =>
+        path.startsWith(directory(id)),
+      ),
+      assets: [...assets].filter(([path]) => path.startsWith(directory(id))),
+    })
     slides = slides.filter((item) => item.id !== id)
     sections = sections.map((section) => ({
       ...section,
@@ -938,6 +961,41 @@ export class MockApiClient implements ApiClient {
     qualities.delete(id)
     delete diagnostics[id]
     reloaded()
+  }
+
+  async restoreSlide(id: SlideId): Promise<SlideSummary> {
+    const entry = deleted.get(id)
+    if (!entry) {
+      throw apiError(
+        'SLIDE_NOT_FOUND',
+        `Deleted slide ${id} can no longer be restored.`,
+      )
+    }
+    const slide = { ...entry.slide, status: 'never-built' as const }
+    const before = entry.order.slice(0, entry.order.indexOf(id)).reverse()
+    const previous = before.find((other) =>
+      slides.some((item) => item.id === other),
+    )
+    slides.splice(
+      previous ? slides.findIndex((item) => item.id === previous) + 1 : 0,
+      0,
+      slide,
+    )
+    const section = sections.find((item) => item.id === entry.section)
+    if (section) {
+      const anchor = before.find((other) => section.slides.includes(other))
+      section.slides.splice(
+        anchor ? section.slides.indexOf(anchor) + 1 : 0,
+        0,
+        id,
+      )
+    }
+    if (sections.length) slides = canonicalSlideOrder()
+    for (const [path, content] of entry.files) files[path] = content
+    for (const [path, file] of entry.assets) assets.set(path, file)
+    deleted.delete(id)
+    reloaded()
+    return slide
   }
 
   async reorderSlides(
@@ -1135,6 +1193,35 @@ export class MockApiClient implements ApiClient {
 
   async buildAll(): Promise<Job> {
     return runJob('build-all', null)
+  }
+
+  async buildEstimate(): Promise<BuildEstimate> {
+    const count = (type: string) =>
+      slides.filter((item) => item.type === type).length
+    const buildable = slides.filter((item) => !buildBlocker(item))
+    const pending = buildable.filter((item) => item.status !== 'ready')
+    const videos = pending.filter((item) => item.type === 'video').length
+    return {
+      builderMode: 'mock',
+      scheduling: 'concurrent',
+      fromPackage: false,
+      trusted: true,
+      slides: {
+        total: slides.length,
+        text: count('text'),
+        video: count('video'),
+        importedVideo: 0,
+        interactive: count('interactive'),
+      },
+      toBuild: { text: pending.length - videos, video: videos },
+      upToDate: buildable.length - pending.length,
+      estimatedSeconds: pending.length,
+      confidence: 'low',
+      heavy: false,
+      warnings: [],
+      concurrency: { text: 4, video: 1 },
+      machine: { cores: 4, memoryGb: 8 },
+    }
   }
 
   async renderVideo(id: SlideId, quality: VideoQuality): Promise<Job> {
@@ -1450,5 +1537,6 @@ export const mockControls = {
     videoAutoplay = false
     slideNumberSettings = undefined
     listeners.clear()
+    deleted.clear()
   },
 }
