@@ -243,3 +243,17 @@ test('exports every selected slide', async ({ page }) => {
   await dialog.getByRole('button', { name: 'Export PDF' }).click()
   await expect(dialog.getByText(/Mock handout ready/)).toBeVisible()
 })
+
+test('refuses to export while slide text cannot be saved', async ({ page }) => {
+  await openWorkspace(page)
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  await inspector.getByRole('button', { name: 'Add bullets' }).click()
+  await inspector.getByRole('textbox', { name: 'Bullet 1' }).fill('')
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Export PDF' })
+  await dialog.getByRole('button', { name: 'Export PDF' }).click()
+  await expect(
+    dialog.getByText(/Some slide text could not be saved/),
+  ).toBeVisible()
+  await expect(dialog.getByText(/Mock handout ready/)).toHaveCount(0)
+})

@@ -135,6 +135,7 @@ export function isTypstMarkup(text: string) {
       if (
         text[i] === ']' ||
         (text.startsWith('//', i) && text[i - 1] !== ':') ||
+        text.startsWith('/*', i) ||
         (text[i] === '\\' && i === text.length - 1)
       )
         return false

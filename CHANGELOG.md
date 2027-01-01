@@ -1,7 +1,11 @@
 # Changelog
 
-## Unreleased
+## 0.4.0-alpha.1
 
+- Exported and full-deck PDFs have bookmarks: one per slide, grouped by section.
+- Fix mock builds failing on slide titles with Greek, Devanagari, arrows or other
+  characters outside the standard PDF fonts.
+- PDF export includes slide text that is still being typed.
 - Edit slide text without touching source: headings, paragraphs, bullets and
   captions have fields beside the slide, with bold, italic, underline, size,
   colour and alignment, for Beamer and Typst. Formulas, code and unrecognised

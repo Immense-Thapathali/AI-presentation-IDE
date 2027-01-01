@@ -12,6 +12,7 @@ import {
   removeTemporaryDirectory,
   writeTemporaryFile,
 } from '../core/node-file-system.js';
+import { fitText } from '../core/fit-text.js';
 import type { SlideEngine } from '../engines/types.js';
 
 export interface BuildMetadata {
@@ -51,7 +52,7 @@ export class MockBuilder {
         font,
         color: rgb(0.78, 0.19, 0.16),
       });
-      page.drawText(slide.title, {
+      page.drawText(fitText(slide.title, font, 30, 1280 - 2 * 72), {
         x: 72,
         y: 610,
         size: 30,

@@ -446,15 +446,18 @@ export class BuildService {
     const numbering = manifest.settings.slideNumbers;
     const numbers = slideNumbers(manifest.slides, options.slideNumbers === false ? undefined : numbering);
     for (const slide of slides) {
-      const number = numbers.get(slide.id);
+      const common = {
+        slideId: slide.id,
+        title: slide.title,
+        section: manifest.sections?.find((section) => section.slides.includes(slide.id)),
+        number: numbers.get(slide.id),
+      };
       if (slide.type === 'text') {
-        entries.push({ kind: 'pdf', slideId: slide.id, number, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
+        entries.push({ ...common, kind: 'pdf', bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
       } else if (slide.type === 'interactive') {
         entries.push({
+          ...common,
           kind: 'placeholder',
-          slideId: slide.id,
-          number,
-          title: slide.title,
           caption: 'Interactive slide; static fallback shown.',
           poster: await this.store.readBinary(`slides/${slide.id}/${slide.fallback}`),
         });
@@ -464,10 +467,8 @@ export class BuildService {
           : `slides/${slide.id}/build/poster.png`;
         const omitMedia = options.videoSlides === 'text';
         entries.push({
+          ...common,
           kind: 'placeholder',
-          slideId: slide.id,
-          number,
-          title: slide.title,
           caption: slide.caption,
           poster: !omitMedia && await this.store.exists(posterPath) ? await this.store.readBinary(posterPath) : null,
           omitMedia,

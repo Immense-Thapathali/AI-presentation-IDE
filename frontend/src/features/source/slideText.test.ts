@@ -162,7 +162,13 @@ Words with \(x\) inside
     for (const value of ['With $x here', 'a {b $x$', 'a $x$ % c', ''])
       expect(() => editText('beamer', beamer, 1, { value })).toThrow()
     const typst = '== T\n\nWith $x$ here'
-    for (const value of ['With $x here', 'a] $x$', 'a [b $x$', ''])
+    for (const value of [
+      'With $x here',
+      'a] $x$',
+      'a [b $x$',
+      '$x$ /* c */',
+      '',
+    ])
       expect(() => editText('typst', typst, 1, { value })).toThrow()
     expect(slideText('typst', '== T\n\n#grid([open')).toEqual([])
     expect(slideText('beamer', '\\begin{frame}{T}\nopen')).toEqual([])
