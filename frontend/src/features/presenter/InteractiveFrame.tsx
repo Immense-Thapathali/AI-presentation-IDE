@@ -32,14 +32,19 @@ function messageText(value: unknown) {
 const showKeys = new Set([
   'ArrowLeft',
   'ArrowRight',
+  'ArrowUp',
+  'ArrowDown',
   'PageUp',
   'PageDown',
   'Home',
   'End',
   'Escape',
+  'Enter',
+  'Backspace',
   ' ',
-  ...'gbfntpcl',
-  ...'GBFNTPCL',
+  ...'0123456789.,<>-',
+  ...'bcefgklmnpstw',
+  ...'BCEFGKLMNPSTW',
 ])
 
 /** Replays a shortcut key pressed inside the sandboxed frame on this window. */

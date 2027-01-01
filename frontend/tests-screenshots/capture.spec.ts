@@ -75,16 +75,19 @@ test('capture the current app over the live API', async ({
   await expect(
     page.getByText('Live API · mock builder', { exact: true }),
   ).toBeVisible()
-  await expect(page.locator('.cm-content')).toContainText('\\begin{frame}')
   await expect(page.locator('.studio-preview canvas')).toBeVisible()
+  await expect(page.getByRole('region', { name: 'Build console' })).toHaveCount(
+    0,
+  )
   await capture(
     '04-editor-workspace-light.png',
-    'Light workspace with source editor, navigator and saved fixture preview',
+    'Default light workspace: slide thumbnails, preview and slide properties',
   )
   const controls = page.getByRole('navigation', { name: 'Workspace controls' })
+  const view = page.getByRole('radiogroup', { name: 'View preset' })
   await capture(
     '05-command-buttons-toolbar.png',
-    'Command bar: save, build, layouts, panels, export and presentation',
+    'Command bar: save, layouts, slide actions, export and presentation',
     page.locator('.studio-bar'),
   )
 
@@ -111,6 +114,7 @@ test('capture the current app over the live API', async ({
     .getByRole('button', { name: 'AI assistant', exact: true })
     .click()
 
+  await controls.getByRole('tab', { name: 'Build', exact: true }).click()
   const [accepted] = await Promise.all([
     page.waitForResponse(
       (response) =>
@@ -136,9 +140,9 @@ test('capture the current app over the live API', async ({
   expect(jobResponse.ok()).toBeTruthy()
   const job: unknown = await jobResponse.json()
   const consolePanel = page.getByRole('region', { name: 'Build console' })
-  // A successful build hides the console; open it again to show the job.
   await expect(page.getByText('Build done', { exact: true })).toBeVisible()
-  await page.getByRole('button', { name: 'Console', exact: true }).click()
+  await controls.getByRole('button', { name: 'Show jobs' }).click()
+  await controls.getByRole('tab', { name: 'Home', exact: true }).click()
   await consolePanel.getByRole('tab', { name: 'Jobs', exact: true }).click()
   await expect(
     consolePanel.getByText('succeeded', { exact: true }),
@@ -193,6 +197,10 @@ test('capture the current app over the live API', async ({
   await expect(page.getByRole('tree')).toBeVisible()
   await capture('13-files-explorer.png', 'Project files explorer')
   await page.getByRole('tab', { name: 'Slides', exact: true }).click()
+  await controls.getByRole('tab', { name: 'View', exact: true }).click()
+  await controls.getByRole('button', { name: 'Console', exact: true }).click()
+  await controls.getByRole('tab', { name: 'Home', exact: true }).click()
+  await expect(consolePanel).toHaveCount(0)
   await controls.getByRole('button', { name: 'Theme', exact: true }).click()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'graphite')
   await capture('14-editor-workspace-dark.png', 'Editor workspace, dark theme')
@@ -235,19 +243,33 @@ test('capture the current app over the live API', async ({
   ).toBeVisible()
   await capture(
     '18-new-slide-layouts.png',
-    'New text slide dialog and layout choices',
+    'New text slide dialog with the layout gallery',
   )
   await closeDialog()
-  const view = page.getByRole('radiogroup', { name: 'View preset' })
   await view.getByRole('radio', { name: 'Source', exact: true }).check()
+  await expect(page.locator('.cm-content')).toContainText('\\begin{frame}')
   await capture('19-code-only.png', 'Code-only editor layout')
-  await view.getByRole('radio', { name: 'Slide', exact: true }).check()
-  await expect(page.locator('.studio-preview canvas')).toBeVisible()
-  await capture('20-preview-only.png', 'Preview-only layout with mock output')
   await view.getByRole('radio', { name: 'Split', exact: true }).check()
-  await consolePanel
-    .getByRole('tab', { name: 'Toolchain', exact: true })
-    .click()
+  await expect(page.locator('.studio-preview canvas')).toBeVisible()
+  await capture(
+    '23-source-editing.png',
+    'Source editing beside the preview, opened with Edit source',
+  )
+  await view.getByRole('radio', { name: 'Slide', exact: true }).check()
+  await controls.getByRole('tab', { name: 'View', exact: true }).click()
+  const slidePanel = controls.getByRole('button', { name: 'Slide panel' })
+  const properties = controls.getByRole('button', { name: 'Slide properties' })
+  await slidePanel.click()
+  await properties.click()
+  await expect(page.locator('.studio-preview canvas')).toBeVisible()
+  await capture(
+    '20-preview-only.png',
+    'Preview only: slide and properties panels hidden',
+  )
+  await slidePanel.click()
+  await properties.click()
+  await controls.getByRole('tab', { name: 'Build', exact: true }).click()
+  await controls.getByRole('button', { name: 'Show toolchain' }).click()
   await expect(consolePanel.getByRole('tabpanel')).toContainText(/latex/i)
   await capture('21-toolchain.png', 'Detected local toolchain availability')
   await page.getByRole('button', { name: /Shortcuts/ }).click()

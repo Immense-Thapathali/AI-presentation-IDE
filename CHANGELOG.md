@@ -8,6 +8,22 @@
   `.pos` deck, with a warning for unusually large work.
 - Build received decks one slide at a time with progress, and render projects
   created on this computer concurrently.
+- Layouts are picked from a visual gallery, with new Blank, Title, Image and
+  text and Full image layouts. The ribbon is one compact row, build tools join
+  Home only while source is shown, and the slide list and properties can be
+  hidden.
+- All shortcuts now come from one registry with a searchable, customisable
+  reference. Adds slide multi-selection, copy/cut/paste, slide undo/redo,
+  change layout, go to slide by title and text formatting keys. Ctrl/⌘+P now
+  opens the slide switcher in the workspace.
+- A new user starts in a simple editor with a slide inspector; the source editor
+  and build console are hidden until asked for.
+- **Changed slide show keys** to match PowerPoint: Space now goes on instead of
+  playing the video (use K), N is next (notes moved to S), P is previous (pen
+  moved to Ctrl/⌘+P). Add arrows up/down, Enter, Backspace, slide number +
+  Enter, white screen, laser toggle, erase (E), mute and video speed keys.
+- "Next" starts a waiting video before moving on, the video player has a speed
+  selector, and the presenter view can drive the show with next/previous keys.
 - Fix the Linux CI Electron smoke test: skip its WebGL check where WebGL is
   unavailable, report the slide's own error on failure, and run it without GPU
   acceleration.

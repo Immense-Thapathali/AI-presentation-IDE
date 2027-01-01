@@ -1,6 +1,6 @@
 # Contract changelog
 
-## 1.17.0 — build estimates and deck scheduling
+## 1.19.0 — build estimates and deck scheduling
 
 - Add `GET /api/builds/estimate` (`BuildEstimate`): static, side-effect free
   for unapproved projects, and never executes project code.
@@ -9,6 +9,15 @@
 - A deck-wide build compiles several slides at once for projects created on this
   computer, and one at a time in slide order otherwise. While several compile,
   `currentSlideId` is the most recently started one.
+
+## 1.18.0 — more slide layouts
+
+- `SlideLayout` gains `blank`, `title`, `image-text` and `full-image`.
+
+## 1.17.0 — undo slide deletion
+
+- `POST /api/slides/{id}/restore` restores a slide deleted since the project was
+  opened. Ids of restorable slides are not reused.
 
 ## 1.16.0 — visible build jobs
 

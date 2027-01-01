@@ -26,8 +26,8 @@ workflow runs this after every merge to `main` and commits the result.
 
 ## Latest successful capture
 
-- Captured: 2027-01-01T12:38:33.072Z
-- Source commit: `bd4d773cf842132486174e14669f7d0dc0d2c4d8`
+- Captured: 2027-01-01T16:11:09.445Z
+- Source commit: `e9f8bad661085a94b06baec3c2542eb7e507166c`
 - Uncommitted changes present at capture time: no
 - Browser: Chromium, 1600 x 900, light and dark themes
 - Build: **mock output, not a real LaTeX compile**
@@ -43,8 +43,8 @@ screens show labelled mock output.
 | [01-homepage-light.png](./screenshots/01-homepage-light.png) | Homepage, light theme |
 | [02-new-project-page.png](./screenshots/02-new-project-page.png) | New project form with the Typst engine selected |
 | [03-homepage-dark.png](./screenshots/03-homepage-dark.png) | Homepage, dark theme |
-| [04-editor-workspace-light.png](./screenshots/04-editor-workspace-light.png) | Light workspace with source editor, navigator and saved fixture preview |
-| [05-command-buttons-toolbar.png](./screenshots/05-command-buttons-toolbar.png) | Command bar: save, build, layouts, panels, export and presentation |
+| [04-editor-workspace-light.png](./screenshots/04-editor-workspace-light.png) | Default light workspace: slide thumbnails, preview and slide properties |
+| [05-command-buttons-toolbar.png](./screenshots/05-command-buttons-toolbar.png) | Command bar: save, layouts, slide actions, export and presentation |
 | [06-ai-assistant-panel.png](./screenshots/06-ai-assistant-panel.png) | Offline fake AI provider: consent, request and proposed diff; not applied |
 | [07-build-jobs-mock-output.png](./screenshots/07-build-jobs-mock-output.png) | Successful Build all; mock output |
 | [08-build-log-console.png](./screenshots/08-build-log-console.png) | Build log from the actual mock build |
@@ -57,8 +57,9 @@ screens show labelled mock output.
 | [15-present-preflight.png](./screenshots/15-present-preflight.png) | Presentation readiness and options |
 | [16-presentation.png](./screenshots/16-presentation.png) | Running presentation with mock-built slide |
 | [17-presenter-view.png](./screenshots/17-presenter-view.png) | Presenter monitor with current and next slides |
-| [18-new-slide-layouts.png](./screenshots/18-new-slide-layouts.png) | New text slide dialog and layout choices |
+| [18-new-slide-layouts.png](./screenshots/18-new-slide-layouts.png) | New text slide dialog with the layout gallery |
 | [19-code-only.png](./screenshots/19-code-only.png) | Code-only editor layout |
-| [20-preview-only.png](./screenshots/20-preview-only.png) | Preview-only layout with mock output |
+| [23-source-editing.png](./screenshots/23-source-editing.png) | Source editing beside the preview, opened with Edit source |
+| [20-preview-only.png](./screenshots/20-preview-only.png) | Preview only: slide and properties panels hidden |
 | [21-toolchain.png](./screenshots/21-toolchain.png) | Detected local toolchain availability |
 | [22-keyboard-shortcuts.png](./screenshots/22-keyboard-shortcuts.png) | Keyboard shortcuts reference |

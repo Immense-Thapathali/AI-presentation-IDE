@@ -61,6 +61,8 @@ export interface ApiClient {
   ): Promise<SlideSummary>
   duplicateSlide(id: SlideId): Promise<SlideSummary>
   deleteSlide(id: SlideId): Promise<void>
+  /** Undoes a delete made since the project was opened. */
+  restoreSlide(id: SlideId): Promise<SlideSummary>
   reorderSlides(ids: SlideId[], sections?: SectionMembership[]): Promise<void>
   createSection(title: string): Promise<DeckSection>
   updateSection(

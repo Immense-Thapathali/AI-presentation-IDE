@@ -687,6 +687,14 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
     return reply.code(201).send(slide);
   });
 
+  app.post<{ Params: { id: string } }>('/api/slides/:id/restore', async (request, reply) => {
+    const opened = requireProject();
+    const slide = await opened.slides.restore(request.params.id);
+    await opened.builds.refreshStatuses();
+    emit(events, 'project.reloaded', { project: await opened.builds.projectSnapshot() });
+    return reply.code(201).send(slide);
+  });
+
   app.get<{ Params: { id: string } }>('/api/slides/:id/media', async (request, reply) => {
     const opened = requireProject();
     const slide = await opened.project.readSlide(validateSlideId(request.params.id));

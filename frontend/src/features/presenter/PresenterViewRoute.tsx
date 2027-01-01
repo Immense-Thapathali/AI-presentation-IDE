@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react'
 import { Badge, Button } from '../../ui'
 import { ElapsedTimer } from './ElapsedTimer'
-import type { ViewState } from './model'
+import { useCommands } from '../keyboard/manager'
+import { type ViewState } from './model'
 import { openChannel, type SessionMessage } from './session'
 import { SlideFrame } from './SlideFrame'
 import { InteractiveParameterControls } from './InteractiveParameterControls'
@@ -60,6 +61,25 @@ function PresenterMonitor({ id }: { id: string | null }) {
     }
   }, [id])
 
+  useCommands({
+    'presenterView.next': {
+      run: (event) =>
+        channelRef.current?.postMessage({
+          type: 'move',
+          direction: 1,
+          repeat: event.repeat,
+        } satisfies SessionMessage),
+    },
+    'presenterView.previous': {
+      run: (event) =>
+        channelRef.current?.postMessage({
+          type: 'move',
+          direction: -1,
+          repeat: event.repeat,
+        } satisfies SessionMessage),
+    },
+  })
+
   if (!view) {
     const message = !id
       ? 'Open this view from a running presentation.'
@@ -90,7 +110,13 @@ function PresenterMonitor({ id }: { id: string | null }) {
           <span className="presenter-section-label">Presenter view</span>
           <h1>{view.title}</h1>
           {current.slide.mock && <Badge tone="warning">Mock output</Badge>}
-          {view.blackout && <Badge tone="warning">Audience blackout</Badge>}
+          {view.blank && (
+            <Badge tone="warning">
+              {view.blank === 'black'
+                ? 'Audience blackout'
+                : 'Audience white screen'}
+            </Badge>
+          )}
         </div>
         <div className="presenter-controls">
           <span className="presenter-readout" aria-live="polite">

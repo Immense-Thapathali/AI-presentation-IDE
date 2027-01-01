@@ -1,6 +1,6 @@
 {
-  "capturedAt": "2027-01-01T12:38:33.072Z",
-  "sourceCommit": "bd4d773cf842132486174e14669f7d0dc0d2c4d8",
+  "capturedAt": "2027-01-01T16:11:09.445Z",
+  "sourceCommit": "e9f8bad661085a94b06baec3c2542eb7e507166c",
   "workingTreeDirty": false,
   "viewport": {
     "width": 1600,
@@ -9,14 +9,14 @@
   "builder": "mock",
   "aiProvider": "fake",
   "job": {
-    "id": "69851454-3a4c-40ff-b4fe-e24599bb8d58",
+    "id": "76d5aa36-c593-4ed2-ac18-92428b213c76",
     "kind": "build-all",
     "slideId": null,
     "quality": null,
     "status": "succeeded",
     "progress": 1,
-    "startedAt": "2027-01-01T12:38:26.403Z",
-    "finishedAt": "2027-01-01T12:38:27.602Z",
+    "startedAt": "2027-01-01T16:10:59.874Z",
+    "finishedAt": "2027-01-01T16:11:00.325Z",
     "compiler": "pdflatex",
     "builderMode": "mock",
     "currentSlideId": null
@@ -115,11 +115,11 @@
     },
     {
       "file": "04-editor-workspace-light.png",
-      "description": "Light workspace with source editor, navigator and saved fixture preview"
+      "description": "Default light workspace: slide thumbnails, preview and slide properties"
     },
     {
       "file": "05-command-buttons-toolbar.png",
-      "description": "Command bar: save, build, layouts, panels, export and presentation"
+      "description": "Command bar: save, layouts, slide actions, export and presentation"
     },
     {
       "file": "06-ai-assistant-panel.png",
@@ -171,15 +171,19 @@
     },
     {
       "file": "18-new-slide-layouts.png",
-      "description": "New text slide dialog and layout choices"
+      "description": "New text slide dialog with the layout gallery"
     },
     {
       "file": "19-code-only.png",
       "description": "Code-only editor layout"
     },
     {
+      "file": "23-source-editing.png",
+      "description": "Source editing beside the preview, opened with Edit source"
+    },
+    {
       "file": "20-preview-only.png",
-      "description": "Preview-only layout with mock output"
+      "description": "Preview only: slide and properties panels hidden"
     },
     {
       "file": "21-toolchain.png",

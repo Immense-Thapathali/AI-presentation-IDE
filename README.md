@@ -35,11 +35,12 @@ Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 
 ### Slide layouts and snippets
 
-When creating a text slide, choose **Blank**, **Title and content**,
-**Two-column**, **Figure with caption**, **Equation**, **Theorem**, **Code**,
-or **Section**. Layouts seed editable Beamer or Typst source. The figure layout
-starts with a box that compiles without an image; replace it with a reference
-to an imported file in `assets/`.
+When creating a text slide, pick a layout from the previews: **Blank**,
+**Title**, **Title and content**, **Two columns**, **Section divider**, **Image
+and text**, **Full image**, **Equation**, **Code**, **Figure with caption** or
+**Theorem**. Layouts seed editable Beamer or Typst source. Image layouts start
+with a box that compiles without an image; replace it with a reference to an
+imported file in `assets/`.
 
 To add part of a layout to an existing source file, open the command palette
 and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
@@ -73,12 +74,54 @@ with `.pos` documents in both Beamer and Typst projects.
 
 ### Video playback during presentation
 
-In **Presentation preflight**, choose whether videos autoplay. Kernova Slides
-persists that project preference and also supports an optional per-video
-override and volume setting in the workspace preview. Navigation pauses the
-previous clip, and only the active video can play. Browser autoplay policy is
-not bypassed: if playback is blocked, the presenter remains on a clear manual
-**Play** control and the saved audio is not silently muted.
+In **Presentation preflight**, choose whether videos autoplay; it is off by
+default. Kernova Slides persists that project preference and also supports an
+optional per-video override and volume setting in the workspace preview. With
+autoplay off, "next" first shows the video slide, then starts the video, then
+moves on. A playing, paused or finished video does not hold "next" back, and
+returning to the slide resets it. Navigation pauses the previous clip, and only
+the active video can play. The player has a playback speed selector. Browser
+autoplay policy is not bypassed: if playback is blocked, the presenter remains
+on a clear manual **Play** control ("next" also starts it) and the saved audio is
+not silently muted.
+
+### Slide show keys
+
+| Action                         | Keys                               |
+| ------------------------------ | ---------------------------------- |
+| Next                           | → ↓ Page Down, Space, Enter, N     |
+| Previous                       | ← ↑ Page Up, Backspace, P          |
+| First / last                   | Home / End                         |
+| Go to slide                    | number then Enter, or G for a list |
+| Black / white screen           | B or . / W or ,                    |
+| End the show                   | Esc or -                           |
+| Pen / laser / erase ink        | Ctrl+P / Ctrl+L or hold L / E      |
+| Play or pause video / mute     | K / M                              |
+| Video slower / faster          | < / >                              |
+| Fullscreen / notes / timer     | F / S / T                          |
+| Start from beginning / current | F5 / Shift+F5 (in the workspace)   |
+
+On macOS, ⌘P and ⌘L also work. The presenter view window accepts the next and
+previous keys.
+
+### Editing shortcuts
+
+Press **?** or **Ctrl+/** (**⌘/**) for the full, searchable list and to change
+shortcuts. Shortcuts do not fire while you type, except commands such as Save.
+
+| Action                                  | Windows / Linux          | macOS            |
+| --------------------------------------- | ------------------------ | ---------------- |
+| Command palette / go to slide           | Ctrl+Shift+P / Ctrl+P    | ⌘⇧P / ⌘P         |
+| New / duplicate / delete slide          | Ctrl+M / Ctrl+D / Delete | ⌃M / ⌘D / Delete |
+| Select all, extend (in the slide list)  | Ctrl+A, Shift+↑↓         | ⌘A, ⇧↑↓          |
+| Move slide                              | Ctrl+↑↓ or Alt+↑↓        | ⌘↑↓ or ⌥↑↓       |
+| Copy / cut / paste slides               | Ctrl+C / X / V           | ⌘C / X / V       |
+| Undo / redo slide changes               | Ctrl+Z / Ctrl+Shift+Z    | ⌘Z / ⌘⇧Z         |
+| Bold, italic, underline (source editor) | Ctrl+B / I / U           | ⌘B / I / U       |
+| Export PDF / Build all                  | Ctrl+Shift+E / B         | ⌘⇧E / B          |
+
+Slide undo lasts while the project stays open. A deleted slide can be restored
+until the backend restarts. Section creation and deletion are not undoable.
 
 ### Editor help
 

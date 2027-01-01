@@ -1,5 +1,4 @@
-import type { ShortcutEntry, WorkspaceActions, WorkspaceCommand } from './types'
-import { editorHelpKeys, isMac, mod, shortcutLabel } from './shortcuts'
+import type { WorkspaceActions, WorkspaceCommand } from './types'
 
 interface BuildArgs {
   actions?: WorkspaceActions
@@ -21,13 +20,11 @@ export function buildCommands({
     title: string,
     group: string,
     fn: (() => void) | undefined,
-    shortcut?: string,
     disabledReason = 'Not available yet',
   ): WorkspaceCommand => ({
     id,
     title,
     group,
-    shortcut,
     disabled: !fn,
     disabledReason: fn ? undefined : disabledReason,
     run: () => fn?.(),
@@ -38,7 +35,6 @@ export function buildCommands({
       'Build slide',
       'Build',
       actions.buildSlide,
-      `${mod()}Enter`,
       actions.buildSlideBlocker,
     ),
     host('build-all', 'Build all', 'Build', actions.buildAll),
@@ -68,13 +64,12 @@ export function buildCommands({
       'View',
       actions.setView && (() => actions.setView!('preview')),
     ),
-    host('present', 'Present from beginning', 'Present', actions.present, 'F5'),
+    host('present', 'Present from beginning', 'Present', actions.present),
     host(
       'present-current',
       'Present from current slide',
       'Present',
       actions.presentFromCurrent,
-      'Shift+F5',
       'Select a slide first',
     ),
     host(
@@ -82,7 +77,6 @@ export function buildCommands({
       'Search project',
       'Source',
       canSearch ? () => open('project-search') : undefined,
-      shortcutLabel(editorHelpKeys.projectSearch),
     ),
     {
       id: 'export-pdf',
@@ -103,69 +97,8 @@ export function buildCommands({
       id: 'shortcuts',
       title: 'Keyboard shortcuts',
       group: 'Help',
-      shortcut: '?',
       run: () => open('help'),
     },
     ...extraCommands,
-  ]
-}
-
-export function buildShortcuts(extra: ShortcutEntry[] = []): ShortcutEntry[] {
-  return [
-    { group: 'General', label: 'Command palette', keys: `${mod()}K` },
-    { group: 'General', label: 'Keyboard shortcuts', keys: '?' },
-    { group: 'General', label: 'Close dialog', keys: 'Esc' },
-    {
-      group: 'General',
-      label: 'Collapse or expand the ribbon',
-      keys: 'Ctrl+F1',
-    },
-    { group: 'Palette', label: 'Move selection', keys: '↑ ↓' },
-    { group: 'Palette', label: 'Run command', keys: 'Enter' },
-    { group: 'Build', label: 'Build slide', keys: `${mod()}Enter` },
-    { group: 'Source', label: 'Save the current file', keys: `${mod()}S` },
-    {
-      group: 'Source',
-      label: 'Find and replace in the current file',
-      keys: shortcutLabel(editorHelpKeys.find),
-    },
-    {
-      group: 'Source',
-      label: 'Show source completions',
-      keys: [
-        editorHelpKeys.complete,
-        ...(isMac() ? [editorHelpKeys.completeMac] : []),
-      ]
-        .map(shortcutLabel)
-        .join(' / '),
-    },
-    {
-      group: 'Source',
-      label: 'Search saved project files',
-      keys: shortcutLabel(editorHelpKeys.projectSearch),
-    },
-    { group: 'Source', label: 'Reorder the selected slide', keys: 'Alt+↑ / ↓' },
-    {
-      group: 'Presenter',
-      label: 'Start from beginning (workspace)',
-      keys: 'F5',
-    },
-    {
-      group: 'Presenter',
-      label: 'Start from current slide (workspace)',
-      keys: 'Shift+F5',
-    },
-    { group: 'Presenter', label: 'Next step', keys: '→ / Space / Page Down' },
-    { group: 'Presenter', label: 'Play / pause video', keys: 'Space' },
-    { group: 'Presenter', label: 'Previous step', keys: '← / Page Up' },
-    { group: 'Presenter', label: 'First / last step', keys: 'Home / End' },
-    { group: 'Presenter', label: 'Jump to slide', keys: 'G' },
-    { group: 'Presenter', label: 'Blackout', keys: 'B' },
-    { group: 'Presenter', label: 'Toggle fullscreen', keys: 'F' },
-    { group: 'Presenter', label: 'Show notes / timer', keys: 'N / T' },
-    { group: 'Presenter', label: 'Toggle pen / clear ink', keys: 'P / C' },
-    { group: 'Presenter', label: 'Laser pointer', keys: 'Hold L' },
-    { group: 'Presenter', label: 'Exit presentation', keys: 'Esc' },
-    ...extra,
   ]
 }

@@ -33,6 +33,8 @@ export type BuiltSlide =
   | (Slide & { type: 'video'; poster: string })
   | (Slide & { type: 'interactive'; fallback: string })
 
+export const PLAYBACK_RATES = [0.5, 0.75, 1, 1.25, 1.5, 2]
+
 export type Cursor = { index: number; page: number }
 export type PageCounts = Record<string, number>
 export type SlideDetails = {
@@ -74,7 +76,7 @@ export type ViewState = {
   current: Frame
   next: Frame | null
   notes: string
-  blackout: boolean
+  blank: 'black' | 'white' | null
 }
 
 export function filterSlides(

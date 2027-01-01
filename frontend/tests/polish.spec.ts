@@ -184,7 +184,9 @@ test('shows presenter shortcuts and filters unavailable slides before presenting
   await page.getByRole('button', { name: 'Command palette' }).focus()
   await page.keyboard.press('?')
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
-  await expect(help.getByText('Laser pointer', { exact: true })).toBeVisible()
+  await expect(
+    help.getByText('Toggle laser pointer', { exact: true }),
+  ).toBeVisible()
   await expect(help.getByText('Save the current file')).toBeVisible()
   if (process.env.F7_SCREENSHOT === '1') {
     await page.screenshot({ path: testInfo.outputPath('f7-shortcuts.png') })
