@@ -13,6 +13,21 @@ export default defineConfig({
   use: {
     baseURL,
     trace: 'retain-on-failure',
+    // These specs drive the source editor and console, hidden by default.
+    storageState: {
+      cookies: [],
+      origins: [
+        {
+          origin: baseURL,
+          localStorage: [
+            {
+              name: 'slideforge.ui-settings.v1',
+              value: JSON.stringify({ view: 'split', consoleOpen: true }),
+            },
+          ],
+        },
+      ],
+    },
   },
   projects: [
     {

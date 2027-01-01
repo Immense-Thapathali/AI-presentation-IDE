@@ -3,7 +3,7 @@ import { readFile } from 'node:fs/promises'
 
 async function openWorkspace(page: Page) {
   await page.goto('/workspace')
-  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await expect(
     page.getByRole('button', { name: /slide Magnetic Flux/ }),
   ).toBeVisible()
@@ -266,6 +266,7 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
 }) => {
   await page.goto('/')
   await page.getByLabel('Title').fill('Asset import')
+  await page.getByText('More options').click()
   await page.getByLabel('New project path').fill('./asset-import')
   await page.getByLabel('Slide engine').selectOption('typst')
   await page.getByRole('button', { name: 'Create project' }).click()
@@ -431,6 +432,7 @@ for (const engine of ['beamer', 'typst'] as const) {
   }) => {
     await page.goto('/')
     await page.getByLabel('Title').fill('Layouts')
+    await page.getByText('More options').click()
     await page.getByLabel('New project path').fill('./layout-test')
     await page.getByLabel('Slide engine').selectOption(engine)
     await page.getByRole('button', { name: 'Create project' }).click()
@@ -489,6 +491,7 @@ for (const engine of ['beamer', 'typst'] as const) {
   }) => {
     await page.goto('/')
     await page.getByLabel('Title').fill(`${engine} sections`)
+    await page.getByText('More options').click()
     await page.getByLabel('New project path').fill(`./${engine}-sections`)
     await page.getByLabel('Slide engine').selectOption(engine)
     await page.getByRole('button', { name: 'Create project' }).click()

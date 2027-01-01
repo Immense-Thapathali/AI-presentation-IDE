@@ -792,10 +792,6 @@ dialog.surface-dialog::backdrop {
   letter-spacing: -0.02em;
   line-height: 1.2;
 }
-.welcome-copy h1 span {
-  display: block;
-  color: var(--text-3);
-}
 .welcome-copy > p {
   max-width: 520px;
   margin: 0;
@@ -807,7 +803,7 @@ dialog.surface-dialog::backdrop {
   display: flex;
   flex-wrap: wrap;
   gap: var(--space-2);
-  margin-top: var(--space-5);
+  margin: var(--space-4) 0 var(--space-3);
 }
 .welcome-forms {
   display: grid;
@@ -912,6 +908,15 @@ dialog.surface-dialog::backdrop {
 .recent-name small {
   color: var(--text-3);
   font: var(--font-size-xs) var(--font-mono);
+}
+.welcome-more summary {
+  width: fit-content;
+  padding: var(--space-1) 0;
+  color: var(--text-2);
+  cursor: pointer;
+}
+.welcome-more > :not(summary) {
+  margin-top: var(--space-3);
 }
 .recent-projects .empty-state {
   padding: var(--space-7) var(--space-4);

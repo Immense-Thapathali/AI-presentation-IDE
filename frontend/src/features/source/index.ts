@@ -8,4 +8,4 @@ export {
   slidePathId,
 } from './useSourceWorkspace'
 export type { SourceFileTarget, SourceWorkspace } from './useSourceWorkspace'
-export { movedOrder } from './slideOrder'
+export { movedTogether } from './slideOrder'

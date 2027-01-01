@@ -26,6 +26,8 @@ import {
   stepHistory,
 } from './slideHistory'
 import { selectedSlides, select, useSelection } from './selection'
+import { retitle, SlideTextError } from './slideText'
+import { flushTextEdits, queueTextEdit } from './textEdits'
 
 export interface SourceBuffer {
   path: string
@@ -645,6 +647,7 @@ export function useSourceWorkspace() {
     async (id: SlideId) => {
       const slide = await run(async () => {
         await flushNotes()
+        await flushTextEdits()
         const copy = await api.duplicateSlide(id)
         await refresh()
         return copy
@@ -813,13 +816,15 @@ export function useSourceWorkspace() {
     })
   }, [duplicateSlide, placeSlides])
 
-  /** Replaces the source of the given text slides with a layout template. */
-  const changeLayout = useCallback(
-    (ids: SlideId[], layout: SlideLayout) =>
-      asOneChange('Change layout', () =>
+  /** Rewrites and saves the source of the given text slides as one undo step. */
+  const rewriteSource = useCallback(
+    (
+      ids: SlideId[],
+      { label, what }: { label: string; what: string },
+      rewrite: (source: string, slide: SlideSummary) => string,
+    ) =>
+      asOneChange(label, () =>
         run(async () => {
-          const project = useWorkspaceStore.getState().project
-          const engine = deckEngine(project?.manifest)
           // Refuses, rather than overwrite edits made since `from` was written.
           const replace = async (path: string, from: string, to: string) => {
             const buffer = useSourceStore.getState().buffers[path]
@@ -829,12 +834,14 @@ export function useSourceWorkspace() {
               (buffer && buffer.content !== buffer.saved)
             )
               throw new Error(
-                `${path} was edited after the layout change, so it was left as it is.`,
+                `${path} was edited after ${what}, so it was left as it is.`,
               )
             const { expectedHash } = file
             await api.writeFile({ path, content: to, expectedHash })
             await useSourceStore.getState().checkExternalChanges([path])
           }
+          let changed = false
+          const { project } = useWorkspaceStore.getState()
           for (const slide of project?.slides ?? []) {
             if (slide.type !== 'text' || !ids.includes(slide.id)) continue
             const path = primaryFile(slide)
@@ -842,45 +849,104 @@ export function useSourceWorkspace() {
             if (buffer && buffer.content !== buffer.saved)
               await useSourceStore.getState().save(path)
             const before = (await api.readFile(path)).content
-            const after = layoutSource(engine, layout, slide.title)
+            const after = rewrite(before, slide)
+            if (after === before) continue
             await replace(path, before, after)
+            changed = true
             recordChange({
-              label: 'Change layout',
+              label,
               undo: () => replace(path, after, before),
               redo: () => replace(path, before, after),
             })
           }
-          await refresh()
+          if (changed) await refresh()
           return true
         }),
       ),
     [refresh, run],
   )
 
+  /** Replaces the source of the given text slides with a layout template. */
+  const changeLayout = useCallback(
+    (ids: SlideId[], layout: SlideLayout) =>
+      queueTextEdit(() =>
+        rewriteSource(
+          ids,
+          { label: 'Change layout', what: 'the layout change' },
+          (_, slide) =>
+            layoutSource(
+              deckEngine(useWorkspaceStore.getState().project?.manifest),
+              layout,
+              slide.title,
+            ),
+        ),
+      ),
+    [rewriteSource],
+  )
+
+  const editSlideText = useCallback(
+    (id: SlideId, rewrite: (source: string) => string) =>
+      queueTextEdit(() =>
+        rewriteSource(
+          [id],
+          { label: 'Edit slide text', what: 'this text edit' },
+          rewrite,
+        ),
+      ),
+    [rewriteSource],
+  )
+
   const updateSlide = useCallback(
     (id: SlideId, patch: { title?: string; depth?: SlideDepth }) =>
-      run(async () => {
-        const slide = useWorkspaceStore
-          .getState()
-          .project?.slides.find((item) => item.id === id)
-        if (!slide) return false
-        const before = { title: slide.title, depth: slide.depth }
-        const apply = () => api.updateSlide(id, patch)
-        await apply()
-        recordChange({
-          label: 'Edit slide details',
-          undo: () => api.updateSlide(id, before),
-          redo: apply,
-        })
-        await refresh()
-        return true
-      }),
-    [refresh, run],
+      queueTextEdit(() =>
+        asOneChange('Edit slide details', async () => {
+          const slide = useWorkspaceStore
+            .getState()
+            .project?.slides.find((item) => item.id === id)
+          if (!slide) return false
+          const before = { title: slide.title, depth: slide.depth }
+          const { title } = patch
+          const saved = await run(async () => {
+            const apply = () => api.updateSlide(id, patch)
+            await apply()
+            recordChange({
+              label: 'Edit slide details',
+              undo: () => api.updateSlide(id, before),
+              redo: apply,
+            })
+            await refresh()
+            return true
+          })
+          if (!saved || !title || title === before.title) return saved
+          // The heading on the slide follows its title while the two agree.
+          return rewriteSource(
+            [id],
+            { label: 'Edit slide details', what: 'the slide was renamed' },
+            (source) => {
+              const { manifest } = useWorkspaceStore.getState().project!
+              try {
+                return retitle(
+                  deckEngine(manifest),
+                  source,
+                  before.title,
+                  title,
+                )
+              } catch (caught) {
+                if (caught instanceof SlideTextError) return source
+                throw caught
+              }
+            },
+          )
+        }),
+      ),
+    [refresh, rewriteSource, run],
   )
 
   const stepSlides = useCallback(
-    (direction: 'undo' | 'redo') =>
-      stepHistory(direction, async (operation) => {
+    async (direction: 'undo' | 'redo') => {
+      // First, as it may record the change that is to be undone.
+      await flushTextEdits()
+      await stepHistory(direction, async (operation) => {
         // One `run`, as a second one would clear the error of a failed step.
         const ok = await run(async () => {
           try {
@@ -892,7 +958,8 @@ export function useSourceWorkspace() {
           return true
         })
         return !!ok
-      }),
+      })
+    },
     [refresh, run],
   )
 
@@ -989,6 +1056,7 @@ export function useSourceWorkspace() {
     placeSlides,
     pasteSlides,
     changeLayout,
+    editSlideText,
     updateSlide,
     stepSlides,
     reorderSlides,

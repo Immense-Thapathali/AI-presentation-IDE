@@ -5,7 +5,7 @@ test.use({ storageState: { cookies: [], origins: [] } })
 
 async function openWorkspace(page: Page) {
   await page.goto('/workspace')
-  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await expect(page.locator('.source-slide').first()).toBeVisible()
 }
 
@@ -173,4 +173,73 @@ test('toggles slide numbers from the palette, including on a blank slide', async
   await expect(number).toBeVisible()
   await run('Hide slide numbers')
   await expect(number).toHaveCount(0)
+})
+
+test('edits slide text without the source editor', async ({ page }) => {
+  await openWorkspace(page)
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  await inspector.getByRole('button', { name: 'Add bullets' }).click()
+  const first = inspector.getByRole('textbox', { name: 'Bullet 1' })
+  await expect(first).toBeFocused()
+  await page.keyboard.type('Costs 50% & more')
+  await page.keyboard.press('ControlOrMeta+b')
+  await expect(
+    inspector.getByRole('button', { name: 'Bold', exact: true }),
+  ).toHaveAttribute('aria-pressed', 'true')
+
+  await page.keyboard.press('Enter')
+  const second = inspector.getByRole('textbox', { name: 'Bullet 2' })
+  await expect(second).toBeFocused()
+  await page.keyboard.type('Half typed')
+  await page.getByRole('button', { name: 'Undo: Edit slide text' }).click()
+  await expect(second).toHaveValue('New point')
+  await page.getByRole('button', { name: 'Redo: Edit slide text' }).click()
+  await expect(second).toHaveValue('Half typed')
+
+  // Words still being typed survive a shortcut that closes the panel.
+  await second.fill('Kept')
+  await page.keyboard.press('ControlOrMeta+j')
+  await expect(inspector).toHaveCount(0)
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click()
+  await expect(second).toHaveValue('Kept')
+
+  await inspector.getByRole('button', { name: 'Edit source' }).click()
+  const editor = page.getByRole('textbox', { name: /Source editor/ })
+  await expect(editor).toContainText(String.raw`\textbf{Costs 50\% \& more}`)
+  await expect(editor).toContainText(String.raw`\item Kept`)
+})
+
+test('renames the heading together with the slide, and undoes both', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await rows(page).nth(1).click()
+  const original = (await titles(page).nth(1).textContent())!
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  const title = inspector.getByRole('textbox', { name: 'Title' })
+  await title.fill('Renamed')
+  await title.press('Enter')
+  await expect(titles(page).nth(1)).toHaveText('Renamed')
+  await page.getByRole('button', { name: 'Undo: Edit slide details' }).click()
+  await expect(titles(page).nth(1)).toHaveText(original)
+  await page.getByRole('button', { name: 'Redo: Edit slide details' }).click()
+  await expect(titles(page).nth(1)).toHaveText('Renamed')
+  await inspector.getByRole('button', { name: 'Edit source' }).click()
+  await expect(
+    page.getByRole('textbox', { name: /Source editor/ }),
+  ).toContainText('{Renamed}')
+})
+
+test('exports every selected slide', async ({ page }) => {
+  await openWorkspace(page)
+  await rows(page).nth(0).click()
+  await rows(page)
+    .nth(1)
+    .click({ modifiers: ['Shift'] })
+  await page.getByRole('button', { name: 'Export', exact: true }).click()
+  const dialog = page.getByRole('dialog', { name: 'Export PDF' })
+  await dialog.getByRole('radio', { name: /Selected slides/ }).check()
+  await expect(dialog.getByText('2 slides, in deck order.')).toBeVisible()
+  await dialog.getByRole('button', { name: 'Export PDF' }).click()
+  await expect(dialog.getByText(/Mock handout ready/)).toBeVisible()
 })

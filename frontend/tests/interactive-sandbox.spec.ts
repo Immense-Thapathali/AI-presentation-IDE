@@ -11,7 +11,8 @@ async function createInteractiveSlide(
   } = {},
 ) {
   await page.goto('/workspace')
-  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Insert' }).click()
   await page.getByRole('button', { name: 'Interactive', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'New interactive slide' })
   await dialog.getByLabel('Title').fill(title)
@@ -289,7 +290,8 @@ test('parameter controls synchronize the presenter and audience canvases', async
   const title = 'Parameter Sync'
   const id = '004-parameter-sync'
   await page.goto('/workspace')
-  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
+  await page.getByRole('tab', { name: 'Insert' }).click()
   await page.getByRole('button', { name: 'Interactive', exact: true }).click()
   const dialog = page.getByRole('dialog', { name: 'New interactive slide' })
   await dialog.getByLabel('Title').fill(title)

@@ -105,6 +105,10 @@ hidden (View tab), and that choice is kept too. The ribbon is a single row;
 build and snippet tools join Home only while source is shown. Text layouts are
 chosen from a gallery of previews.
 
+The inspector edits plain slide text (`features/source/slideText.ts`). It works
+on source ranges, reparses after every edit and refuses one that would change
+anything else. Anything it does not recognise stays source-only.
+
 Provide skeletons, empty states, retryable error boundaries, toasts and a clear
 backend-unreachable banner. Store only UI preferences in localStorage (layout,
 theme and recent projects), never project content. Support widths down to

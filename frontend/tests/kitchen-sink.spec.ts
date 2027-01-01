@@ -19,7 +19,7 @@ test('kitchen sink exposes primitives and states', async ({ page }) => {
 test('welcome opens mock demo state', async ({ page }) => {
   await page.goto('/')
   await expect(
-    page.getByRole('heading', { name: /Open your lecture/ }),
+    page.getByRole('heading', { name: 'Your presentations' }),
   ).toBeVisible()
   await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await page.screenshot({
@@ -36,6 +36,7 @@ test('created mock project survives navigation to the workspace', async ({
 }) => {
   await page.goto('/')
   await page.getByLabel('Title').fill('Fields and Waves')
+  await page.getByText('More options').click()
   await page.getByLabel('New project path').fill('./fields-and-waves')
   await page.getByRole('button', { name: 'Create project' }).click()
   await expect(page).toHaveURL(/\/workspace$/)

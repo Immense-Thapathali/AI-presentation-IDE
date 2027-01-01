@@ -1,6 +1,7 @@
 import { Download } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
 import { parseSlideRange } from '../../../../backend/src/core/slide-numbers'
+import { selectedSlides, useSelection } from '../source/selection'
 import { useWorkspaceStore } from '../../store/workspace'
 import { Dialog, DialogHeader } from './Dialog'
 import {
@@ -55,7 +56,9 @@ export function ExportDialog({
     'landscape',
   )
   const slides = project?.slides ?? []
-  const selected = slides.find(({ id }) => id === selectedId)
+  const selectionIds = useSelection((state) => state.ids)
+  const selectedIds = selectedSlides(selectionIds, selectedId)
+  const selected = slides.filter(({ id }) => selectedIds.includes(id))
   const deckNumbers = !!project?.manifest.settings.slideNumbers?.enabled
   const [jobId, setJobId] = useState<string | null>(null)
   const [downloadUrl, setDownloadUrl] = useState<string | undefined>()
@@ -72,8 +75,8 @@ export function ExportDialog({
   const submit = async () => {
     if (running) return
     const request: ExportPdfOptions = { ...options }
-    if (range === 'selected' && selected) {
-      request.slideIds = [selected.id]
+    if (range === 'selected' && selected.length) {
+      request.slideIds = selected.map(({ id }) => id)
     } else if (range === 'custom') {
       const positions = parseSlideRange(custom, slides.length)
       if (!positions) {
@@ -139,11 +142,17 @@ export function ExportDialog({
               type="radio"
               name="range"
               checked={range === 'selected'}
-              disabled={!selected}
+              disabled={!selected.length}
               onChange={() => setRange('selected')}
             />
-            <span>Selected slide</span>
-            <small>{selected?.title ?? 'No slide selected.'}</small>
+            <span>
+              {selected.length > 1 ? 'Selected slides' : 'Selected slide'}
+            </span>
+            <small>
+              {selected.length > 1
+                ? `${selected.length} slides, in deck order.`
+                : (selected[0]?.title ?? 'No slide selected.')}
+            </small>
           </label>
           <label className="cmd-choice">
             <input

@@ -146,7 +146,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
 
   await test.step('open the eight-slide demo through Welcome and connect SSE', async () => {
     await page.goto('/')
-    await expect(page.getByText(/^Live API$/i)).toBeVisible()
+    await expect(page.getByText('Mock mode')).toHaveCount(0)
     const [opened, stream] = await Promise.all([
       responseFor(page, 'POST', '/api/project/open'),
       responseFor(page, 'GET', '/api/events'),
@@ -171,7 +171,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     expect(stream.status()).toBe(200)
     expect(stream.headers()['content-type']).toContain('text/event-stream')
     await expect(page).toHaveURL(/\/workspace$/)
-    await expect(page.getByText(/^Live API · mock builder$/i)).toBeVisible()
+    await expect(page.getByText(/^Mock builds$/i)).toBeVisible()
   })
 
   await test.step('edit Faraday’s source and re-read the saved bytes from B3', async () => {
@@ -382,12 +382,13 @@ test('edits, builds and presents the B3 demo over the live API', async ({
   })
 
   await test.step('build and play the B3 low-quality MP4 and load its poster', async () => {
-    await slides.getByRole('button', { name: /Coil Demonstration/ }).click()
-    const [mp4, poster] = await Promise.all([
+    const [mp4] = await Promise.all([
       responseFor(page, 'GET', artifact(coil, 'scene.low.mp4')),
-      responseFor(page, 'GET', artifact(coil, 'poster.png')),
-      build(coil, 'low'),
+      slides.getByRole('button', { name: /Coil Demonstration/ }).click(),
     ])
+    await build(coil, 'low')
+    // The slide list may have the poster cached already.
+    const poster = await page.request.get(artifact(coil, 'poster.png'))
     expect([200, 206]).toContain(mp4.status())
     expect(mp4.headers()['content-type']).toContain('video/mp4')
     if (mp4.status() === 206) {

@@ -71,6 +71,11 @@ How to use this file:
 
 ## 3. Slides and export
 
+- **Text edits show in the preview only after a rebuild.**
+- **The text fields cover plain text only.** Formulas, code, TikZ, tables and
+  custom commands must be edited in the source. Headings, box titles and
+  captions take their look from the theme, and there is no paragraph spacing
+  control.
 - **PDF export has no outline.** `backend/src/core/deck-assembler.ts` joins
   separately built slide PDFs. Its `slides` result already holds each slide's
   first page, which an outline needs.

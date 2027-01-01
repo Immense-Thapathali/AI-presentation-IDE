@@ -5,6 +5,7 @@ import { navigate } from '../../routing'
 import { useWorkspaceStore } from '../../store/workspace'
 import { flushNotes, hasPendingNotes } from '../notes/notesStore'
 import { isDirty, useSourceStore } from '../source/useSourceWorkspace'
+import { flushTextEdits, hasTextDraft } from '../source/textEdits'
 import { useCommands } from '../keyboard/manager'
 
 interface NativeDocuments {
@@ -70,6 +71,7 @@ const report = (error: unknown) => {
 function hasUnsavedEdits() {
   return (
     hasPendingNotes() ||
+    hasTextDraft() ||
     Object.values(useSourceStore.getState().buffers).some(
       (buffer) => isDirty(buffer) || buffer.saving,
     )
@@ -118,9 +120,10 @@ function enqueue(
   return pending
 }
 
-/** Saves pending notes, then asks before other unsaved work is dropped. */
+/** Saves pending notes and slide text, then asks before other unsaved work is dropped. */
 export async function confirmLeave() {
   await flushNotes()
+  await flushTextEdits()
   return (
     !(hasUnsavedEdits() || useDocumentStore.getState().info?.dirty) ||
     window.confirm('Discard unsaved changes to this presentation?')
@@ -178,6 +181,7 @@ export function saveDocument(saveAs = false) {
       if (!/\.pos$/i.test(path))
         throw new Error('Choose a destination ending in .pos.')
     }
+    await flushTextEdits()
     await Promise.all([useSourceStore.getState().saveAll(), flushNotes()])
     if (hasUnsavedEdits()) {
       throw new Error(
