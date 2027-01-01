@@ -2,6 +2,11 @@
 
 ## Unreleased
 
+- Add optional deck-wide slide numbers (position, start number, unnumbered title
+  slide), shown in the preview, slide show and exported PDF. They can also be
+  switched on and off from the command palette.
+- Add PDF export options: all, selected or custom slide ranges, video frames on
+  or off, slide numbers on or off, and A4 or Letter pages.
 - Keep the build console closed during successful builds, show "Build done", and
   open it on failure.
 - Estimate build time and count slides and videos before building a received

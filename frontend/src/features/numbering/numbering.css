@@ -1,0 +1,24 @@
+.slide-number-overlay {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  font-family: Helvetica, Arial, 'Liberation Sans', sans-serif;
+  mix-blend-mode: difference;
+  pointer-events: none;
+}
+.slide-number-host {
+  position: relative;
+  width: min(100%, 960px);
+  min-height: 0;
+  flex: 0 1 auto;
+  aspect-ratio: 16 / 9;
+}
+.output-interactive .slide-number-host img {
+  width: 100%;
+  height: 100%;
+}
+/* Keeps playback controls clear of the number. */
+.presenter-video:has(+ .slide-number-overlay) {
+  padding-bottom: 6%;
+}

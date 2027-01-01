@@ -2,7 +2,7 @@ import { join } from 'node:path';
 import { ProjectError } from '../core/errors.js';
 import { LATEX_COMPILER_LABELS, type LatexCompiler, type TextSlide } from '../core/model.js';
 import { validateSlideFilename, validateSlideId } from '../core/path-safety.js';
-import type { SlideEngine } from './types.js';
+import type { SlideEngine, WrapperOptions } from './types.js';
 
 export const BEAMER_PREAMBLE = [
   '\\usetheme{default}',
@@ -22,7 +22,7 @@ export const beamerEngine: SlideEngine = {
   templateFiles: { 'template/preamble.tex': BEAMER_PREAMBLE },
   sourceMapFilename: '_wrapper.synctex.gz',
   starterSlide: () => '',
-  createWrapper(slide: TextSlide) {
+  createWrapper(slide: TextSlide, options?: WrapperOptions) {
     const id = validateSlideId(slide.id);
     const source = validateSlideFilename(slide.source);
     const override = slide.override === null ? null : validateSlideFilename(slide.override);
@@ -35,6 +35,13 @@ export const beamerEngine: SlideEngine = {
       '\\input{template/preamble.tex}',
     ];
     if (override !== null) lines.push(`\\input{${slideDirectory}/${override}}`);
+    if (options?.hidePageNumbers) {
+      // Navigation symbols share the bottom-right corner with the deck's numbers.
+      lines.push(
+        '\\setbeamertemplate{page number in head/foot}{}',
+        '\\setbeamertemplate{navigation symbols}{}',
+      );
+    }
     lines.push(
       `\\graphicspath{{${slideDirectory}/build/figures/}}`,
       '\\begin{document}',

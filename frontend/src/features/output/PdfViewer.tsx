@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
 import { ChevronLeft, ChevronRight } from 'lucide-react'
 import type { PDFDocumentProxy, RenderTask } from 'pdfjs-dist'
 import { acquirePdf } from './pdfCache'
@@ -17,6 +17,8 @@ export interface PdfViewerProps {
   background?: 'light' | 'transparent'
   controls?: boolean
   ariaLabel?: string
+  /** Drawn over the page, filling it. */
+  overlay?: ReactNode
   /** Reports a click on the page in PDF points from its top-left corner. */
   onPageClick?: (point: { page: number; x: number; y: number }) => void
   clickHint?: string
@@ -42,6 +44,7 @@ export default function PdfViewer({
   background = 'light',
   controls = true,
   ariaLabel = 'Slide PDF page',
+  overlay,
   onPageClick,
   clickHint,
   zoom = 1,
@@ -222,30 +225,33 @@ export default function PdfViewer({
             {error.message}
           </div>
         ) : (
-          <canvas
-            ref={canvasRef}
-            role="img"
-            aria-label={`${ariaLabel} ${current}${numPages ? ` of ${numPages}` : ''}`}
-            className="pdf-page"
-            style={{
-              visibility: doc ? 'visible' : 'hidden',
-              cursor: onPageClick ? 'pointer' : undefined,
-            }}
-            title={clickHint}
-            onClick={
-              onPageClick &&
-              ((event) => {
-                const { page, width, height } = drawn.current
-                const box = event.currentTarget.getBoundingClientRect()
-                if (!doc || !box.width || !box.height || !width) return
-                onPageClick({
-                  page,
-                  x: ((event.clientX - box.left) / box.width) * width,
-                  y: ((event.clientY - box.top) / box.height) * height,
+          <div className="pdf-sheet">
+            <canvas
+              ref={canvasRef}
+              role="img"
+              aria-label={`${ariaLabel} ${current}${numPages ? ` of ${numPages}` : ''}`}
+              className="pdf-page"
+              style={{
+                visibility: doc ? 'visible' : 'hidden',
+                cursor: onPageClick ? 'pointer' : undefined,
+              }}
+              title={clickHint}
+              onClick={
+                onPageClick &&
+                ((event) => {
+                  const { page, width, height } = drawn.current
+                  const box = event.currentTarget.getBoundingClientRect()
+                  if (!doc || !box.width || !box.height || !width) return
+                  onPageClick({
+                    page,
+                    x: ((event.clientX - box.left) / box.width) * width,
+                    y: ((event.clientY - box.top) / box.height) * height,
+                  })
                 })
-              })
-            }
-          />
+              }
+            />
+            {doc && overlay}
+          </div>
         )}
         {!doc && !error ? (
           <span role="status" className="pdf-loading output-skeleton">

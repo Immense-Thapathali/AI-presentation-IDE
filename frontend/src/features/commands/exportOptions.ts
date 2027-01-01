@@ -1,4 +1,9 @@
-import type { DepthFilter, ExportPdfOptions, VideoSlideMode } from './types'
+import type {
+  DepthFilter,
+  ExportPdfOptions,
+  PaperSize,
+  VideoSlideMode,
+} from './types'
 
 export interface ChoiceSpec<T extends string> {
   value: T
@@ -17,12 +22,27 @@ export const DEPTH_FILTER_CHOICES: ChoiceSpec<DepthFilter>[] = [
 ]
 
 export const VIDEO_SLIDE_CHOICES: ChoiceSpec<VideoSlideMode>[] = [
-  { value: 'skip', label: 'Skip', description: 'Leave video slides out.' },
   {
     value: 'placeholder',
-    label: 'Placeholder page',
-    description: 'Page with title and caption.',
+    label: 'Include videos',
+    description: 'A still frame with title and caption.',
   },
+  {
+    value: 'text',
+    label: 'No videos',
+    description: 'Keep only title and caption.',
+  },
+  {
+    value: 'skip',
+    label: 'Skip video slides',
+    description: 'Leave those slides out.',
+  },
+]
+
+export const PAPER_CHOICES: { value: PaperSize; label: string }[] = [
+  { value: 'slide', label: 'Slide size (16:9)' },
+  { value: 'a4', label: 'A4' },
+  { value: 'letter', label: 'US Letter' },
 ]
 
 export const DEFAULT_EXPORT_OPTIONS: ExportPdfOptions = {

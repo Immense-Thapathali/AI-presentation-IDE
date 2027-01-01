@@ -111,6 +111,7 @@ export class RealBuilder {
     context: JobExecutionContext,
     engine: SlideEngine,
     latexCompiler: LatexCompiler = 'pdflatex',
+    hidePageNumbers = false,
   ): Promise<RealBuildMetadata> {
     if (engine.id === 'beamer' && !this.tools.latexCompilers[latexCompiler]) {
       throw latexCompilerNotReady(latexCompiler, this.tools.latexCompilerErrors[latexCompiler]);
@@ -126,7 +127,7 @@ export class RealBuilder {
     try {
       await this.copyInputs(workspace, slideDirectory, true);
       await this.prepareFigures(workspace, slideDirectory, outputDirectory, context);
-      const wrapper = engine.createWrapper(slide);
+      const wrapper = engine.createWrapper(slide, { hidePageNumbers });
       const wrapperPath = join(outputDirectory, wrapper.filename);
       await writeTemporaryFile(wrapperPath, Buffer.from(wrapper.contents, 'utf8'));
       context.log('stdout', `Compiling ${engine.label} source for ${slide.id} with ${engine.id === 'typst' ? 'typst' : latexCompiler}.`);

@@ -429,9 +429,4 @@ export const NOT_APPLICABLE: { name: string; keys: string; reason: string }[] =
       keys: 'Ctrl/⌘+1',
       reason: 'The preview zooms relative to the window only.',
     },
-    {
-      name: 'Toggle slide numbers',
-      keys: '—',
-      reason: 'There is no slide number setting.',
-    },
   ]

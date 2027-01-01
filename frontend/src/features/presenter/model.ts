@@ -1,4 +1,5 @@
 import type { SlideSummary } from '../../api'
+import type { SlideNumberLabel } from '../numbering/slideNumberLabels'
 import {
   withVersion,
   type ArtifactResolver,
@@ -26,6 +27,7 @@ export const DEPTH_OPTIONS: { value: DepthFilter; label: string }[] = [
 type Slide = Pick<SlideSummary, 'id' | 'title'> & {
   url: string
   mock: boolean
+  slideNumber?: SlideNumberLabel
 }
 
 export type BuiltSlide =

@@ -40,11 +40,20 @@ import type { RealBuilderTools } from '../builders/real-builder.js';
 import { createSlideBuilder } from '../builders/slide-builder.js';
 import { getEngine, type SlideBuilder } from '../engines/index.js';
 import { videoSceneSourceHash } from './video-verification.js';
-import type { DeckEntry } from './deck-assembler.js';
+import type { DeckEntry, DeckLayout, PageOrientation, PaperSize } from './deck-assembler.js';
+import { slideNumbers } from './slide-numbers.js';
 
 export interface ExportOptions {
   depthFilter: 'full' | 'core' | 'skip-appendix';
-  videoSlides: 'skip' | 'placeholder';
+  /** `placeholder` shows a static frame; `text` keeps only title and caption. */
+  videoSlides: 'skip' | 'placeholder' | 'text';
+  /** Limits the export to these slides, in deck order; absent means all. */
+  slideIds?: string[];
+  /** False leaves out the numbers of a deck that shows them. */
+  slideNumbers?: boolean;
+  /** Absent keeps the slide's own page size. */
+  paper?: PaperSize;
+  orientation?: PageOrientation;
 }
 
 export const DECK_OUTPUT = 'build/deck.pdf';
@@ -152,7 +161,7 @@ export class BuildService {
         await this.buildDeckSlides(slides, force, context);
         context.setCurrentSlide?.(null);
         if (slides.length === 0) return;
-        const deck = await this.assemble(slides, { depthFilter: 'full', videoSlides: 'placeholder' }, manifest.title);
+        const deck = await this.assemble(slides, { depthFilter: 'full', videoSlides: 'placeholder' }, manifest);
         await this.store.writeBinaryAtomic(DECK_OUTPUT, deck.bytes);
         context.log('stdout', `Assembled ${deck.pageCount}-page deck from ${slides.length} slide(s).`);
         context.setProgress(1);
@@ -353,17 +362,27 @@ export class BuildService {
   async exportPdf(options: ExportOptions): Promise<Job> {
     if (
       !['full', 'core', 'skip-appendix'].includes(options.depthFilter) ||
-      !['skip', 'placeholder'].includes(options.videoSlides)
+      !['skip', 'placeholder', 'text'].includes(options.videoSlides) ||
+      (options.slideIds !== undefined &&
+        (!Array.isArray(options.slideIds) || options.slideIds.some((id) => typeof id !== 'string'))) ||
+      (options.slideNumbers !== undefined && typeof options.slideNumbers !== 'boolean') ||
+      (options.paper !== undefined && !['slide', 'a4', 'letter'].includes(options.paper)) ||
+      (options.orientation !== undefined && !['landscape', 'portrait'].includes(options.orientation))
     ) {
       throw new ProjectError('INVALID_REQUEST', 'Export options are invalid.');
     }
     await this.requireTrust();
     const manifest = await this.project.readManifest();
+    const range = options.slideIds === undefined ? null : new Set(options.slideIds);
+    if (range && [...range].some((id) => !manifest.slides.includes(id))) {
+      throw new ProjectError('INVALID_REQUEST', 'The export range names a slide that is not in this deck.');
+    }
     const all = await Promise.all(manifest.slides.map((id) => this.project.readSlide(id)));
     const slides = all.filter((slide) =>
+      (!range || range.has(slide.id)) &&
       (options.depthFilter === 'full' ||
         (options.depthFilter === 'core' ? slide.depth === 'core' : slide.depth !== 'appendix')) &&
-      (slide.type !== 'video' || options.videoSlides === 'placeholder'));
+      (slide.type !== 'video' || options.videoSlides !== 'skip'));
     if (slides.length === 0) {
       throw new ProjectError('EXPORT_EMPTY', 'No slides match the selected export options.');
     }
@@ -384,6 +403,10 @@ export class BuildService {
             progress.log('stdout', `Using ${slide.id}'s fallback image in the PDF export.`);
             continue;
           }
+          if (slide.type === 'video' && options.videoSlides === 'text') {
+            progress.log('stdout', `Keeping only the title and caption of ${slide.id}.`);
+            continue;
+          }
           if (isImportedVideoSlide(slide)) {
             progress.log('stdout', `Using imported video asset for ${slide.id} in its PDF placeholder.`);
             continue;
@@ -396,7 +419,7 @@ export class BuildService {
           await this.buildOne(slide, false, progress, 'low');
         }
         context.setCurrentSlide?.(null);
-        const deck = await this.assemble(slides, options, manifest.title);
+        const deck = await this.assemble(slides, options, manifest);
         await this.store.writeBinaryAtomic(EXPORT_OUTPUT, deck.bytes);
         await this.store.writeTextAtomic('build/export/meta.json', JSON.stringify({
           builderMode: this.builderMode,
@@ -418,33 +441,45 @@ export class BuildService {
     return this.store.readBinary(EXPORT_OUTPUT);
   }
 
-  private async assemble(slides: SlideMetadata[], options: ExportOptions, title: string) {
+  private async assemble(slides: SlideMetadata[], options: ExportOptions, manifest: ProjectManifest) {
     const entries: DeckEntry[] = [];
+    const numbering = manifest.settings.slideNumbers;
+    const numbers = slideNumbers(manifest.slides, options.slideNumbers === false ? undefined : numbering);
     for (const slide of slides) {
+      const number = numbers.get(slide.id);
       if (slide.type === 'text') {
-        entries.push({ kind: 'pdf', slideId: slide.id, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
+        entries.push({ kind: 'pdf', slideId: slide.id, number, bytes: await this.store.readBinary(`slides/${slide.id}/build/slide.pdf`) });
       } else if (slide.type === 'interactive') {
         entries.push({
           kind: 'placeholder',
           slideId: slide.id,
+          number,
           title: slide.title,
           caption: 'Interactive slide; static fallback shown.',
           poster: await this.store.readBinary(`slides/${slide.id}/${slide.fallback}`),
         });
-      } else if (options.videoSlides === 'placeholder') {
+      } else if (options.videoSlides !== 'skip') {
         const posterPath = isImportedVideoSlide(slide)
           ? slide.poster
           : `slides/${slide.id}/build/poster.png`;
+        const omitMedia = options.videoSlides === 'text';
         entries.push({
           kind: 'placeholder',
           slideId: slide.id,
+          number,
           title: slide.title,
           caption: slide.caption,
-          poster: await this.store.exists(posterPath) ? await this.store.readBinary(posterPath) : null,
+          poster: !omitMedia && await this.store.exists(posterPath) ? await this.store.readBinary(posterPath) : null,
+          omitMedia,
         });
       }
     }
-    return (await this.slideBuilder(false)).buildDeck(entries, title);
+    const layout: DeckLayout = {
+      numberPosition: numbering?.position,
+      paper: options.paper,
+      orientation: options.orientation,
+    };
+    return (await this.slideBuilder(false)).buildDeck(entries, manifest.title, layout);
   }
 
   /** The only place that picks an engine/builder; everything else uses the SlideBuilder interface. */
@@ -463,6 +498,7 @@ export class BuildService {
       store: this.store,
       tools: await this.getRealBuilderTools(),
       latexCompiler: latexCompiler(manifest),
+      hidePageNumbers: hidesThemeNumbers(manifest),
     });
   }
 
@@ -942,8 +978,10 @@ export class BuildService {
         }
       }
       // pdflatex is left out so hashes of existing builds stay valid.
-      const compiler = latexCompiler(await this.project.readManifest());
+      const manifest = await this.project.readManifest();
+      const compiler = latexCompiler(manifest);
       if (compiler !== 'pdflatex') files['slideforge.latex-compiler'] = compiler;
+      if (hidesThemeNumbers(manifest)) files['slideforge.hide-page-numbers'] = 'on';
     }
     return hashInputs(files);
   }
@@ -985,6 +1023,10 @@ export class BuildService {
     this.observedStatuses.set(slideId, status);
     this.publish('slide.status', { slideId, status });
   }
+}
+
+function hidesThemeNumbers(manifest: ProjectManifest): boolean {
+  return deckEngine(manifest) === 'beamer' && manifest.settings.slideNumbers?.enabled === true;
 }
 
 function deckCompiler(manifest: ProjectManifest): JobCompiler {

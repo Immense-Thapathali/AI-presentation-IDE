@@ -1,9 +1,12 @@
 import { Download } from 'lucide-react'
 import { useEffect, useRef, useState } from 'react'
+import { parseSlideRange } from '../../../../backend/src/core/slide-numbers'
+import { useWorkspaceStore } from '../../store/workspace'
 import { Dialog, DialogHeader } from './Dialog'
 import {
   DEFAULT_EXPORT_OPTIONS,
   DEPTH_FILTER_CHOICES,
+  PAPER_CHOICES,
   VIDEO_SLIDE_CHOICES,
   normalizeExportOptions,
 } from './exportOptions'
@@ -11,7 +14,10 @@ import type {
   ExportPdfOptions,
   ExportStatus,
   ExportSubmitResult,
+  PaperSize,
 } from './types'
+
+type PageRange = 'all' | 'selected' | 'custom'
 
 export interface ExportDialogProps {
   onClose: () => void
@@ -39,6 +45,18 @@ export function ExportDialog({
   )
   const [submitting, setSubmitting] = useState(false)
   const [error, setError] = useState<string | null>(null)
+  const project = useWorkspaceStore((state) => state.project)
+  const selectedId = useWorkspaceStore((state) => state.selectedId)
+  const [range, setRange] = useState<PageRange>('all')
+  const [custom, setCustom] = useState('')
+  const [numbers, setNumbers] = useState(true)
+  const [paper, setPaper] = useState<PaperSize>('slide')
+  const [orientation, setOrientation] = useState<'landscape' | 'portrait'>(
+    'landscape',
+  )
+  const slides = project?.slides ?? []
+  const selected = slides.find(({ id }) => id === selectedId)
+  const deckNumbers = !!project?.manifest.settings.slideNumbers?.enabled
   const [jobId, setJobId] = useState<string | null>(null)
   const [downloadUrl, setDownloadUrl] = useState<string | undefined>()
   const alive = useRef(true)
@@ -53,11 +71,29 @@ export function ExportDialog({
 
   const submit = async () => {
     if (running) return
+    const request: ExportPdfOptions = { ...options }
+    if (range === 'selected' && selected) {
+      request.slideIds = [selected.id]
+    } else if (range === 'custom') {
+      const positions = parseSlideRange(custom, slides.length)
+      if (!positions) {
+        setError(
+          `Enter slide positions from 1 to ${slides.length}, like 1-3, 5.`,
+        )
+        return
+      }
+      request.slideIds = positions.map((position) => slides[position - 1].id)
+    }
+    if (deckNumbers && !numbers) request.slideNumbers = false
+    if (paper !== 'slide') {
+      request.paper = paper
+      request.orientation = orientation
+    }
     setSubmitting(true)
     setError(null)
     setJobId(null)
     try {
-      const result = await onExport(options)
+      const result = await onExport(request)
       if (!alive.current) return
       if (!result || typeof result.jobId !== 'string' || !result.jobId) {
         setError('Export request was not accepted by the server.')
@@ -87,6 +123,50 @@ export function ExportDialog({
         }}
       >
         <fieldset className="cmd-field" disabled={running}>
+          <legend>Pages</legend>
+          <label className="cmd-choice">
+            <input
+              type="radio"
+              name="range"
+              checked={range === 'all'}
+              onChange={() => setRange('all')}
+            />
+            <span>All</span>
+            <small>Every slide.</small>
+          </label>
+          <label className="cmd-choice">
+            <input
+              type="radio"
+              name="range"
+              checked={range === 'selected'}
+              disabled={!selected}
+              onChange={() => setRange('selected')}
+            />
+            <span>Selected slide</span>
+            <small>{selected?.title ?? 'No slide selected.'}</small>
+          </label>
+          <label className="cmd-choice">
+            <input
+              type="radio"
+              name="range"
+              checked={range === 'custom'}
+              disabled={!slides.length}
+              onChange={() => setRange('custom')}
+            />
+            <span>Custom</span>
+            <small>Slide positions; numbers stay as presented.</small>
+          </label>
+          {range === 'custom' && (
+            <input
+              type="text"
+              aria-label="Slide range"
+              placeholder="1-3, 5"
+              value={custom}
+              onChange={(event) => setCustom(event.target.value)}
+            />
+          )}
+        </fieldset>
+        <fieldset className="cmd-field" disabled={running}>
           <legend>Depth</legend>
           {DEPTH_FILTER_CHOICES.map((c) => (
             <label key={c.value} className="cmd-choice">
@@ -105,7 +185,7 @@ export function ExportDialog({
           ))}
         </fieldset>
         <fieldset className="cmd-field" disabled={running}>
-          <legend>Video slides</legend>
+          <legend>Videos</legend>
           {VIDEO_SLIDE_CHOICES.map((c) => (
             <label key={c.value} className="cmd-choice">
               <input
@@ -121,6 +201,54 @@ export function ExportDialog({
               <small>{c.description}</small>
             </label>
           ))}
+          <p>
+            <small>
+              Videos appear as static frames; they cannot be played in the PDF.
+            </small>
+          </p>
+        </fieldset>
+        <fieldset className="cmd-field" disabled={running}>
+          <legend>Page</legend>
+          <label className="cmd-choice">
+            <input
+              type="checkbox"
+              checked={deckNumbers && numbers}
+              disabled={!deckNumbers}
+              onChange={(event) => setNumbers(event.target.checked)}
+            />
+            <span>Include slide numbers</span>
+            <small>
+              {deckNumbers
+                ? 'As set for this deck.'
+                : 'Turn on in Slide Show first.'}
+            </small>
+          </label>
+          <label>
+            Page size{' '}
+            <select
+              value={paper}
+              onChange={(event) => setPaper(event.target.value as PaperSize)}
+            >
+              {PAPER_CHOICES.map((c) => (
+                <option key={c.value} value={c.value}>
+                  {c.label}
+                </option>
+              ))}
+            </select>
+          </label>{' '}
+          <label>
+            Orientation{' '}
+            <select
+              value={orientation}
+              disabled={paper === 'slide'}
+              onChange={(event) =>
+                setOrientation(event.target.value as 'landscape' | 'portrait')
+              }
+            >
+              <option value="landscape">Landscape</option>
+              <option value="portrait">Portrait</option>
+            </select>
+          </label>
         </fieldset>
         {mock && (
           <p className="cmd-warn" role="note">

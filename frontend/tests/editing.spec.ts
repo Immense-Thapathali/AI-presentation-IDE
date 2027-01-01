@@ -146,3 +146,31 @@ test('switches slides by title and leaves typing alone', async ({ page }) => {
     'Induction',
   )
 })
+
+test('toggles slide numbers from the palette, including on a blank slide', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'New slide' }).first().click()
+  await page.getByRole('radio', { name: 'Blank' }).check()
+  await page
+    .getByRole('dialog')
+    .getByRole('textbox', { name: 'Title' })
+    .fill('Blank')
+  await page.getByRole('dialog').getByRole('button', { name: 'Create' }).click()
+  await expect(page.locator('.source-slide[aria-current]')).toContainText(
+    'Blank',
+  )
+  await page.keyboard.press('ControlOrMeta+Enter')
+
+  const run = async (title: string) => {
+    await page.keyboard.press('ControlOrMeta+k')
+    await page.getByRole('combobox', { name: 'Search commands' }).fill(title)
+    await page.keyboard.press('Enter')
+  }
+  const number = page.getByRole('img', { name: /^Slide number/ }).first()
+  await run('Show slide numbers')
+  await expect(number).toBeVisible()
+  await run('Hide slide numbers')
+  await expect(number).toHaveCount(0)
+})

@@ -1,3 +1,5 @@
+import type { SlideNumberSettings } from './slide-numbers.js';
+
 export type SlideType = 'text' | 'video' | 'interactive';
 export type SlideDepth = 'core' | 'deep-dive' | 'appendix';
 export type SlideStatus = 'never-built' | 'stale' | 'building' | 'ready' | 'failed';
@@ -7,6 +9,8 @@ export interface ProjectSettings {
   previewVideoQuality: 'low';
   finalVideoQuality: 'high';
   videoAutoplay?: boolean;
+  /** Absent means slide numbers are off. */
+  slideNumbers?: SlideNumberSettings;
 }
 
 export interface DeckSection {

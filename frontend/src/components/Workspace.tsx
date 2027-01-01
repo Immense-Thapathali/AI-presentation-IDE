@@ -149,6 +149,11 @@ import {
   type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
+import {
+  slideNumberLabels,
+  toggleSlideNumbers,
+} from '../features/numbering/slideNumberLabels'
+import { SlideNumbersButton } from '../features/numbering/SlideNumbersButton'
 import { BuildEstimateDialog } from '../features/estimate/BuildEstimateDialog'
 import { BuildStatus } from '../features/estimate/BuildStatus'
 import { confirmHeavyBuild } from '../features/estimate/estimate'
@@ -715,6 +720,9 @@ export function Workspace() {
     <div className="studio-stage">
       <PreviewPane
         slide={selected}
+        slideNumber={
+          selectedId ? slideNumberLabels(project).get(selectedId) : undefined
+        }
         output={output}
         checkingOutput={checking}
         page={pdfPage}
@@ -962,6 +970,16 @@ export function Workspace() {
       keywords: ['inspector'],
       group: 'View',
       run: toggleInspector,
+    },
+    {
+      id: 'toggle-slide-numbers',
+      title: project?.manifest.settings.slideNumbers?.enabled
+        ? 'Hide slide numbers'
+        : 'Show slide numbers',
+      keywords: ['toggle', 'page numbers'],
+      group: 'Slides',
+      disabled: !project || loading,
+      run: () => project && toggleSlideNumbers(project),
     },
     {
       id: 'fit-slide',
@@ -1600,6 +1618,9 @@ export function Workspace() {
               disabled={cannotEdit}
               onClick={() => setVideoAutoplay(!autoplay)}
             />
+          </RibbonGroup>
+          <RibbonGroup label="Slides">
+            <SlideNumbersButton disabled={cannotEdit} />
           </RibbonGroup>
           <RibbonGroup label="Hand out">
             <RibbonButton

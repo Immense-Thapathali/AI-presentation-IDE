@@ -35,7 +35,20 @@ metadata `autoplay` (`true`, `false`, or `null` for inherit) plus `volume`
 (`0..1`) controls individual clips. Playback never depends on PDF export.
 
 Text slides compile a Beamer wrapper around `template/preamble.tex`, optional
-`override.tex`, and the `slide.tex` frame body. Overlays can produce multiple
+`override.tex`, and the `slide.tex` frame body.
+
+Optional `settings.slideNumbers` (`enabled`, `position`, `start`, `skipTitle`)
+turns on deck-wide numbering; it is off when absent. Numbers follow the
+manifest's slide order, one per slide: all pages of a multi-page slide share it,
+and ranges and filtered exports keep the numbers of the full presentation.
+`skipTitle` leaves the first slide unnumbered and gives the next one `start`.
+Numbers are drawn over the slide by the preview, slide show and PDF exporter,
+not written into slide sources.
+
+`POST /api/export/pdf` accepts `videoSlides` (`placeholder` draws a static frame,
+`text` keeps title and caption only, `skip` omits the slide), `slideIds` to limit
+the slides, `slideNumbers: false` to leave numbers out, and `paper` (`slide`,
+`a4`, `letter`) with `orientation`. Overlays can produce multiple
 PDF pages. Figures are separate source files in `figures/` and their generated
 images are written under `build/figures/`. Video slides have a Manim scene and
 produce low/high quality media plus a poster. Video is not embedded in exported

@@ -1,6 +1,11 @@
-import type { AssembledDeck, DeckEntry } from '../core/deck-assembler.js';
+import type { AssembledDeck, DeckEntry, DeckLayout } from '../core/deck-assembler.js';
 import type { JobExecutionContext } from '../core/job-queue.js';
 import type { DeckEngine, Diagnostic, JobQuality, LatexCompiler, SlideMetadata, TextSlide } from '../core/model.js';
+
+export interface WrapperOptions {
+  /** Suppresses theme page numbers because the deck draws its own. */
+  hidePageNumbers?: boolean;
+}
 
 export interface EngineTools {
   /** Null when that compiler is not installed or unhealthy. */
@@ -35,7 +40,7 @@ export interface SlideEngine {
   readonly sourceMapFilename?: string;
   starterSlide(title: string): string;
   /** Wraps one slide in the deck template so single-slide output equals its deck pages. */
-  createWrapper(slide: TextSlide): { filename: string; contents: string };
+  createWrapper(slide: TextSlide, options?: WrapperOptions): { filename: string; contents: string };
   compile(request: EngineCompileRequest): Promise<string>;
   estimateMockPages(source: string): number;
 }
@@ -67,6 +72,6 @@ export interface SlideBuilder {
     inputHash: string,
     context: JobExecutionContext,
   ): Promise<SlideBuildResult>;
-  buildDeck(entries: DeckEntry[], title: string): Promise<AssembledDeck>;
+  buildDeck(entries: DeckEntry[], title: string, layout?: DeckLayout): Promise<AssembledDeck>;
   diagnose(log: string, slide: SlideMetadata): Promise<Diagnostic[]>;
 }

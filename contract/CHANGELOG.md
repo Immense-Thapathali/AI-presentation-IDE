@@ -1,5 +1,13 @@
 # Contract changelog
 
+## 1.20.0 — PDF export options and slide numbers
+
+- The manifest gains optional `settings.slideNumbers` (`enabled`, `position`,
+  `start`, `skipTitle`), also accepted by `PATCH /api/project/settings`.
+  Existing projects are unchanged.
+- `POST /api/export/pdf` accepts `videoSlides: text` and optional `slideIds`,
+  `slideNumbers`, `paper` and `orientation`.
+
 ## 1.19.0 — build estimates and deck scheduling
 
 - Add `GET /api/builds/estimate` (`BuildEstimate`): static, side-effect free

@@ -615,7 +615,7 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
 
   app.patch('/api/project/settings', async (request, reply) => {
     const opened = requireProject();
-    const body = recordBody(request.body, ['videoAutoplay'], ['videoAutoplay']);
+    const body = recordBody(request.body, ['videoAutoplay', 'slideNumbers'], []);
     const project = await opened.project.updatePresentationSettings(body);
     const current = await opened.builds.projectSnapshot();
     emit(events, 'project.reloaded', { project: current });
@@ -1002,7 +1002,11 @@ export async function createServer(options: ServerOptions = {}): Promise<Fastify
   );
 
   app.post('/api/export/pdf', async (request, reply) => {
-    const body = recordBody(request.body, ['depthFilter', 'videoSlides'], ['depthFilter', 'videoSlides']);
+    const body = recordBody(
+      request.body,
+      ['depthFilter', 'videoSlides', 'slideIds', 'slideNumbers', 'paper', 'orientation'],
+      ['depthFilter', 'videoSlides'],
+    );
     const job = await requireProject().builds.exportPdf(body as unknown as ExportOptions);
     return reply.code(202).send(job);
   });

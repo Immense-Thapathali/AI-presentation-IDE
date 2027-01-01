@@ -9,7 +9,8 @@ import process from 'node:process';
 import { URL, fileURLToPath } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
-import { PDFDocument } from 'pdf-lib';
+import { PDFArray, PDFDocument, PDFName, decodePDFRawStream } from 'pdf-lib';
+import { parseSlideRange, slideNumbers } from '../.build/core/slide-numbers.js';
 import { createServer } from '../.build/server/app.js';
 import { hashInputs } from '../.build/core/hash-service.js';
 import { EventHub } from '../.build/server/event-hub.js';
@@ -756,7 +757,66 @@ async function deckAndExportScenario(t, builderMode, tools) {
   );
   assert.equal(core.getPageCount(), corePages + coreInteractiveSlides.length);
   assert.ok(core.getPageCount() < full.getPageCount());
+
+  // A range keeps full-deck numbers after slides are reordered.
+  const order = project.slides.map(({ id }) => id).reverse();
+  const reordered = await app.inject({ method: 'PUT', url: '/api/slides/order', payload: { ids: order } });
+  assert.equal(reordered.statusCode, 200, reordered.body);
+  const settings = await app.inject({
+    method: 'PATCH',
+    url: '/api/project/settings',
+    payload: { slideNumbers: { enabled: true, position: 'right', start: 40, skipTitle: false } },
+  });
+  assert.equal(settings.statusCode, 200, settings.body);
+  const video = videoSlides[0].id;
+  const range = { depthFilter: 'full', videoSlides: 'text', slideIds: [video] };
+  const one = await exportWith(range);
+  assert.equal(one.getPageCount(), 1);
+  assert.deepEqual(drawnText(one.getPage(0)).slice(-1), [String(40 + order.indexOf(video))]);
+  assert.ok(!drawnText(one.getPage(0)).some((text) => text.startsWith('Animation:')));
+  assert.equal(imageCount(one.getPage(0)), 0);
+  const plain = await exportWith({ ...range, videoSlides: 'placeholder', slideNumbers: false });
+  assert.equal(imageCount(plain.getPage(0)), 1);
+  assert.ok(!drawnText(plain.getPage(0)).includes(String(40 + order.indexOf(video))));
+  const printed = await exportWith({ ...range, paper: 'a4', orientation: 'portrait' });
+  assert.deepEqual(
+    [printed.getPage(0).getWidth(), printed.getPage(0).getHeight()],
+    [595.28, 841.89],
+  );
+  const unknown = await app.inject({
+    method: 'POST',
+    url: '/api/export/pdf',
+    payload: { ...range, slideIds: ['999-missing'] },
+  });
+  assert.equal(unknown.statusCode, 400, unknown.body);
 }
+
+/** Strings drawn by the exporter itself, read from a page's content streams. */
+function drawnText(page) {
+  const contents = page.node.Contents();
+  const streams = contents instanceof PDFArray
+    ? contents.asArray().map((reference) => page.doc.context.lookup(reference))
+    : [contents];
+  return streams.flatMap((stream) => {
+    const source = Buffer.from(decodePDFRawStream(stream).decode()).toString('latin1');
+    return [...source.matchAll(/<([0-9A-F]*)> Tj/g)].map(([, hex]) => Buffer.from(hex, 'hex').toString('latin1'));
+  });
+}
+
+function imageCount(page) {
+  const objects = page.node.Resources().lookup(PDFName.of('XObject'));
+  return objects ? objects.keys().length : 0;
+}
+
+test('slide numbers follow deck order and ranges parse to slide positions', () => {
+  const settings = { enabled: true, position: 'right', start: 5, skipTitle: true };
+  assert.deepEqual([...slideNumbers(['a', 'b', 'c'], settings)], [['b', 5], ['c', 6]]);
+  assert.deepEqual([...slideNumbers(['c', 'a', 'b'], settings)], [['a', 5], ['b', 6]]);
+  assert.equal(slideNumbers(['a'], undefined).size, 0);
+  assert.equal(slideNumbers(['a'], { ...settings, enabled: false }).size, 0);
+  assert.deepEqual(parseSlideRange('5, 1-3,2', 5), [1, 2, 3, 5]);
+  for (const invalid of ['', '0', '3-1', '6', '1,', 'a']) assert.equal(parseSlideRange(invalid, 5), null, invalid);
+});
 
 test('mock full-deck build and PDF export honour depth and video options', async (t) => {
   await deckAndExportScenario(t, 'mock', noTools);
