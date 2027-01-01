@@ -35,11 +35,12 @@ Beamer decks can also choose a LaTeX compiler (`pdflatex` by default,
 
 ### Slide layouts and snippets
 
-When creating a text slide, choose **Blank**, **Title and content**,
-**Two-column**, **Figure with caption**, **Equation**, **Theorem**, **Code**,
-or **Section**. Layouts seed editable Beamer or Typst source. The figure layout
-starts with a box that compiles without an image; replace it with a reference
-to an imported file in `assets/`.
+When creating a text slide, pick a layout from the previews: **Blank**,
+**Title**, **Title and content**, **Two columns**, **Section divider**, **Image
+and text**, **Full image**, **Equation**, **Code**, **Figure with caption** or
+**Theorem**. Layouts seed editable Beamer or Typst source. Image layouts start
+with a box that compiles without an image; replace it with a reference to an
+imported file in `assets/`.
 
 To add part of a layout to an existing source file, open the command palette
 and choose **Insert snippet**. Choose a snippet to insert at the cursor in the

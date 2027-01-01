@@ -856,7 +856,7 @@ export interface components {
          * @description Starter source for a text slide in its deck's engine. Omit for a blank slide. Not accepted for video slides or stored in slide metadata.
          * @enum {string}
          */
-        SlideLayout: "title-content" | "two-column" | "figure" | "equation" | "theorem" | "code" | "section";
+        SlideLayout: "blank" | "title" | "title-content" | "two-column" | "section" | "image-text" | "full-image" | "equation" | "code" | "figure" | "theorem";
         /** @enum {string} */
         SlideDepth: "core" | "deep-dive" | "appendix";
         /** @enum {string} */

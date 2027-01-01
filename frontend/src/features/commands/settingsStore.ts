@@ -12,6 +12,8 @@ export const DEFAULT_SETTINGS: UiSettings = {
   view: 'preview',
   consoleOpen: false,
   notesOpen: true,
+  navigatorOpen: true,
+  inspectorOpen: true,
   ribbonCollapsed: false,
 }
 
@@ -64,6 +66,8 @@ export function sanitizeSettings(input: unknown): UiSettings {
     view: o.view === 'code' || o.view === 'split' ? o.view : 'preview',
     consoleOpen: o.consoleOpen === true,
     notesOpen: o.notesOpen !== false,
+    navigatorOpen: o.navigatorOpen !== false,
+    inspectorOpen: o.inspectorOpen !== false,
     ribbonCollapsed: o.ribbonCollapsed === true,
   }
 }

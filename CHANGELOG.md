@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Layouts are picked from a visual gallery, with new Blank, Title, Image and
+  text and Full image layouts. The ribbon is one compact row, build tools join
+  Home only while source is shown, and the slide list and properties can be
+  hidden.
 - All shortcuts now come from one registry with a searchable, customisable
   reference. Adds slide multi-selection, copy/cut/paste, slide undo/redo,
   change layout, go to slide by title and text formatting keys. Ctrl/⌘+P now

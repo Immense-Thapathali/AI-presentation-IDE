@@ -90,13 +90,17 @@
           "type": "string",
           "description": "Optional starter source for text slides only. Omit for a blank slide.",
           "enum": [
+            "blank",
+            "title",
             "title-content",
             "two-column",
-            "figure",
+            "section",
+            "image-text",
+            "full-image",
             "equation",
-            "theorem",
             "code",
-            "section"
+            "figure",
+            "theorem"
           ]
         },
         "parameters": {

@@ -1,5 +1,9 @@
 # Contract changelog
 
+## 1.18.0 — more slide layouts
+
+- `SlideLayout` gains `blank`, `title`, `image-text` and `full-image`.
+
 ## 1.17.0 — undo slide deletion
 
 - `POST /api/slides/{id}/restore` restores a slide deleted since the project was

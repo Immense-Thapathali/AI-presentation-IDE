@@ -257,6 +257,15 @@ export function Dialog({
           (element) =>
             element.tabIndex >= 0 &&
             !element.matches(':disabled') &&
+            // Tab reaches only the checked button of a radio group.
+            !(
+              element instanceof HTMLInputElement &&
+              element.type === 'radio' &&
+              !element.checked &&
+              event.currentTarget.querySelector(
+                `input[name="${CSS.escape(element.name)}"]:checked`,
+              )
+            ) &&
             !element.closest('[inert]') &&
             element.getClientRects().length > 0 &&
             getComputedStyle(element).visibility === 'visible',
@@ -443,6 +452,13 @@ const twoPanes: Layout = { slides: 14, main: 86 }
 const threePanes: Layout = { slides: 14, main: 50, side: 36 }
 const inspectorPanes: Layout = { slides: 16, main: 64, side: 20 }
 
+function defaultPanes(left: boolean, right: boolean, inspector: boolean) {
+  const panes = !right ? twoPanes : inspector ? inspectorPanes : threePanes
+  if (left) return panes
+  if (!right) return { main: 100 }
+  return { main: 100 - panes.side, side: panes.side }
+}
+
 export function SplitPane({
   left,
   middle,
@@ -450,7 +466,7 @@ export function SplitPane({
   storageId,
   inspector = false,
 }: {
-  left: ReactNode
+  left?: ReactNode
   middle: ReactNode
   right?: ReactNode
   /** Remembers pane widths across reloads, separately per pane count. */
@@ -458,8 +474,11 @@ export function SplitPane({
   /** The right pane is a narrow inspector rather than a source editor. */
   inspector?: boolean
 }) {
-  const fallback =
-    right === undefined ? twoPanes : inspector ? inspectorPanes : threePanes
+  const fallback: Layout = defaultPanes(
+    left !== undefined,
+    right !== undefined,
+    inspector,
+  )
   const saved = useDefaultLayout({
     id: storageId ?? 'unsaved',
     panelIds: Object.keys(fallback),
@@ -474,13 +493,17 @@ export function SplitPane({
       defaultLayout={savedLayoutOr(fallback, saved.defaultLayout)}
       onLayoutChanged={saved.onLayoutChanged}
     >
-      <Panel id="slides" minSize={200} className="resizable-panel">
-        {left}
-      </Panel>
-      <Separator
-        className="resize-separator"
-        aria-label="Resize slides panel"
-      />
+      {left !== undefined && (
+        <>
+          <Panel id="slides" minSize={200} className="resizable-panel">
+            {left}
+          </Panel>
+          <Separator
+            className="resize-separator"
+            aria-label="Resize slides panel"
+          />
+        </>
+      )}
       <Panel id="main" minSize="35%" className="resizable-panel">
         {middle}
       </Panel>
