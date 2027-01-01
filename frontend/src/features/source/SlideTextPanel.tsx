@@ -1,5 +1,12 @@
 /** Edits the words of a text slide as plain fields, without the source editor. */
-import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react'
+import {
+  useEffect,
+  useLayoutEffect,
+  useMemo,
+  useReducer,
+  useRef,
+  useState,
+} from 'react'
 import {
   AlignCenter,
   AlignLeft,
@@ -18,6 +25,7 @@ import {
   addItem,
   appendText,
   editText,
+  oneLine,
   removeText,
   slideText,
   SlideTextError,
@@ -27,6 +35,7 @@ import {
   type TextPart,
   type TextSize,
 } from './slideText'
+import { openDrafts, trackTextEdit, type TextDraft } from './textEdits'
 
 const KINDS: Record<TextKind, string> = {
   heading: 'Heading',
@@ -88,27 +97,29 @@ export interface SlideTextPanelProps {
 function TextField({
   part,
   name,
+  draft,
   active,
   takeFocus,
   onFocus,
+  onDraft,
   onCommit,
   onEnter,
   onRemove,
 }: {
   part: TextPart
   name: string
+  draft: string | undefined
   active: boolean
   takeFocus: boolean
   onFocus: () => void
-  /** Resolves false when the text was refused; the typing is then kept. */
-  onCommit: (value: string) => Promise<boolean>
+  /** Undefined drops the typing. */
+  onDraft: (value: string | undefined) => void
+  onCommit: () => void
   onEnter: () => void
   onRemove?: () => void
 }) {
-  const [draft, setDraft] = useState<string | null>(null)
   const field = useRef<HTMLTextAreaElement>(null)
   const value = draft ?? part.value
-  if (draft === part.value) setDraft(null)
 
   useLayoutEffect(() => {
     const node = field.current
@@ -122,25 +133,11 @@ function TextField({
     field.current?.select()
   }, [takeFocus])
 
-  const commit = async () => {
-    if (draft === null) return true
-    const ok = await onCommit(draft)
-    if (ok) setDraft((current) => (current === draft ? null : current))
-    return ok
-  }
-  const leave = useRef(commit)
-  useLayoutEffect(() => {
-    leave.current = commit
-  })
-  // A panel closed by a shortcut goes away without a blur.
-  useEffect(() => () => void leave.current(), [])
-
   return (
     <textarea
       ref={field}
       rows={1}
       data-slide-text
-      data-draft={draft === null ? undefined : ''}
       data-active={active || undefined}
       aria-label={name}
       value={value}
@@ -151,19 +148,18 @@ function TextField({
         textAlign: part.format.align,
       }}
       onFocus={onFocus}
-      onChange={(event) => setDraft(event.target.value)}
-      onBlur={() => void commit()}
+      onChange={(event) => onDraft(event.target.value)}
+      onBlur={onCommit}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
         if (event.key === 'Enter') {
           event.preventDefault()
-          void commit().then((ok) => ok && onEnter())
-        } else if (event.key === 'Escape' && draft !== null) {
+          onEnter()
+        } else if (event.key === 'Escape' && draft !== undefined) {
           event.stopPropagation()
-          setDraft(null)
+          onDraft(undefined)
         } else if (event.key === 'Backspace' && !value && onRemove) {
           event.preventDefault()
-          setDraft(null)
           onRemove()
         }
       }}
@@ -230,6 +226,9 @@ export function SlideTextPanel({
   const [activeIndex, setActiveIndex] = useState<number | null>(null)
   const [focusIndex, setFocusIndex] = useState<number | null>(null)
   const [error, setError] = useState<string | null>(null)
+  // Changed in place, so that saving sees a finished edit at once.
+  const [drafts] = useState(() => new Map<number, TextDraft>())
+  const [, redraw] = useReducer((count: number) => count + 1, 0)
   const container = useRef<HTMLDivElement>(null)
   const active = activeIndex === null ? undefined : parts[activeIndex]
   const canFormat = !!active?.canFormat
@@ -250,31 +249,89 @@ export function SlideTextPanel({
     return saved === true && refused === null
   }
 
-  const edit = (
-    index: number,
-    change: { value?: string; format?: TextFormat },
-  ) => {
-    const { kind } = parts[index]
-    return apply((text) => {
-      const current = slideText(engine, text)[index]
-      if (current?.kind !== kind)
-        throw new SlideTextError(
-          'The slide changed in the meantime. Try again.',
-        )
-      return editText(engine, text, index, {
-        value: change.value,
-        format: change.format && { ...current.format, ...change.format },
-      })
-    })
+  const setDraft = (index: number, value: string | undefined) => {
+    const draft = drafts.get(index)
+    if (value === undefined || value === parts[index]?.value) {
+      if (draft) openDrafts.delete(draft)
+      drafts.delete(index)
+    } else if (draft) draft.value = value
+    else {
+      const created = { value, known: [parts[index].value] }
+      drafts.set(index, created)
+      openDrafts.add(created)
+    }
+    redraw()
   }
+  /** Keeps other typing beside its text when a row is added or removed. */
+  const shiftDrafts = (from: number, by: 1 | -1) => {
+    const moved = [...drafts].map(
+      ([at, draft]) => [at >= from ? at + by : at, draft] as const,
+    )
+    drafts.clear()
+    for (const [at, draft] of moved) drafts.set(at, draft)
+    redraw()
+  }
+  const knownAt = (index: number) =>
+    drafts.get(index)?.known ?? [parts[index].value]
+
+  /** Rows can move while an edit waits, so they are found by their text. */
+  const locate = (text: string, index: number, known: string[]) => {
+    const { kind } = parts[index]
+    const now = slideText(engine, text)
+    const fits = (part: TextPart | undefined) =>
+      part?.kind === kind && known.includes(part.value)
+    if (fits(now[index])) return { index, part: now[index] }
+    const matches = now.flatMap((part, at) =>
+      fits(part) ? [{ index: at, part }] : [],
+    )
+    if (matches.length !== 1)
+      throw new SlideTextError(
+        'This text was changed somewhere else. Press Esc in its field to see it.',
+      )
+    return matches[0]
+  }
+
+  /** Saves the typing in a row, with a formatting change if there is one. */
+  const commit = (index: number, change?: TextFormat) => {
+    const draft = drafts.get(index)
+    if (!draft && !change) return Promise.resolve(true)
+    const value = draft?.value
+    const known = knownAt(index)
+    if (value !== undefined) known.push(oneLine(value))
+    return trackTextEdit(
+      apply((text) => {
+        const found = locate(text, index, known)
+        return editText(engine, text, found.index, {
+          value,
+          format: change && { ...found.part.format, ...change },
+        })
+      }).then((ok) => {
+        if (ok && draft && draft.value === value) {
+          openDrafts.delete(draft)
+          for (const [at, other] of drafts)
+            if (other === draft) drafts.delete(at)
+          redraw()
+        }
+        return ok
+      }),
+    )
+  }
+  const leave = useRef<() => void>(() => {})
+  useLayoutEffect(() => {
+    leave.current = () => {
+      for (const [index, draft] of drafts) {
+        void commit(index)
+        openDrafts.delete(draft)
+      }
+    }
+  })
+  // A panel closed by a shortcut goes away without a blur.
+  useEffect(() => () => leave.current(), [])
 
   const format = (change: TextFormat) => {
     if (activeIndex === null || !active?.canFormat) return false
     // Words still being typed go along, so the edit applies to them too.
-    const field = container.current?.querySelector<HTMLTextAreaElement>(
-      '[data-slide-text][data-active]',
-    )
-    void edit(activeIndex, { value: field?.value, format: change })
+    void commit(activeIndex, change)
   }
   const toggle = (key: 'bold' | 'italic' | 'underline') =>
     format({ [key]: !active?.format[key] })
@@ -292,15 +349,32 @@ export function SlideTextPanel({
     'format.alignRight': { run: () => align('right') },
   })
 
-  const change = async (
-    rewrite: (source: string) => string,
-    focus: number | null,
-  ) => {
-    if (await apply(rewrite)) setFocusIndex(focus)
+  const append = async (kind: 'text' | 'item') => {
+    if (await apply((text) => appendText(engine, text, kind)))
+      setFocusIndex(parts.length)
+  }
+  const enter = async (index: number) => {
+    const known = knownAt(index)
+    if (!(await commit(index)) || parts[index].kind !== 'item') return
+    let added = index + 1
+    const ok = await apply((text) => {
+      const result = addItem(engine, text, locate(text, index, known).index)
+      added = result.index
+      return result.source
+    })
+    if (!ok) return
+    shiftDrafts(added, 1)
+    setFocusIndex(added)
   }
   const remove = (index: number) => {
+    const known = knownAt(index)
+    setDraft(index, undefined)
     setActiveIndex(null)
-    void change((text) => removeText(engine, text, index), null)
+    void trackTextEdit(
+      apply((text) =>
+        removeText(engine, text, locate(text, index, known).index),
+      ).then((ok) => ok && shiftDrafts(index + 1, -1)),
+    )
   }
 
   if (source === undefined) return <p role="status">Loading slide text…</p>
@@ -392,25 +466,23 @@ export function SlideTextPanel({
                 <TextField
                   part={part}
                   name={name}
+                  draft={drafts.get(index)?.value}
                   active={index === activeIndex}
                   takeFocus={index === focusIndex}
                   onFocus={() => {
                     setActiveIndex(index)
                     setFocusIndex(null)
                   }}
-                  onCommit={(value) => edit(index, { value })}
-                  onEnter={() => {
-                    if (part.kind === 'item')
-                      void change(
-                        (text) => addItem(engine, text, index),
-                        index + 1,
-                      )
-                  }}
+                  onDraft={(value) => setDraft(index, value)}
+                  onCommit={() => void commit(index)}
+                  onEnter={() => void enter(index)}
                   onRemove={part.canRemove ? () => remove(index) : undefined}
                 />
                 {part.canRemove && (
                   <IconButton
                     label={`Remove ${name.toLowerCase()}`}
+                    // Keeps a field that is being cleared from saving first.
+                    onMouseDown={(event) => event.preventDefault()}
                     onClick={() => remove(index)}
                   >
                     <Trash2 size={13} aria-hidden="true" />
@@ -432,27 +504,11 @@ export function SlideTextPanel({
         </p>
       )}
       <div className="slide-text-add">
-        <Button
-          size="small"
-          onClick={() =>
-            void change(
-              (text) => appendText(engine, text, 'text'),
-              parts.length,
-            )
-          }
-        >
+        <Button size="small" onClick={() => void append('text')}>
           <Plus size={13} aria-hidden="true" />
           Add text
         </Button>
-        <Button
-          size="small"
-          onClick={() =>
-            void change(
-              (text) => appendText(engine, text, 'item'),
-              parts.length,
-            )
-          }
-        >
+        <Button size="small" onClick={() => void append('item')}>
           <Plus size={13} aria-hidden="true" />
           Add bullets
         </Button>

@@ -69,6 +69,21 @@ describe('Welcome', () => {
     )
   })
 
+  it('offers the existing project only while its path is still meant', async () => {
+    vi.spyOn(api, 'createProject').mockRejectedValue(
+      new ApiClientError('INVALID_PROJECT', 'exists'),
+    )
+    render(<Welcome />)
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    expect(
+      await screen.findByText(/already exists at .\/my-presentation/),
+    ).toBeInTheDocument()
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: 'Optics' },
+    })
+    expect(screen.queryByText(/already exists/)).not.toBeInTheDocument()
+  })
+
   it('opens the seeded Maxwell project in live mode', () => {
     if (apiMode !== 'live') return
     const load = vi.fn()

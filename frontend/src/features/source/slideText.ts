@@ -29,6 +29,8 @@ export interface TextPart {
   end: number
   /** The whole paragraph or list item, which adding and removing act on. */
   outer: { start: number; end: number }
+  /** End of a list item with the formulas, images and lists nested in it. */
+  itemEnd: number
   value: string
   /** The value is source with formulas or commands in it, not plain text. */
   markup: boolean
@@ -66,7 +68,7 @@ const sameFormat = (a: TextFormat, b: TextFormat) =>
     (key) => (a[key] || undefined) === (b[key] || undefined),
   )
 
-const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
+export const oneLine = (text: string) => text.replace(/\s+/g, ' ').trim()
 
 /** Replaces one part, and proves that nothing else in the slide was changed. */
 export function editText(
@@ -107,18 +109,30 @@ export function editText(
   return next
 }
 
-/** Adds a list item after the given one. */
+/** Adds a list item after the given one; `index` is where it ended up. */
 export function addItem(engine: DeckEngine, source: string, index: number) {
-  const part = slideText(engine, source)[index]
+  const parts = slideText(engine, source)
+  const part = parts[index]
   if (part?.kind !== 'item') throw new SlideTextError(CANNOT)
   const lineStart = source.lastIndexOf('\n', part.outer.start - 1) + 1
   const before = source.slice(lineStart, part.outer.start)
   const indent = /^\s*$/.test(before) ? before : ' '.repeat(before.length)
-  return (
-    source.slice(0, part.outer.end) +
+  const next =
+    source.slice(0, part.itemEnd) +
     `\n${indent}${part.marker}New point` +
-    source.slice(part.outer.end)
+    source.slice(part.itemEnd)
+  const after = slideText(engine, next)
+  const added = parts.filter((other) => other.start < part.itemEnd).length
+  if (
+    after.length !== parts.length + 1 ||
+    after[added].value !== 'New point' ||
+    after.some(
+      (other, at) =>
+        at !== added && other.value !== parts[at < added ? at : at - 1].value,
+    )
   )
+    throw new SlideTextError(CANNOT)
+  return { source: next, index: added }
 }
 
 /** Removes a paragraph or list item together with its line. */

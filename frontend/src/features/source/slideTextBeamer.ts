@@ -49,13 +49,18 @@ const UNESCAPES = Object.fromEntries(
   Object.entries(ESCAPES).map(([plain, source]) => [source, plain]),
 )
 
+// A leading bracket would be read as an option of the command before it.
 const escape = (text: string) =>
-  text.replace(/[\\{}$&#%_^~<>|]/g, (char) => ESCAPES[char])
+  text
+    .replace(/[\\{}$&#%_^~<>|]/g, (char) => ESCAPES[char])
+    .replace(/^\[/, '{[}')
 const unescape = (source: string) =>
-  source.replace(
-    /\\(?:text(?:backslash|asciicircum|asciitilde|less|greater|bar)\{\}|[{}$&#%_])/g,
-    (match) => UNESCAPES[match],
-  )
+  source
+    .replace(/^\{\[\}/, '[')
+    .replace(
+      /\\(?:text(?:backslash|asciicircum|asciitilde|less|greater|bar)\{\}|[{}$&#%_])/g,
+      (match) => UNESCAPES[match],
+    )
 
 /** Index after the group opening at `at`, or -1 when it does not close. */
 function groupEnd(source: string, at: number, end = source.length) {
@@ -112,6 +117,7 @@ interface Segment {
   outer: { start: number; end: number }
   list: number
   wholeLine: boolean
+  itemEnd?: number
 }
 
 function readPart(source: string, segment: Segment): TextPart | null {
@@ -210,6 +216,7 @@ function readPart(source: string, segment: Segment): TextPart | null {
     start,
     end,
     outer,
+    itemEnd: segment.itemEnd ?? outer.end,
     value: markup ? raw : plain,
     markup,
     literal: false,
@@ -220,7 +227,10 @@ function readPart(source: string, segment: Segment): TextPart | null {
       wholeLine &&
       start === outer.start &&
       end === outer.end,
-    canRemove: wholeLine && (kind === 'text' || kind === 'item'),
+    canRemove:
+      wholeLine &&
+      (kind === 'text' || kind === 'item') &&
+      segment.itemEnd === undefined,
     marker: kind === 'item' ? '\\item ' : '',
     list,
   }
@@ -234,6 +244,17 @@ export function beamerSegments(source: string): TextPart[] {
   let displayMath: string | null = null
   let open: Segment | null = null
   let offset = 0
+
+  /** The latest item of each list, until its next item or its end. */
+  const items = new Map<number, Segment>()
+  const closeItem = (list: number, at: number) => {
+    const item = items.get(list)
+    items.delete(list)
+    if (!item) return
+    const rest = source.slice(item.outer.end, at)
+    if (rest.replace(/^\s*%.*$/gm, '').trim())
+      item.itemEnd = item.outer.end + rest.trimEnd().length
+  }
 
   const argument = (
     kind: TextKind,
@@ -269,6 +290,8 @@ export function beamerSegments(source: string): TextPart[] {
       if (line.includes(displayMath)) displayMath = null
       continue
     }
+    if (/^\s*\\item(?![A-Za-z])/.test(line) && environments.length)
+      closeItem(environments.at(-1)!.list, at)
     const opened = depth
     depth += change
     if (/\\begin\{frame\}/.test(line)) depth = Math.max(0, change)
@@ -301,7 +324,9 @@ export function beamerSegments(source: string): TextPart[] {
       if (which === 'begin') environments.push({ name, list: ++lists })
       else {
         const last = environments.map((env) => env.name).lastIndexOf(name)
-        if (last >= 0) environments.length = last
+        if (last < 0) continue
+        for (const { list } of environments.slice(last)) closeItem(list, at)
+        environments.length = last
       }
     }
     if (
@@ -317,9 +342,8 @@ export function beamerSegments(source: string): TextPart[] {
 
     const lead = /^\s*/.exec(line)![0].length
     const outer = { start: at + lead, end: at + line.trimEnd().length }
-    const item = /^\s*\\item(?:<[^>]*>)?(?:\[[^\]]*\])?(?:\s+|(?=[{$]))/.exec(
-      line,
-    )
+    const item =
+      /^\s*\\item(?:\s*<[^>]*>)?(?:\s*\[[^\]]*\])?(?:\s+|(?=[{$]))/.exec(line)
     const list = environments.at(-1)!.list
     if (item) {
       open = {
@@ -330,6 +354,7 @@ export function beamerSegments(source: string): TextPart[] {
         list,
         wholeLine: true,
       }
+      items.set(list, open)
       segments.push(open)
       continue
     }

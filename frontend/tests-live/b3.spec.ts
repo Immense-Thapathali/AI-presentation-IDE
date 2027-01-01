@@ -382,12 +382,13 @@ test('edits, builds and presents the B3 demo over the live API', async ({
   })
 
   await test.step('build and play the B3 low-quality MP4 and load its poster', async () => {
-    await slides.getByRole('button', { name: /Coil Demonstration/ }).click()
-    const [mp4, poster] = await Promise.all([
+    const [mp4] = await Promise.all([
       responseFor(page, 'GET', artifact(coil, 'scene.low.mp4')),
-      responseFor(page, 'GET', artifact(coil, 'poster.png')),
-      build(coil, 'low'),
+      slides.getByRole('button', { name: /Coil Demonstration/ }).click(),
     ])
+    await build(coil, 'low')
+    // The slide list may have the poster cached already.
+    const poster = await page.request.get(artifact(coil, 'poster.png'))
     expect([200, 206]).toContain(mp4.status())
     expect(mp4.headers()['content-type']).toContain('video/mp4')
     if (mp4.status() === 206) {

@@ -171,7 +171,8 @@ Words with \(x\) inside
   it('adds and removes list items but keeps a list valid', () => {
     for (const engine of ENGINES) {
       const source = layoutSource(engine, 'image-text', 'T')
-      const added = addItem(engine, source, 1)
+      const { source: added, index } = addItem(engine, source, 1)
+      expect(index).toBe(2)
       expect(values(engine, added)).toEqual([
         'heading: T',
         'item: First point',
@@ -183,6 +184,60 @@ Words with \(x\) inside
     const one =
       '\\begin{frame}\n\\begin{itemize}\n\\item a\n\\end{itemize}\n\\end{frame}'
     expect(() => removeText('beamer', one, 0)).toThrow()
+  })
+
+  it('treats what is nested in a list item as part of it', () => {
+    for (const [engine, source, added] of [
+      [
+        'beamer',
+        String.raw`\begin{frame}
+\begin{itemize}
+  \item The law:
+  \[ E = mc^2 \]
+  \item Second
+\end{itemize}
+\end{frame}`,
+        String.raw`\]
+  \item New point
+  \item Second`,
+      ],
+      [
+        'typst',
+        '- The law:\n  $ x = y $\n- Second',
+        '$\n- New point\n- Second',
+      ],
+    ] as const) {
+      expect(slideText(engine, source)[0].canRemove).toBe(false)
+      expect(slideText(engine, source)[1].canRemove).toBe(true)
+      expect(() => removeText(engine, source, 0)).toThrow()
+      expect(addItem(engine, source, 0)).toMatchObject({
+        source: expect.stringContaining(added),
+        index: 1,
+      })
+    }
+    const nested = '- a\n  - b\n- c'
+    expect(addItem('typst', nested, 0)).toEqual({
+      source: '- a\n  - b\n- New point\n- c',
+      index: 2,
+    })
+  })
+
+  it('never turns text into an option of the command before it', () => {
+    const source = layoutSource('beamer', 'title-content', 'T')
+    for (const value of ['[Draft] results', '[0,1) is half open']) {
+      const next = editText('beamer', source, 1, { value })
+      expect(next).toContain(String.raw`\item {[}`)
+      expect(slideText('beamer', next)[1]).toMatchObject({
+        value,
+        markup: false,
+      })
+    }
+    expect(
+      values(
+        'beamer',
+        '\\begin{frame}\n\\begin{itemize}\n\\item [A] Word\n\\end{itemize}\n\\end{frame}',
+      ),
+    ).toEqual(['item: Word'])
   })
 
   it('renames the heading that shows the slide title, and nothing else', () => {

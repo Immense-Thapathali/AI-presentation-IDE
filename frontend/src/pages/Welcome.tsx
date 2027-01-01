@@ -68,9 +68,14 @@ export function Welcome() {
   const [moreOptions, setMoreOptions] = useState(false)
   const targetPath = createPath.trim() || pathFor(title)
   const [recent, setRecent] = useState(recentProjects)
-  const [createCollision, setCreateCollision] = useState(false)
+  const [createCollision, setCreateCollision] = useState<string | null>(null)
   const remember = (path: string) => {
     setRecent(rememberProject(path))
+  }
+  const forgetCollision = () => {
+    if (createCollision === null) return
+    setCreateCollision(null)
+    clearError()
   }
   const enter = async (path: string) => {
     if (apiMode === 'live' && /\.pos$/i.test(path)) {
@@ -86,11 +91,11 @@ export function Welcome() {
   }
   const create = async () => {
     if (!(await confirmLeave())) return
-    setCreateCollision(false)
+    setCreateCollision(null)
     await createProject(targetPath, title, engine, latexCompiler)
     const createError = useWorkspaceStore.getState().error
     if (createError?.startsWith('INVALID_PROJECT:')) {
-      setCreateCollision(true)
+      setCreateCollision(targetPath)
       setMoreOptions(true)
       return
     }
@@ -146,11 +151,11 @@ export function Welcome() {
             <div className="error-banner" role="alert">
               {createCollision ? (
                 <>
-                  A project already exists at {targetPath}, so nothing was
-                  overwritten. Change the project path to try again, or{' '}
+                  A project already exists at {createCollision}, so nothing was
+                  overwritten. Change the title or project path to try again, or{' '}
                   <Button
                     disabled={loading || !!documentBusy}
-                    onClick={() => void enter(targetPath)}
+                    onClick={() => void enter(createCollision)}
                   >
                     Open existing project
                   </Button>
@@ -269,7 +274,10 @@ export function Welcome() {
               <Field
                 label="Title"
                 value={title}
-                onChange={(event) => setTitle(event.target.value)}
+                onChange={(event) => {
+                  setTitle(event.target.value)
+                  if (!createPath.trim()) forgetCollision()
+                }}
                 required
               />
               <Button
@@ -292,10 +300,7 @@ export function Welcome() {
                   placeholder={pathFor(title)}
                   onChange={(event) => {
                     setCreatePath(event.target.value)
-                    if (createCollision) {
-                      setCreateCollision(false)
-                      clearError()
-                    }
+                    forgetCollision()
                   }}
                 />
                 <div className="field">

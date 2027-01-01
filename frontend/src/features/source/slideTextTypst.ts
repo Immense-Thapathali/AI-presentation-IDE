@@ -161,6 +161,7 @@ interface Segment extends Range {
   wholeLine: boolean
   marker: string
   list: number
+  itemEnd?: number
 }
 
 /** Null when the segment is not a single run of text. */
@@ -270,6 +271,7 @@ function readPart(source: string, segment: Segment): TextPart | null {
     start,
     end,
     outer,
+    itemEnd: segment.itemEnd ?? outer.end,
     value,
     markup,
     literal,
@@ -280,10 +282,30 @@ function readPart(source: string, segment: Segment): TextPart | null {
       wholeLine &&
       start === outer.start &&
       end === outer.end,
-    canRemove: wholeLine && (kind === 'text' || kind === 'item'),
+    canRemove:
+      wholeLine &&
+      (kind === 'text' || kind === 'item') &&
+      segment.itemEnd === undefined,
     marker,
     list,
   }
+}
+
+/** End of the deeper indented lines after an item, which belong to it. */
+function nestedEnd(source: string, { outer }: Segment, end: number) {
+  const column = outer.start - (source.lastIndexOf('\n', outer.start - 1) + 1)
+  let at = lineEnd(source, outer.end, end) + 1
+  let last: number | undefined
+  while (at < end) {
+    const stop = lineEnd(source, at, end)
+    const line = source.slice(at, stop)
+    if (line.trim()) {
+      if (/^\s*/.exec(line)![0].length <= column) break
+      if (!/^\s*\/\//.test(line)) last = at + line.trimEnd().length
+    }
+    at = stop + 1
+  }
+  return last
 }
 
 export function typstSegments(source: string): TextPart[] {
@@ -297,6 +319,8 @@ export function typstSegments(source: string): TextPart[] {
       if (!open) return
       const segment = open
       open = null
+      if (segment.kind === 'item')
+        segment.itemEnd = nestedEnd(source, segment, end)
       const part = readPart(source, segment)
       if (part) parts.push(part)
       else {
