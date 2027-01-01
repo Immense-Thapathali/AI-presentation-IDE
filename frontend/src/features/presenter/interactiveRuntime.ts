@@ -262,6 +262,23 @@ export async function buildInteractiveSrcDoc(
   window.onunhandledrejection = (event) => {
     report(event.reason?.stack || event.reason?.message || event.reason);
   };
+  // Keyboard focus stays in this frame after a click, so hand the show's
+  // shortcut keys back to it.
+  for (const type of ['keydown', 'keyup']) {
+    document.addEventListener(type, (event) => {
+      if (!event.isTrusted) return;
+      parent.postMessage({
+        type: 'interactive-key',
+        event: type,
+        key: String(event.key).slice(0, 16),
+        repeat: event.repeat,
+        altKey: event.altKey,
+        ctrlKey: event.ctrlKey,
+        metaKey: event.metaKey,
+        shiftKey: event.shiftKey,
+      }, '*');
+    });
+  }
   const validValues = (value) => value && typeof value === 'object' &&
     !Array.isArray(value) && Object.keys(value).length <= 64 &&
     Object.entries(value).every(([key, item]) =>

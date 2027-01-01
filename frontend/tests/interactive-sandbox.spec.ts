@@ -112,6 +112,25 @@ fetch('https://interactive.example.test/probe').then(() => {
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+test('show keys still work after clicking an interactive slide', async ({
+  page,
+}) => {
+  const title = 'Focus Check'
+  await createInteractiveSlide(
+    page,
+    title,
+    'ctx.fillRect(0, 0, canvas.width, canvas.height);',
+  )
+  const frame = page.locator(`iframe[title="${title} interactive canvas"]`)
+  await expect(frame).toHaveAttribute('data-ready', 'true')
+  await page
+    .frameLocator(`iframe[title="${title} interactive canvas"]`)
+    .locator('canvas')
+    .click()
+  await page.keyboard.press('ArrowLeft')
+  await expect(page.getByText(/Slide 1 \/ \d+/)).toBeVisible()
+})
+
 for (const [name, callback] of [
   ['Static Drawing', ''],
   ['Parameter Redraw', 'self.onParametersChanged = draw;'],

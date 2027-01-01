@@ -156,6 +156,7 @@ export function buildShortcuts(extra: ShortcutEntry[] = []): ShortcutEntry[] {
       keys: 'Shift+F5',
     },
     { group: 'Presenter', label: 'Next step', keys: '→ / Space / Page Down' },
+    { group: 'Presenter', label: 'Play / pause video', keys: 'Space' },
     { group: 'Presenter', label: 'Previous step', keys: '← / Page Up' },
     { group: 'Presenter', label: 'First / last step', keys: 'Home / End' },
     { group: 'Presenter', label: 'Jump to slide', keys: 'G' },

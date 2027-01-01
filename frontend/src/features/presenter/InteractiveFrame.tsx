@@ -29,6 +29,41 @@ function messageText(value: unknown) {
     : 'Interactive slide failed.'
 }
 
+const showKeys = new Set([
+  'ArrowLeft',
+  'ArrowRight',
+  'PageUp',
+  'PageDown',
+  'Home',
+  'End',
+  'Escape',
+  ' ',
+  ...'gbfntpcl',
+  ...'GBFNTPCL',
+])
+
+/** Replays a shortcut key pressed inside the sandboxed frame on this window. */
+export function forwardKey(data: Record<string, unknown>) {
+  const { event, key } = data
+  if (
+    (event !== 'keydown' && event !== 'keyup') ||
+    typeof key !== 'string' ||
+    !showKeys.has(key)
+  )
+    return
+  window.dispatchEvent(
+    new KeyboardEvent(event, {
+      key,
+      repeat: data.repeat === true,
+      altKey: data.altKey === true,
+      ctrlKey: data.ctrlKey === true,
+      metaKey: data.metaKey === true,
+      shiftKey: data.shiftKey === true,
+      cancelable: true,
+    }),
+  )
+}
+
 function StaticFallback({
   title,
   fallback,
@@ -160,6 +195,8 @@ function ActiveInteractiveFrame({
         setReady(false)
         setError(message)
         reportDiagnostic(id, message)
+      } else if (data.type === 'interactive-key') {
+        forwardKey(data as Record<string, unknown>)
       } else if (data.type === 'interactive-camera') {
         const nextCamera = parseInteractiveCamera(data.camera)
         if (nextCamera) onCameraChange?.(nextCamera)

@@ -357,6 +357,22 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     setBlackout((value) => !value)
   }, [])
 
+  const toggleVideo = useCallback(() => {
+    const video = media.current?.querySelector('video')
+    if (!video) return
+    if (!video.paused) {
+      video.pause()
+      return
+    }
+    void video
+      .play()
+      .catch(() =>
+        setNotice(
+          'The browser blocked playback. Click Play to start the video.',
+        ),
+      )
+  }, [])
+
   const clearInk = useCallback(() => {
     setInk((value) => ({ ...value, [inkKey]: [] }))
   }, [inkKey])
@@ -393,8 +409,14 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
       )
         return
       switch (key) {
-        case 'arrowright':
         case ' ':
+          if (slide.type === 'video') {
+            toggleVideo()
+            break
+          }
+          move(1)
+          break
+        case 'arrowright':
         case 'pagedown':
           move(1)
           break
@@ -459,9 +481,11 @@ function Presentation({ deck, onExit }: { deck: Deck; onExit: () => void }) {
     exit,
     move,
     showJump,
+    slide.type,
     slides,
     toggleBlackout,
     toggleFullscreen,
+    toggleVideo,
   ])
 
   const openPresenterView = () => {

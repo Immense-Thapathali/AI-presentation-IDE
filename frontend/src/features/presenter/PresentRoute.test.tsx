@@ -50,6 +50,19 @@ describe('audience controls auto-hide', () => {
       ],
     })
 
+    it('plays and pauses the video with Space instead of moving on', async () => {
+      const play = vi
+        .spyOn(HTMLMediaElement.prototype, 'play')
+        .mockResolvedValue()
+      vi.spyOn(HTMLMediaElement.prototype, 'pause').mockImplementation(() => {})
+      setPresentation(deck(false))
+      render(<PresentRoute onExit={() => {}} />)
+      await act(async () => {})
+      fireEvent.keyDown(window, { key: ' ' })
+      await waitFor(() => expect(play).toHaveBeenCalledTimes(1))
+      expect(screen.getByText('Slide 1 / 2')).toBeInTheDocument()
+    })
+
     it('plays the active video, pauses it, and does not autoplay when disabled', async () => {
       const play = vi
         .spyOn(HTMLMediaElement.prototype, 'play')

@@ -74,7 +74,9 @@ splitter, and hide or reopen it from the workspace toolbar.
 title and page counter, and provides previous/next controls. Each PDF page
 (including Beamer overlays) is presented in order before advancing to the next
 slide. Support Right, Space and PageDown (next); Left and PageUp (previous);
-Home/End; F (toggle browser fullscreen); and Esc (exit). Prefetch the adjacent
+Home/End; F (toggle browser fullscreen); and Esc (exit). On a video slide, Space
+plays or pauses the video instead. These keys keep working after clicking an
+interactive slide. Prefetch the adjacent
 built slide outputs.
 
 `/presenter-view` opens in a second window and synchronizes using

@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Keep slide show keys working after clicking an interactive slide, and make
+  Space play or pause a video slide instead of moving on.
 - Fix interactive slides going blank in the slide show when the canvas was
   resized, or failing when the show started on them.
 - Start the slide show from the beginning (F5) or from the current slide
