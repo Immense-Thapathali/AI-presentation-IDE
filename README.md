@@ -1,6 +1,6 @@
 # Kernova Slides — Alpha
 
-**Version: 0.3.0-alpha.2.** Experimental software for trusted local projects,
+**Version: 0.4.0-alpha.1.** Experimental software for trusted local projects,
 not a production-ready or sandboxed document editor. macOS arm64 and Intel
 validation remain incomplete. See [known limitations](./docs/LIMITATIONS.md) for
 what does not work or is unverified. The implementation history, agent
@@ -259,7 +259,7 @@ npm run desktop:build
 ```
 
 The artifact is written to
-`dist/desktop/Kernova Slides-0.3.0-alpha.2-x86_64.AppImage`.
+`dist/desktop/Kernova Slides-0.4.0-alpha.1-x86_64.AppImage`.
 The AppImage currently uses clearly labelled mock builds by design. It does
 not bundle the large Python/Manim/TeX toolchain because redistribution still
 requires licensing and source-offer review. Install that toolchain separately

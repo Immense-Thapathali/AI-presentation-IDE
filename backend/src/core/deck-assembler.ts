@@ -1,8 +1,9 @@
 import {
-  BlendMode, PDFDocument, StandardFonts, fill, popGraphicsState, pushGraphicsState,
-  rectangle, rgb, setFillingRgbColor, type PDFFont, type PDFPage,
+  BlendMode, PDFDocument, PDFHexString, PDFName, StandardFonts, fill, popGraphicsState, pushGraphicsState,
+  rectangle, rgb, setFillingRgbColor, type PDFFont, type PDFPage, type PDFRef,
 } from 'pdf-lib';
 import { ProjectError } from './errors.js';
+import { fitText } from './fit-text.js';
 import { SLIDE_NUMBER_STYLE, type SlideNumberPosition } from './slide-numbers.js';
 
 // Default 16:9 Beamer frame (160 mm x 90 mm) used when no slide PDF sets the size.
@@ -20,11 +21,16 @@ export interface DeckLayout {
   orientation?: PageOrientation | undefined;
 }
 
-export type DeckEntry = { slideId: string; number?: number | undefined } & (
+export type DeckEntry = {
+  slideId: string;
+  /** Names the slide in the PDF outline. */
+  title: string;
+  section?: { id: string; title: string } | undefined;
+  number?: number | undefined;
+} & (
   | { kind: 'pdf'; bytes: Uint8Array }
   | {
     kind: 'placeholder';
-    title: string;
     caption: string;
     poster: Uint8Array | null;
     /** Leaves the picture area empty on purpose, with no missing-poster note. */
@@ -135,7 +141,55 @@ export async function assembleDeck(
   const output = layout.paper && layout.paper !== 'slide'
     ? await placeOnPaper(deck, title, layout.paper, layout.orientation ?? 'landscape')
     : deck;
+  addOutline(output, entries, slides.map((slide) => slide.firstPage));
   return { bytes: await output.save(), pageCount: output.getPageCount(), slides };
+}
+
+interface OutlineItem {
+  title: string;
+  page: number;
+  children: OutlineItem[];
+}
+
+/** One bookmark per slide, nested under its section. `firstPages` start at 1. */
+function addOutline(document: PDFDocument, entries: DeckEntry[], firstPages: number[]): void {
+  const items: OutlineItem[] = [];
+  let section: string | undefined;
+  entries.forEach((entry, index) => {
+    const page = firstPages[index]!;
+    if (entry.section && entry.section.id !== section) {
+      items.push({ title: entry.section.title, page, children: [] });
+    }
+    section = entry.section?.id;
+    (entry.section ? items.at(-1)!.children : items).push({ title: entry.title, page, children: [] });
+  });
+
+  const { context } = document;
+  const write = (siblings: OutlineItem[], parent: PDFRef) => {
+    const references = siblings.map(() => context.nextRef());
+    siblings.forEach((item, index) => {
+      const reference = references[index]!;
+      const previous = references[index - 1];
+      const next = references[index + 1];
+      const children = item.children.length ? write(item.children, reference) : null;
+      context.assign(reference, context.obj({
+        Title: PDFHexString.fromText(item.title.replace(/\s+/g, ' ').trim()),
+        Parent: parent,
+        Dest: [document.getPage(item.page - 1).ref, PDFName.of('Fit')],
+        ...(previous && { Prev: previous }),
+        ...(next && { Next: next }),
+        ...children,
+      }));
+    });
+    return {
+      First: references[0]!,
+      Last: references.at(-1)!,
+      Count: siblings.reduce((sum, item) => sum + 1 + item.children.length, 0),
+    };
+  };
+  const root = context.nextRef();
+  context.assign(root, context.obj({ Type: 'Outlines', ...write(items, root) }));
+  document.catalog.set(PDFName.of('Outlines'), root);
 }
 
 function drawSlideNumber(page: PDFPage, text: string, font: PDFFont, position: SlideNumberPosition = 'right'): void {
@@ -206,26 +260,4 @@ async function loadPdf(bytes: Uint8Array, slideId: string): Promise<PDFDocument>
   } catch (cause) {
     throw new ProjectError('OUTPUT_FAILED', `The built PDF for ${slideId} cannot be read.`, { cause });
   }
-}
-
-// Standard PDF fonts only cover WinAnsi; replace other characters so export never fails on text.
-function fitText(text: string, font: PDFFont, size: number, maxWidth: number): string {
-  let safe = '';
-  for (const character of text.replace(/\s+/g, ' ').trim()) {
-    try {
-      font.encodeText(character);
-      safe += character;
-    } catch {
-      safe += '?';
-    }
-  }
-  while (safe.length > 1 && font.widthOfTextAtSize(safe, size) > maxWidth) {
-    safe = `${safe.slice(0, -2).trimEnd()}…`;
-    try {
-      font.encodeText(safe);
-    } catch {
-      safe = safe.replace('…', '...');
-    }
-  }
-  return safe;
 }

@@ -1,7 +1,7 @@
 # Known limitations
 
 The single, current list of what Kernova Slides cannot do or has not proven.
-Last checked against the code and CI on 2026-12-31 (`0.3.0-alpha.2`).
+Last checked against the code and CI on 2027-01-01 (`0.4.0-alpha.1`).
 
 **Status: alpha, for trusted local projects only. Not ready for general release.**
 
@@ -76,9 +76,11 @@ How to use this file:
   custom commands must be edited in the source. Headings, box titles and
   captions take their look from the theme, and there is no paragraph spacing
   control.
-- **PDF export has no outline.** `backend/src/core/deck-assembler.ts` joins
-  separately built slide PDFs. Its `slides` result already holds each slide's
-  first page, which an outline needs.
+- **Non-Latin text may not build with pdfLaTeX.** Greek, Devanagari or Chinese
+  typed into a text field can need another LaTeX compiler, a font or Typst.
+  Unverified.
+- **Text field edits have not been compiled by real LaTeX or Typst.** Tests check
+  the written source and mock builds only.
 - **A4 and Letter exports lose links.** Slide pages are embedded scaled onto the
   paper, which drops link annotations. "Slide size" keeps them.
 - **PDF export cannot remove backgrounds or styling.** They are part of each
@@ -91,7 +93,8 @@ How to use this file:
 - **Older app versions cannot open a project that has slide number settings.**
 - **Some characters become `?` on placeholder pages.** Titles and captions of
   video and interactive slides use a standard PDF font without, for example,
-  Greek or Devanagari. See `fitText` in the same file. Next step: embed a
+  Greek or Devanagari. The same applies to mock slide pages. See `fitText` in
+  `backend/src/core/fit-text.ts`. Next step: embed a
   Unicode font.
 - **Interactive slides do not run in the editor.** The editor shows their still
   image; they run only in the slide show.
@@ -198,6 +201,6 @@ How to use this file:
 
 1. Get an Apple silicon macOS result (1.2).
 2. Smoke-test the packaged app in Electron (section 2).
-3. PDF outline (section 3).
+3. Keep links in A4 and Letter exports (section 3).
 4. Owner decisions: license (1.3) and toolchain redistribution (1.4).
 5. Design build isolation (1.1) before accepting untrusted projects.

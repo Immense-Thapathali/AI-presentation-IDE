@@ -105,7 +105,7 @@ import {
 } from '../features/source/selection'
 import { SlideInspector } from '../features/source/SlideInspector'
 import { SlideTextPanel } from '../features/source/SlideTextPanel'
-import { flushTextEdits } from '../features/source/textEdits'
+import { flushTextEdits, hasTextDraft } from '../features/source/textEdits'
 import { useSlideHistory } from '../features/source/slideHistory'
 import { shortcutFor } from '../features/keyboard/bindings'
 import { useCommands } from '../features/keyboard/manager'
@@ -654,6 +654,11 @@ export function Workspace() {
   async function exportPdf(options: ExportOptions) {
     if (busy)
       throw new Error('Wait for the current job to finish or cancel it.')
+    await flushTextEdits()
+    if (hasTextDraft())
+      throw new Error(
+        'Some slide text could not be saved. Fix or discard it, then export.',
+      )
     const job = await api.exportPdf(options)
     return { jobId: job.id }
   }

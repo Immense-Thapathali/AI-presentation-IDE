@@ -10,6 +10,7 @@ import { URL, fileURLToPath } from 'node:url';
 import { setTimeout } from 'node:timers/promises';
 import test from 'node:test';
 import { PDFArray, PDFDocument, PDFName, decodePDFRawStream } from 'pdf-lib';
+import { assembleDeck } from '../.build/core/deck-assembler.js';
 import { parseSlideRange, slideNumbers } from '../.build/core/slide-numbers.js';
 import { createServer } from '../.build/server/app.js';
 import { hashInputs } from '../.build/core/hash-service.js';
@@ -744,6 +745,12 @@ async function deckAndExportScenario(t, builderMode, tools) {
     const download = await app.inject('/api/export/latest.pdf');
     assert.equal(download.statusCode, 200);
     assert.match(download.headers['content-type'], /application\/pdf/);
+    const { slides } = JSON.parse(await readFile(path.join(projectPath, 'build/export/meta.json'), 'utf8'));
+    const titles = new Map(project.slides.map((slide) => [slide.id, slide.title]));
+    assert.deepEqual(
+      (await outlineOf(download.rawPayload)).flatMap((item) => item.items ?? item),
+      slides.map((slide) => ({ title: titles.get(slide.slideId), page: slide.firstPage })),
+    );
     return PDFDocument.load(download.rawPayload);
   };
   const full = await exportWith({ depthFilter: 'full', videoSlides: 'placeholder' });
@@ -790,6 +797,60 @@ async function deckAndExportScenario(t, builderMode, tools) {
   });
   assert.equal(unknown.statusCode, 400, unknown.body);
 }
+
+/** Bookmarks as a PDF reader sees them, with the page each one opens. */
+async function outlineOf(bytes) {
+  const { getDocument } = await import('pdfjs-dist/legacy/build/pdf.mjs');
+  const task = getDocument({ data: Uint8Array.from(bytes), verbosity: 0 });
+  const document = await task.promise;
+  const read = (items) => Promise.all(items.map(async ({ title, dest, items: children }) => ({
+    title,
+    page: await document.getPageIndex(dest[0]) + 1,
+    ...(children.length && { items: await read(children) }),
+  })));
+  try {
+    return await read(await document.getOutline());
+  } finally {
+    await task.destroy();
+  }
+}
+
+test('PDF outline nests slides under sections and keeps any title', async () => {
+  const pages = async (count) => {
+    const document = await PDFDocument.create();
+    for (let index = 0; index < count; index += 1) document.addPage([400, 225]).drawText('x');
+    return document.save();
+  };
+  const basics = { id: 'basics', title: 'Βασικά' };
+  const waves = { id: 'waves', title: 'Waves' };
+  const entries = [
+    { kind: 'pdf', slideId: 'a', title: 'Intro (1) \\ two\nlines', bytes: await pages(3) },
+    { kind: 'pdf', slideId: 'b', title: 'नमस्ते → 🌊', section: basics, bytes: await pages(1) },
+    { kind: 'placeholder', slideId: 'c', title: '波', section: basics, caption: '', poster: null },
+    { kind: 'pdf', slideId: 'd', title: 'Last', section: waves, bytes: await pages(2) },
+  ];
+  const expected = [
+    { title: 'Intro (1) \\ two lines', page: 1 },
+    { title: 'Βασικά', page: 4, items: [{ title: 'नमस्ते → 🌊', page: 4 }, { title: '波', page: 5 }] },
+    { title: 'Waves', page: 6, items: [{ title: 'Last', page: 6 }] },
+  ];
+  for (const layout of [{}, { paper: 'a4', orientation: 'portrait' }]) {
+    assert.deepEqual(await outlineOf((await assembleDeck(entries, 'Deck', layout)).bytes), expected);
+  }
+});
+
+test('mock builds accept titles outside the standard PDF fonts', async (t) => {
+  const projectPath = await mkdtemp(path.join(os.tmpdir(), 'slideforge-title-'));
+  t.after(() => rm(projectPath, { recursive: true, force: true }));
+  await cp(path.join(root, 'fixtures/demo-lecture'), projectPath, { recursive: true });
+  const app = await createServer({ projectPath, builderMode: 'mock', detectTools: async () => noTools, logger: false });
+  t.after(() => app.close());
+  const slideId = '002-magnetic-flux';
+  const renamed = await app.inject({ method: 'PATCH', url: `/api/slides/${slideId}`, payload: { title: 'नमस्ते → Ελληνικά' } });
+  assert.equal(renamed.statusCode, 200, renamed.body);
+  const job = await waitForJob(app, (await startBuild(app, { scope: 'slide', slideId, force: true })).id, 60_000);
+  assert.equal(job.status, 'succeeded', JSON.stringify(job));
+});
 
 /** Strings drawn by the exporter itself, read from a page's content streams. */
 function drawnText(page) {
