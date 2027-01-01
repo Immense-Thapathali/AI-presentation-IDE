@@ -77,6 +77,8 @@ How to use this file:
   video and interactive slides use a standard PDF font without, for example,
   Greek or Devanagari. See `fitText` in the same file. Next step: embed a
   Unicode font.
+- **Interactive slides do not run in the editor.** The editor shows their still
+  image; they run only in the slide show.
 - **Videos and interactive slides are static in PDF.** They export as a poster or
   fallback image.
 - **Click-to-source is Beamer-only and approximate.** Typst 0.15.1 exposes no

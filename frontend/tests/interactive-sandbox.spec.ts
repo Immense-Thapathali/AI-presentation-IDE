@@ -112,6 +112,53 @@ fetch('https://interactive.example.test/probe').then(() => {
   await expect(page.getByRole('alert')).toHaveCount(0)
 })
 
+for (const [name, callback] of [
+  ['Static Drawing', ''],
+  ['Parameter Redraw', 'self.onParametersChanged = draw;'],
+]) {
+  test(`${name.toLowerCase()} stays visible when the canvas is resized`, async ({
+    page,
+  }) => {
+    await createInteractiveSlide(
+      page,
+      name,
+      `const draw = () => {
+  ctx.fillStyle = '#ff0000';
+  ctx.fillRect(0, 0, canvas.width, canvas.height);
+};
+draw();
+${callback}`,
+    )
+    const frameTitle = `${name} interactive canvas`
+    await expect(page.locator(`iframe[title="${frameTitle}"]`)).toHaveAttribute(
+      'data-ready',
+      'true',
+    )
+    const canvas = page
+      .frameLocator(`iframe[title="${frameTitle}"]`)
+      .locator('canvas')
+    const red = () =>
+      canvas.evaluate((element: HTMLCanvasElement) => {
+        const copy = document.createElement('canvas')
+        copy.width = copy.height = 1
+        const context = copy.getContext('2d')!
+        context.drawImage(element, 0, 0, 1, 1)
+        return context.getImageData(0, 0, 1, 1).data[0]
+      })
+
+    await page.waitForTimeout(500)
+    await expect.poll(red).toBe(255)
+    // The show is fullscreen, so shrink the frame rather than the window.
+    await page
+      .locator(`iframe[title="${frameTitle}"]`)
+      .evaluate((frame: HTMLIFrameElement) => {
+        frame.style.width = '60%'
+      })
+    await page.waitForTimeout(500)
+    await expect.poll(red).toBe(255)
+  })
+}
+
 test('an infinite slide cannot freeze navigation and can be reset', async ({
   page,
 }) => {

@@ -383,9 +383,15 @@ self.addEventListener('message', (event) => {
     invoke('onInput', event.data.input);
   } else if (event.data?.type === 'resize' &&
       Number.isFinite(event.data.width) && Number.isFinite(event.data.height)) {
-    canvas.width = Math.max(1, Math.min(8192, Math.floor(event.data.width)));
-    canvas.height = Math.max(1, Math.min(8192, Math.floor(event.data.height)));
-    invoke('onResize', { width: canvas.width, height: canvas.height });
+    const width = Math.max(1, Math.min(8192, Math.floor(event.data.width)));
+    const height = Math.max(1, Math.min(8192, Math.floor(event.data.height)));
+    // Resizing erases the canvas, so only do it when the slide can redraw.
+    const redraw = typeof self.onResize === 'function' ? 'onResize'
+      : typeof self.onParametersChanged === 'function' ? 'onParametersChanged' : '';
+    if (!redraw || (width === canvas.width && height === canvas.height)) return;
+    canvas.width = width;
+    canvas.height = height;
+    invoke(redraw, redraw === 'onResize' ? { width, height } : parameters);
   } else if (event.data?.type === 'visibility' && typeof event.data.visible === 'boolean') {
     setVisible(event.data.visible);
   } else if (event.data?.type === 'reset-view') {

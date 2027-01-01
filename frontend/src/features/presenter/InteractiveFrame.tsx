@@ -174,19 +174,23 @@ function ActiveInteractiveFrame({
     iframe.current?.contentWindow?.postMessage(
       {
         type: 'interactive-init',
-        parameters: parameters ?? prepared.parameters,
+        // The show passes {} until it has read the slide settings.
+        parameters: { ...prepared.parameters, ...parameters },
       },
       '*',
     )
   }
 
   useEffect(() => {
-    if (!ready || !parameters) return
+    if (!ready || !prepared || !parameters) return
     iframe.current?.contentWindow?.postMessage(
-      { type: 'interactive-parameters', parameters },
+      {
+        type: 'interactive-parameters',
+        parameters: { ...prepared.parameters, ...parameters },
+      },
       '*',
     )
-  }, [parameters, ready])
+  }, [parameters, prepared, ready])
 
   useEffect(() => {
     if (!ready || !camera) return

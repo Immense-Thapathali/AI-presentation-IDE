@@ -2,6 +2,8 @@
 
 ## Unreleased
 
+- Fix interactive slides going blank in the slide show when the canvas was
+  resized, or failing when the show started on them.
 - Start the slide show from the beginning (F5) or from the current slide
   (Shift+F5).
 - Rework the editor to feel like PowerPoint: tabbed ribbon, File view, slide-first

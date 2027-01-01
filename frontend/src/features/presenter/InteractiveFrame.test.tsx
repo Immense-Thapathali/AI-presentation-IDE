@@ -91,6 +91,37 @@ describe('InteractiveFrame', () => {
     expect(readFile).not.toHaveBeenCalled()
   })
 
+  it('starts with the declared defaults before the show has them', async () => {
+    vi.spyOn(api, 'readFile').mockImplementation(async (path) => ({
+      path,
+      content: path.endsWith('slide.js')
+        ? ''
+        : JSON.stringify({
+            parameters: {
+              amplitude: { type: 'number', default: 1, min: 0, max: 4 },
+            },
+          }),
+    }))
+    render(
+      <InteractiveFrame
+        id="004-wave"
+        title="Wave"
+        fallback="/fallback.png"
+        active
+        parameters={{}}
+      />,
+    )
+    const frame = await screen.findByTitle<HTMLIFrameElement>(
+      'Wave interactive canvas',
+    )
+    const postMessage = vi.spyOn(frame.contentWindow!, 'postMessage')
+    fireEvent.load(frame)
+    expect(postMessage).toHaveBeenCalledWith(
+      { type: 'interactive-init', parameters: { amplitude: 1 } },
+      '*',
+    )
+  })
+
   it('sends presenter parameter updates to the active iframe', async () => {
     vi.spyOn(api, 'readFile').mockImplementation(async (path) => ({
       path,
