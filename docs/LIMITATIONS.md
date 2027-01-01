@@ -147,6 +147,10 @@ How to use this file:
   WebGL check and says so; Linux CI runners block WebGL, so the Electron WebGL
   check has only run on Windows. Confirm on an unmodified checkout before
   blaming your change.
+- **The Linux CI Electron smoke test sometimes timed out starting a canvas
+  slide** (2 of 6 runs before 2027-01-01). CI now runs it without GPU
+  acceleration (`KERNOVA_SMOKE_DISABLE_GPU=1`), which passed the one run tried
+  so far. If it fails again, the cause is still open.
 
 ## Suggested order
 

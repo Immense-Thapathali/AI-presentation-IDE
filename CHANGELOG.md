@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Fix the Linux CI Electron smoke test: skip its WebGL check where WebGL is
+  unavailable, report the slide's own error on failure, and run it without GPU
+  acceleration.
 - Replace the two mismatched logos with one Kernova mark, regenerate every icon,
   favicon, social and splash image from it (`npm run brand:generate`), and give
   the Windows desktop app a full-size icon.
