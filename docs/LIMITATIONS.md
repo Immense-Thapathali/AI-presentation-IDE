@@ -143,8 +143,10 @@ How to use this file:
 
 - **WebGL tests fail where WebGL is unavailable** with "Error creating WebGL
   context". This affects one test in `backend/test/mcp.test.mjs` and one in
-  `frontend/tests/interactive-sandbox.spec.ts`. Confirm on an unmodified
-  checkout before blaming your change.
+  `frontend/tests/interactive-sandbox.spec.ts`. `npm run desktop:smoke` skips its
+  WebGL check and says so; Linux CI runners block WebGL, so the Electron WebGL
+  check has only run on Windows. Confirm on an unmodified checkout before
+  blaming your change.
 
 ## Suggested order
 

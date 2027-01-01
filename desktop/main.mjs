@@ -382,6 +382,7 @@ function createWindow(configuredUrl = frontendUrl) {
         );
         if (!demoOpened) throw new Error("The demo project did not open.");
         let interactiveId;
+        let webglChecked = false;
         const networkRequests = [];
         const networkFilter = {
           urls: ["https://interactive.example.test/*"],
@@ -542,6 +543,7 @@ fetch('https://interactive.example.test/probe').then(() => {
               return state?.ready ? state : null;
             })()`,
             "The isolated Electron canvas did not initialize.",
+            30000,
           );
           if (frame.error)
             throw new Error(`The Electron canvas slide failed: ${frame.error}`);
@@ -586,9 +588,16 @@ if (pixel[0] !== 255) throw new Error('WEBGL_PIXEL_MISSING');`,
             "The Electron WebGL slide did not initialize.",
             30000,
           );
-          if (webgl.error)
+          // GPU-less machines, such as Linux CI runners, block WebGL contexts.
+          // Report that instead of failing or claiming WebGL was checked.
+          webglChecked = !/Error creating WebGL context/.test(webgl.error ?? "");
+          if (!webglChecked) {
+            process.stdout.write(
+              "WebGL is unavailable on this machine; skipped the WebGL check.\n",
+            );
+          } else if (webgl.error) {
             throw new Error(`The Electron WebGL slide failed: ${webgl.error}`);
-          if (webgl.sandbox !== "allow-scripts" || !webgl.opaque) {
+          } else if (webgl.sandbox !== "allow-scripts" || !webgl.opaque) {
             throw new Error("The Electron WebGL frame was not isolated.");
           }
           await exitPresentation("The WebGL presentation did not exit.");
@@ -639,7 +648,7 @@ if (pixel[0] !== 255) throw new Error('WEBGL_PIXEL_MISSING');`,
           }
         }
         process.stdout.write(
-          "Packaged renderer, interactive isolation, network blocking, WebGL, and freeze recovery smoke test passed.\n",
+          `Packaged renderer, interactive isolation, network blocking, ${webglChecked ? "WebGL, " : ""}and freeze recovery smoke test passed.\n`,
         );
         app.quit();
       } catch (error) {
