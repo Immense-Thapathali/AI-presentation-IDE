@@ -175,8 +175,11 @@ test('opens a nested file, saves a change and jumps to its mock diagnostic', asy
     page.getByRole('button', { name: 'Save', exact: true }),
   ).toBeDisabled()
   await editor.press('Control+Enter')
-  await expect(page.getByText('failed', { exact: true }).first()).toBeVisible()
-  await page.getByRole('tab', { name: 'Problems' }).click()
+  // A failed build opens the console on its diagnostics.
+  await expect(page.getByRole('tab', { name: 'Problems' })).toHaveAttribute(
+    'aria-selected',
+    'true',
+  )
   await page.getByRole('button', { name: /MOCK_ERROR/ }).click()
   await expect(editor).toBeFocused()
   await expect(page.getByLabel('error on this line').first()).toBeVisible()

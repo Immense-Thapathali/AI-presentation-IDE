@@ -2,6 +2,8 @@ import { useId, useState } from 'react'
 import { api, type Job, type Project } from '../../api'
 import { Badge, Button } from '../../ui'
 import { useBuildOutputs } from '../output/useBuildOutputs'
+import { BuildEstimateSummary } from '../estimate/BuildEstimateSummary'
+import { useBuildEstimate } from '../estimate/estimate'
 import {
   buildDeck,
   DEPTH_OPTIONS,
@@ -58,6 +60,7 @@ export function PresentPreflight({
     (id) => api.interactiveFallbackUrl(id),
   )
   const pending = waitingForBuild || checking
+  const estimate = useBuildEstimate(open && !waitingForBuild)
   const available = new Set(slides.map(({ id }) => id))
   const warnings = included.filter(
     (slide) =>
@@ -156,6 +159,7 @@ export function PresentPreflight({
           </p>
         )}
       </div>
+      {estimate && <BuildEstimateSummary estimate={estimate} />}
       <section
         className="presenter-preflight-report"
         aria-label="Build readiness"

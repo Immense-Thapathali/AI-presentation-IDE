@@ -1,5 +1,15 @@
 # Contract changelog
 
+## 1.19.0 — build estimates and deck scheduling
+
+- Add `GET /api/builds/estimate` (`BuildEstimate`): static, side-effect free
+  for unapproved projects, and never executes project code.
+- `Job` gains optional `slidesDone`, `slidesTotal` and `remainingSeconds` for
+  deck-wide builds.
+- A deck-wide build compiles several slides at once for projects created on this
+  computer, and one at a time in slide order otherwise. While several compile,
+  `currentSlideId` is the most recently started one.
+
 ## 1.18.0 — more slide layouts
 
 - `SlideLayout` gains `blank`, `title`, `image-text` and `full-image`.

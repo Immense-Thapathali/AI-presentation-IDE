@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep the build console closed during successful builds, show "Build done", and
+  open it on failure.
+- Estimate build time and count slides and videos before building a received
+  `.pos` deck, with a warning for unusually large work.
+- Build received decks one slide at a time with progress, and render projects
+  created on this computer concurrently.
 - Layouts are picked from a visual gallery, with new Blank, Title, Image and
   text and Full image layouts. The ribbon is one compact row, build tools join
   Home only while source is shown, and the slide list and properties can be

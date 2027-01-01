@@ -9,6 +9,7 @@ import type {
   ApiEvent,
   AssetUploadResult,
   BuildMetadata,
+  BuildEstimate,
   CreateSlideRequest,
   Diagnostic,
   ExportOptions,
@@ -72,6 +73,8 @@ export interface ApiClient {
   reorderSections(ids: SectionId[]): Promise<SectionId[]>
   buildSlide(id: SlideId): Promise<Job>
   buildAll(): Promise<Job>
+  /** Static inspection of what a build of every slide would take on this computer. */
+  buildEstimate(): Promise<BuildEstimate>
   renderVideo(id: SlideId, quality: VideoQuality): Promise<Job>
   verifyVideo(id: SlideId, verified: boolean): Promise<SlideSummary>
   exportPdf(options: ExportOptions): Promise<Job>

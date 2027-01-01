@@ -18,6 +18,7 @@ export type SectionMembership = {
 export type BuildMetadata = Schemas['BuildMetadata']
 export type Health = Schemas['Health']
 export type Job = Schemas['Job']
+export type BuildEstimate = Schemas['BuildEstimate']
 export type VideoQuality = NonNullable<Job['quality']>
 export type ExportOptions = {
   depthFilter: 'full' | 'core' | 'skip-appendix'

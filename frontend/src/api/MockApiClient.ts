@@ -36,6 +36,7 @@ import type {
   AiUndoResult,
   ApiEvent,
   BuildMetadata,
+  BuildEstimate,
   CreateSlideRequest,
   DeckEngine,
   DeckSection,
@@ -1176,6 +1177,35 @@ export class MockApiClient implements ApiClient {
 
   async buildAll(): Promise<Job> {
     return runJob('build-all', null)
+  }
+
+  async buildEstimate(): Promise<BuildEstimate> {
+    const count = (type: string) =>
+      slides.filter((item) => item.type === type).length
+    const buildable = slides.filter((item) => !buildBlocker(item))
+    const pending = buildable.filter((item) => item.status !== 'ready')
+    const videos = pending.filter((item) => item.type === 'video').length
+    return {
+      builderMode: 'mock',
+      scheduling: 'concurrent',
+      fromPackage: false,
+      trusted: true,
+      slides: {
+        total: slides.length,
+        text: count('text'),
+        video: count('video'),
+        importedVideo: 0,
+        interactive: count('interactive'),
+      },
+      toBuild: { text: pending.length - videos, video: videos },
+      upToDate: buildable.length - pending.length,
+      estimatedSeconds: pending.length,
+      confidence: 'low',
+      heavy: false,
+      warnings: [],
+      concurrency: { text: 4, video: 1 },
+      machine: { cores: 4, memoryGb: 8 },
+    }
   }
 
   async renderVideo(id: SlideId, quality: VideoQuality): Promise<Job> {

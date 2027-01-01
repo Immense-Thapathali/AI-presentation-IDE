@@ -99,6 +99,17 @@ How to use this file:
 - **`.pos` checks only literal asset paths.** Dynamic paths and files found
   through external TeX search paths are not detected.
 
+- **Build time estimates are rough.** The starting costs for each slide type are
+  guesses, not calibrated on a real toolchain; only mock builds were measured.
+  Estimates improve after a few lower-quality renders on the same computer.
+- **Heavy-slide detection only reads the source.** It looks for very large loop
+  and sample counts, so it can miss slow code or flag harmless code. A warning
+  does not change build time limits.
+- **Timings from concurrent builds include contention**, which can skew later
+  estimates.
+- **A successful build closes the console**, even if you opened it while the
+  build ran.
+
 ## 4. AI assistant
 
 - It edits **one text slide at a time**. It cannot generate a deck or edit video

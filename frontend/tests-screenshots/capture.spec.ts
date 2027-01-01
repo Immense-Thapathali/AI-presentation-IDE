@@ -140,6 +140,7 @@ test('capture the current app over the live API', async ({
   expect(jobResponse.ok()).toBeTruthy()
   const job: unknown = await jobResponse.json()
   const consolePanel = page.getByRole('region', { name: 'Build console' })
+  await expect(page.getByText('Build done', { exact: true })).toBeVisible()
   await controls.getByRole('button', { name: 'Show jobs' }).click()
   await controls.getByRole('tab', { name: 'Home', exact: true }).click()
   await consolePanel.getByRole('tab', { name: 'Jobs', exact: true }).click()
