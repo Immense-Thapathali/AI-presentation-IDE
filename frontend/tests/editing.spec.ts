@@ -22,7 +22,10 @@ test('opens a normal project in the simple editor', async ({ page }) => {
     page.getByRole('textbox', { name: /Source editor/ }),
   ).toHaveCount(0)
 
-  await page.getByRole('button', { name: 'Edit source' }).click()
+  await page
+    .getByRole('region', { name: 'Slide inspector' })
+    .getByRole('button', { name: 'Edit source' })
+    .click()
   await expect(
     page.getByRole('textbox', { name: /Source editor/ }),
   ).toBeVisible()
@@ -78,7 +81,10 @@ test('does not undo a layout change over later source edits', async ({
   await dialog.getByRole('radio', { name: 'Two columns' }).check()
   await dialog.getByRole('button', { name: 'Apply layout' }).click()
 
-  await page.getByRole('button', { name: 'Edit source' }).click()
+  await page
+    .getByRole('region', { name: 'Slide inspector' })
+    .getByRole('button', { name: 'Edit source' })
+    .click()
   const editor = page.getByRole('textbox', { name: /Source editor/ })
   await editor.click()
   await page.keyboard.type('% mine')
@@ -91,6 +97,27 @@ test('does not undo a layout change over later source edits', async ({
     page.getByText(/was edited after the layout change/),
   ).toBeVisible()
   await expect(editor).toContainText('% mine')
+})
+
+test('hides panels, remembers that, and still opens slide dialogs', async ({
+  page,
+}) => {
+  await openWorkspace(page)
+  await page.getByRole('tab', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Slide panel' }).click()
+  await page.getByRole('button', { name: 'Slide properties' }).click()
+  const explorer = page.getByRole('complementary', { name: 'Explorer' })
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  await expect(explorer).toBeHidden()
+  await expect(inspector).toHaveCount(0)
+
+  await page.reload()
+  await expect(inspector).toHaveCount(0)
+  await page.getByRole('tab', { name: 'Home', exact: true }).click()
+  await page.getByRole('button', { name: 'New slide', exact: true }).click()
+  await expect(
+    page.getByRole('dialog', { name: 'New text slide' }),
+  ).toBeVisible()
 })
 
 test('switches slides by title and leaves typing alone', async ({ page }) => {

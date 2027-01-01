@@ -17,11 +17,14 @@ import {
   ImagePlus,
   Keyboard,
   Layers,
+  LayoutTemplate,
   ListChecks,
   Maximize,
   Moon,
   MousePointerClick,
   PanelBottom,
+  PanelLeft,
+  PanelRight,
   Play,
   Presentation,
   Redo2,
@@ -378,6 +381,7 @@ export function Workspace() {
   const view = settings.view
   const setView = (view: ViewPreset) => settingsStore.update({ view })
   const { consoleOpen, notesOpen, ribbonCollapsed } = settings
+  const { navigatorOpen, inspectorOpen } = settings
   const consoleLayout = useDefaultLayout({
     id: 'slideforge.layout.console',
     panelIds: consoleOpen ? ['main', 'console'] : ['main'],
@@ -634,6 +638,17 @@ export function Workspace() {
     settingsStore.update({ notesOpen: !notesOpen })
   }
 
+  function toggleNavigator() {
+    settingsStore.update({ navigatorOpen: !navigatorOpen })
+  }
+
+  function toggleInspector() {
+    // The inspector belongs to the slide view.
+    if (view !== 'preview')
+      settingsStore.update({ view: 'preview', inspectorOpen: true })
+    else settingsStore.update({ inspectorOpen: !inspectorOpen })
+  }
+
   function setVideoAutoplay(videoAutoplay: boolean) {
     void run(async () => {
       const updated = await api.updateProjectSettings({ videoAutoplay })
@@ -756,6 +771,17 @@ export function Workspace() {
   const canMove = (delta: -1 | 1) =>
     !!project && !!selected && movedOrder(project, selected.id, delta) !== null
   const slideVisible = view !== 'code'
+  const explorer = (
+    <SourceExplorer
+      creating={creating}
+      onCreateChange={setCreating}
+      deleting={deleting}
+      onDeleteChange={setDeleting}
+      creatingSection={creatingSection}
+      onCreateSectionChange={setCreatingSection}
+      onBuildSlide={busy || buildUnavailable ? undefined : build}
+    />
+  )
   const canZoom = slideVisible && !!pdfOutput
   const blocker = buildBlocker(selected)
   const canBuildSlide = !!selectedId && !blocker && !busy && !buildUnavailable
@@ -908,6 +934,23 @@ export function Workspace() {
       title: notesOpen ? 'Hide speaker notes' : 'Show speaker notes',
       group: 'View',
       run: toggleNotes,
+    },
+    {
+      id: 'toggle-navigator',
+      title: navigatorOpen ? 'Hide slide panel' : 'Show slide panel',
+      keywords: ['thumbnails', 'navigator'],
+      group: 'View',
+      run: toggleNavigator,
+    },
+    {
+      id: 'toggle-inspector',
+      title:
+        view === 'preview' && inspectorOpen
+          ? 'Hide slide properties'
+          : 'Show slide properties',
+      keywords: ['inspector'],
+      group: 'View',
+      run: toggleInspector,
     },
     {
       id: 'fit-slide',
@@ -1347,6 +1390,15 @@ export function Workspace() {
           <RibbonGroup label="Slides">
             {newTile}
             <RibbonStack>{newOther('small')}</RibbonStack>
+            <RibbonButton
+              size="large"
+              icon={LayoutTemplate}
+              label="Layout"
+              name="Change layout"
+              tip="Choose a layout for the selected slide"
+              disabled={selected?.type !== 'text'}
+              onClick={() => setChangingLayout(true)}
+            />
             <RibbonStack compact>
               <RibbonButton
                 icon={Copy}
@@ -1392,7 +1444,17 @@ export function Workspace() {
           </RibbonGroup>
           <RibbonGroup label="Source">
             <RibbonStack>
-              {insertSource('small')}
+              {view === 'preview' ? (
+                <RibbonButton
+                  icon={Code}
+                  label="Edit source"
+                  tip="Show the slide source beside the preview"
+                  disabled={!selected}
+                  onClick={() => setView('split')}
+                />
+              ) : (
+                insertSource('small')
+              )}
               <RibbonButton
                 icon={TextSearch}
                 label="Search files"
@@ -1402,13 +1464,15 @@ export function Workspace() {
               />
             </RibbonStack>
           </RibbonGroup>
-          <RibbonGroup label="Build">
-            {buildTiles}
-            <RibbonStack>
-              {consoleButton('small')}
-              {problemsButton('small')}
-            </RibbonStack>
-          </RibbonGroup>
+          {view !== 'preview' && (
+            <RibbonGroup label="Build">
+              {buildTiles}
+              <RibbonStack>
+                {consoleButton('small')}
+                {problemsButton('small')}
+              </RibbonStack>
+            </RibbonGroup>
+          )}
           <RibbonGroup label="Assistant">
             <RibbonButton
               size="large"
@@ -1572,6 +1636,24 @@ export function Workspace() {
             />
           </RibbonGroup>
           <RibbonGroup label="Show">
+            <RibbonButton
+              size="large"
+              icon={PanelLeft}
+              label="Slides"
+              name="Slide panel"
+              tip={navigatorOpen ? 'Hide slide panel' : 'Show slide panel'}
+              aria-pressed={navigatorOpen}
+              onClick={toggleNavigator}
+            />
+            <RibbonButton
+              size="large"
+              icon={PanelRight}
+              label="Properties"
+              name="Slide properties"
+              tip="Show or hide slide properties"
+              aria-pressed={view === 'preview' && inspectorOpen}
+              onClick={toggleInspector}
+            />
             <RibbonButton
               size="large"
               icon={StickyNote}
@@ -1884,24 +1966,12 @@ export function Workspace() {
                       : 'slideforge.layout.panes'
                   }
                   inspector={view === 'preview'}
-                  left={
-                    <SourceExplorer
-                      creating={creating}
-                      onCreateChange={setCreating}
-                      deleting={deleting}
-                      onDeleteChange={setDeleting}
-                      creatingSection={creatingSection}
-                      onCreateSectionChange={setCreatingSection}
-                      onBuildSlide={
-                        busy || buildUnavailable ? undefined : build
-                      }
-                    />
-                  }
+                  left={navigatorOpen ? explorer : undefined}
                   middle={slideVisible ? preview : editor}
                   right={
                     view === 'split' ? (
                       editor
-                    ) : view === 'preview' ? (
+                    ) : view === 'preview' && inspectorOpen ? (
                       <SlideInspector
                         slide={selected}
                         selectedCount={
@@ -1926,6 +1996,10 @@ export function Workspace() {
                     ) : undefined
                   }
                 />
+              )}
+              {!navigatorOpen && !loading && (
+                // Stays mounted so its slide dialogs still open.
+                <div className="navigator-offstage">{explorer}</div>
               )}
             </main>
             {aiOpen && !loading && project && <AiPanel slide={selected} />}

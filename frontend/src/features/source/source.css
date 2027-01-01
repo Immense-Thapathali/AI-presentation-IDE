@@ -438,11 +438,14 @@ li[data-active='true'] .source-slide-index {
   min-width: 96px;
   margin-top: var(--space-2);
 }
+.dialog:has(.layout-gallery) {
+  width: min(680px, calc(100vw - 2 * var(--space-4)));
+}
 .layout-gallery {
   display: grid;
   grid-template-columns: repeat(auto-fill, minmax(104px, 1fr));
   gap: var(--space-2);
-  max-height: min(340px, 45vh);
+  max-height: min(420px, 52vh);
   overflow-y: auto;
   margin: 0;
   border: 0;
