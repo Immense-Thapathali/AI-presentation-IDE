@@ -18,10 +18,8 @@ export type BuildMetadata = Schemas['BuildMetadata']
 export type Health = Schemas['Health']
 export type Job = Schemas['Job']
 export type VideoQuality = NonNullable<Job['quality']>
-export type ExportOptions = {
-  depthFilter: 'full' | 'core' | 'skip-appendix'
-  videoSlides: 'skip' | 'placeholder'
-}
+export type ExportOptions =
+  operations['exportPdf']['requestBody']['content']['application/json']
 export type JobLog = Schemas['JobLogEventData']
 export type Diagnostic = Schemas['Diagnostic']
 export type FileNode = Schemas['FileNode']

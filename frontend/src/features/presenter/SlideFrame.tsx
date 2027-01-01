@@ -1,4 +1,5 @@
-import { useEffect, useRef, useState } from 'react'
+import { useEffect, useRef, useState, type ReactNode } from 'react'
+import { SlideNumberOverlay } from '../numbering/SlideNumberOverlay'
 import { LazyPdfViewer } from '../output'
 import { Button } from '../../ui'
 import { InteractiveFrame } from './InteractiveFrame'
@@ -142,8 +143,14 @@ export function SlideFrame({
   }
 
   if (failed) return <FrameError onRetry={retry} />
+  const numbered = (content: ReactNode) => (
+    <>
+      {content}
+      {slide.slideNumber && <SlideNumberOverlay label={slide.slideNumber} />}
+    </>
+  )
   if (slide.type === 'text') {
-    return (
+    return numbered(
       <LazyPdfViewer
         key={attempt}
         src={slide.url}
@@ -154,11 +161,11 @@ export function SlideFrame({
         controls={false}
         background="transparent"
         ariaLabel={`${slide.title}, page`}
-      />
+      />,
     )
   }
   if (slide.type === 'interactive') {
-    return (
+    return numbered(
       <InteractiveFrame
         id={slide.id}
         title={slide.title}
@@ -169,10 +176,10 @@ export function SlideFrame({
         onCameraChange={(camera) =>
           onInteractiveCameraChange?.(slide.id, camera)
         }
-      />
+      />,
     )
   }
-  return (
+  return numbered(
     <figure className="presenter-video">
       <strong>{slide.title}</strong>
       {preview && !posterFailed ? (
@@ -244,6 +251,6 @@ export function SlideFrame({
           </div>
         </>
       )}
-    </figure>
+    </figure>,
   )
 }

@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import { api, type Job, type Project } from '../../api'
 import { Badge, Button } from '../../ui'
+import { slideNumberLabels } from '../numbering/slideNumberLabels'
 import { useBuildOutputs } from '../output/useBuildOutputs'
 import {
   buildDeck,
@@ -47,6 +48,7 @@ export function PresentPreflight({
     included,
     jobs,
   )
+  const numbers = slideNumberLabels(project)
   const slides = buildDeck(
     included,
     outputs,
@@ -56,7 +58,10 @@ export function PresentPreflight({
         ? api.importedVideoUrl(id)
         : api.importedVideoPosterUrl(id),
     (id) => api.interactiveFallbackUrl(id),
-  )
+  ).map((slide) => {
+    const slideNumber = numbers.get(slide.id)
+    return slideNumber ? { ...slide, slideNumber } : slide
+  })
   const pending = waitingForBuild || checking
   const available = new Set(slides.map(({ id }) => id))
   const warnings = included.filter(

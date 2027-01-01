@@ -82,11 +82,29 @@
         "videoAutoplay": {
           "type": "boolean",
           "description": "Default video autoplay for presentation mode; absent means false."
+        },
+        "slideNumbers": {
+          "$ref": "#/$defs/slideNumbers",
+          "description": "Deck-wide slide numbers; absent means none are shown."
         }
       }
     }
   },
   "$defs": {
+    "slideNumbers": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["enabled", "position", "start", "skipTitle"],
+      "properties": {
+        "enabled": { "type": "boolean" },
+        "position": { "type": "string", "enum": ["left", "center", "right"] },
+        "start": { "type": "integer", "minimum": 0, "maximum": 9999 },
+        "skipTitle": {
+          "type": "boolean",
+          "description": "Leaves the first slide unnumbered; the next one gets the start number."
+        }
+      }
+    },
     "slideId": {
       "type": "string",
       "maxLength": 128,

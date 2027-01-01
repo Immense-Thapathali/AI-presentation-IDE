@@ -17,8 +17,10 @@ export function createSlideBuilder(options: {
   store: ProjectStore;
   tools?: RealBuilderTools;
   latexCompiler?: LatexCompiler;
+  /** The deck draws its own slide numbers, so the engine theme must not. */
+  hidePageNumbers?: boolean;
 }): SlideBuilder {
-  const { engine, mode, store, latexCompiler } = options;
+  const { engine, mode, store, latexCompiler, hidePageNumbers } = options;
   const outputsFor = (slideId: string, kind: 'text' | 'video', quality: string) =>
     kind === 'text'
       ? [`slides/${slideId}/build/slide.pdf`]
@@ -43,12 +45,12 @@ export function createSlideBuilder(options: {
         if (!options.tools) throw new Error('Real builder tools were not provided.');
         const real = new RealBuilder(store, options.tools);
         metadata = slide.type === 'text'
-          ? await real.buildText(slide, inputHash, context, engine, latexCompiler)
+          ? await real.buildText(slide, inputHash, context, engine, latexCompiler, hidePageNumbers)
           : await real.buildVideo(slide, quality, inputHash, context);
       }
       return { metadata, outputs: outputsFor(slide.id, slide.type, quality), diagnostics: [] };
     },
-    buildDeck: (entries, title) => assembleDeck(entries, title),
+    buildDeck: (entries, title, layout) => assembleDeck(entries, title, layout),
     diagnose: (log, slide) => parseBuildDiagnostics(log, slide, store, engine.diagnosticSource),
   };
 }

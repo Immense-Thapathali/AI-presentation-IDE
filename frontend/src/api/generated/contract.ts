@@ -707,6 +707,7 @@ export interface paths {
 export type webhooks = Record<string, never>;
 export interface components {
     schemas: {
+        SlideNumberSettings: components["schemas"]["slideNumbers"];
         SectionId: string;
         DeckSection: {
             id: components["schemas"]["SectionId"];
@@ -994,6 +995,14 @@ export interface components {
             project: components["schemas"]["Project"];
         };
         slideId: string;
+        slideNumbers: {
+            enabled: boolean;
+            /** @enum {string} */
+            position: "left" | "center" | "right";
+            start: number;
+            /** @description Leaves the first slide unnumbered; the next one gets the start number. */
+            skipTitle: boolean;
+        };
         /** Kernova Slides project manifest */
         "slideforge.schema": {
             /** @constant */
@@ -1027,8 +1036,18 @@ export interface components {
                 finalVideoQuality: "high";
                 /** @description Default video autoplay for presentation mode; absent means false. */
                 videoAutoplay?: boolean;
+                /** @description Deck-wide slide numbers; absent means none are shown. */
+                slideNumbers?: components["schemas"]["slideNumbers"];
             };
             $defs: {
+                slideNumbers: {
+                    enabled: boolean;
+                    /** @enum {string} */
+                    position: "left" | "center" | "right";
+                    start: number;
+                    /** @description Leaves the first slide unnumbered; the next one gets the start number. */
+                    skipTitle: boolean;
+                };
                 slideId: string;
             };
         };
@@ -1295,6 +1314,7 @@ export interface operations {
             content: {
                 "application/json": {
                     videoAutoplay?: boolean;
+                    slideNumbers?: components["schemas"]["slideNumbers"];
                 };
             };
         };
@@ -2083,8 +2103,25 @@ export interface operations {
                 "application/json": {
                     /** @enum {string} */
                     depthFilter: "full" | "core" | "skip-appendix";
-                    /** @enum {string} */
-                    videoSlides: "skip" | "placeholder";
+                    /**
+                     * @description `placeholder` shows a static frame (videos are never playable in the PDF), `text` keeps only the title and caption, and `skip` leaves video slides out.
+                     * @enum {string}
+                     */
+                    videoSlides: "skip" | "placeholder" | "text";
+                    /** @description Export only these slides, in deck order, after the depth filter. Absent means all. Slide numbers keep their full-presentation values. */
+                    slideIds?: string[];
+                    /** @description False leaves out the numbers of a deck whose settings show them. True cannot turn numbers on for other decks. */
+                    slideNumbers?: boolean;
+                    /**
+                     * @description `slide` (default) keeps the slide page size. A4 and Letter centre each slide page on paper and drop in-page links.
+                     * @enum {string}
+                     */
+                    paper?: "slide" | "a4" | "letter";
+                    /**
+                     * @description Paper orientation; ignored for the slide page size.
+                     * @enum {string}
+                     */
+                    orientation?: "landscape" | "portrait";
                 };
             };
         };

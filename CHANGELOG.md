@@ -2,6 +2,10 @@
 
 ## Unreleased
 
+- Add optional deck-wide slide numbers (position, start number, unnumbered title
+  slide), shown in the preview, slide show and exported PDF.
+- Add PDF export options: all, selected or custom slide ranges, video frames on
+  or off, slide numbers on or off, and A4 or Letter pages.
 - Fix the Linux CI Electron smoke test: skip its WebGL check where WebGL is
   unavailable, report the slide's own error on failure, and run it without GPU
   acceleration.

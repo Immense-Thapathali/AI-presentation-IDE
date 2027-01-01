@@ -599,6 +599,7 @@
 }
 
 .presenter-monitor-slide {
+  position: relative;
   display: grid;
   width: 100%;
   aspect-ratio: 16 / 9;

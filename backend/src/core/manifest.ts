@@ -15,6 +15,7 @@ import {
   validateSlideFilename,
   validateSlideId,
 } from './path-safety.js';
+import { isSlideNumberSettings } from './slide-numbers.js';
 
 function isRecord(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -98,8 +99,10 @@ export function parseManifest(contents: string): ProjectManifest {
 
   const settings = value.settings;
   const videoAutoplay = settings.videoAutoplay;
+  const numbering = settings.slideNumbers;
   if (
-    !hasOnlyKeys(settings, ['aspectRatio', 'previewVideoQuality', 'finalVideoQuality', 'videoAutoplay']) ||
+    !hasOnlyKeys(settings, ['aspectRatio', 'previewVideoQuality', 'finalVideoQuality', 'videoAutoplay', 'slideNumbers']) ||
+    (numbering !== undefined && !isSlideNumberSettings(numbering)) ||
     settings.aspectRatio !== '16:9' ||
     settings.previewVideoQuality !== 'low' ||
     settings.finalVideoQuality !== 'high' ||
@@ -121,6 +124,7 @@ export function parseManifest(contents: string): ProjectManifest {
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
       ...(typeof videoAutoplay === 'boolean' ? { videoAutoplay } : {}),
+      ...(isSlideNumberSettings(numbering) ? { slideNumbers: numbering } : {}),
     },
   };
 }

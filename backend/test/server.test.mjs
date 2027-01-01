@@ -583,6 +583,24 @@ test('persists global and per-video presentation playback settings', async (t) =
   });
   assert.equal(settings.statusCode, 200, settings.body);
   assert.equal(settings.json().manifest.settings.videoAutoplay, true);
+  const numbers = { enabled: true, position: 'center', start: 3, skipTitle: true };
+  assert.equal(settings.json().manifest.settings.slideNumbers, undefined);
+  const numbered = await app.inject({
+    method: 'PATCH',
+    url: '/api/project/settings',
+    payload: { slideNumbers: numbers },
+  });
+  assert.equal(numbered.statusCode, 200, numbered.body);
+  assert.deepEqual(numbered.json().manifest.settings.slideNumbers, numbers);
+  assert.equal(numbered.json().manifest.settings.videoAutoplay, true);
+  for (const slideNumbers of [{ enabled: true }, { ...numbers, position: 'top' }, { ...numbers, start: -1 }]) {
+    const invalid = await app.inject({
+      method: 'PATCH',
+      url: '/api/project/settings',
+      payload: { slideNumbers },
+    });
+    assert.equal(invalid.statusCode, 400, invalid.body);
+  }
 
   const patched = await app.inject({
     method: 'PATCH',
@@ -623,6 +641,7 @@ test('persists global and per-video presentation playback settings', async (t) =
   });
   assert.equal(reopened.statusCode, 200, reopened.body);
   assert.equal(reopened.json().manifest.settings.videoAutoplay, true);
+  assert.deepEqual(reopened.json().manifest.settings.slideNumbers, numbers);
   const reopenedMetadata = await app.inject(
     `/api/files?path=${encodeURIComponent(`slides/${slideId}/slide.json`)}`,
   );

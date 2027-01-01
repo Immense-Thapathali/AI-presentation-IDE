@@ -71,9 +71,19 @@ How to use this file:
 
 ## 3. Slides and export
 
-- **PDF export has no outline or deck-wide page numbers.**
-  `backend/src/core/deck-assembler.ts` joins separately built slide PDFs. Its
-  `slides` result already holds each slide's first page, which an outline needs.
+- **PDF export has no outline.** `backend/src/core/deck-assembler.ts` joins
+  separately built slide PDFs. Its `slides` result already holds each slide's
+  first page, which an outline needs.
+- **A4 and Letter exports lose links.** Slide pages are embedded scaled onto the
+  paper, which drops link annotations. "Slide size" keeps them.
+- **PDF export cannot remove backgrounds or styling.** They are part of each
+  compiled slide, so there is no option for it.
+- **Deck slide numbers are overlays and can cover content** that reaches the
+  bottom edge. Beamer's own page number and navigation symbols are hidden (after
+  a rebuild) while numbering is on, but counters written by a custom theme or by
+  Typst slide source are not, so those decks can show two numbers. MCP
+  `render_preview` images have no numbers.
+- **Older app versions cannot open a project that has slide number settings.**
 - **Some characters become `?` on placeholder pages.** Titles and captions of
   video and interactive slides use a standard PDF font without, for example,
   Greek or Devanagari. See `fitText` in the same file. Next step: embed a
@@ -157,6 +167,6 @@ How to use this file:
 
 1. Get an Apple silicon macOS result (1.2).
 2. Smoke-test the packaged app in Electron (section 2).
-3. PDF outline and deck-wide page numbers (section 3).
+3. PDF outline (section 3).
 4. Owner decisions: license (1.3) and toolchain redistribution (1.4).
 5. Design build isolation (1.1) before accepting untrusted projects.

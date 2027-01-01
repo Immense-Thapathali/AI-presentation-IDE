@@ -189,6 +189,8 @@ paths:
               minProperties: 1
               properties:
                 videoAutoplay: { type: boolean }
+                slideNumbers:
+                  $ref: '#/components/schemas/SlideNumberSettings'
       responses:
         '200':
           description: Updated project
@@ -946,7 +948,35 @@ paths:
                   enum: [full, core, skip-appendix]
                 videoSlides:
                   type: string
-                  enum: [skip, placeholder]
+                  enum: [skip, placeholder, text]
+                  description: >-
+                    `placeholder` shows a static frame (videos are never playable
+                    in the PDF), `text` keeps only the title and caption, and
+                    `skip` leaves video slides out.
+                slideIds:
+                  type: array
+                  minItems: 1
+                  uniqueItems: true
+                  items: { type: string }
+                  description: >-
+                    Export only these slides, in deck order, after the depth
+                    filter. Absent means all. Slide numbers keep their
+                    full-presentation values.
+                slideNumbers:
+                  type: boolean
+                  description: >-
+                    False leaves out the numbers of a deck whose settings show
+                    them. True cannot turn numbers on for other decks.
+                paper:
+                  type: string
+                  enum: [slide, a4, letter]
+                  description: >-
+                    `slide` (default) keeps the slide page size. A4 and Letter
+                    centre each slide page on paper and drop in-page links.
+                orientation:
+                  type: string
+                  enum: [landscape, portrait]
+                  description: Paper orientation; ignored for the slide page size.
       responses:
         '202':
           description: Export job accepted
@@ -1218,6 +1248,8 @@ components:
               message: No project is currently open.
               details: {}
   schemas:
+    SlideNumberSettings:
+      $ref: './schemas/slideforge.schema.json#/$defs/slideNumbers'
     SectionId:
       type: string
       pattern: '^section-[0-9]{3,}$'

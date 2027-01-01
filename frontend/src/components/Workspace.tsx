@@ -137,6 +137,8 @@ import {
   type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
+import { slideNumberLabels } from '../features/numbering/slideNumberLabels'
+import { SlideNumbersButton } from '../features/numbering/SlideNumbersButton'
 import './workspace.css'
 
 const SourceEditor = lazy(async () => ({
@@ -683,6 +685,9 @@ export function Workspace() {
     <div className="studio-stage">
       <PreviewPane
         slide={selected}
+        slideNumber={
+          selectedId ? slideNumberLabels(project).get(selectedId) : undefined
+        }
         output={output}
         checkingOutput={checking}
         page={pdfPage}
@@ -1345,6 +1350,9 @@ export function Workspace() {
               disabled={cannotEdit}
               onClick={() => setVideoAutoplay(!autoplay)}
             />
+          </RibbonGroup>
+          <RibbonGroup label="Slides">
+            <SlideNumbersButton disabled={cannotEdit} />
           </RibbonGroup>
           <RibbonGroup label="Hand out">
             <RibbonButton

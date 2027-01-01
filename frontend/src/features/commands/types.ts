@@ -12,12 +12,17 @@ export interface UiSettings {
 }
 
 export type DepthFilter = 'full' | 'core' | 'skip-appendix'
-export type VideoSlideMode = 'skip' | 'placeholder'
+export type VideoSlideMode = 'skip' | 'placeholder' | 'text'
+export type PaperSize = 'slide' | 'a4' | 'letter'
 
 /** Matches POST /api/export/pdf body. */
 export interface ExportPdfOptions {
   depthFilter: DepthFilter
   videoSlides: VideoSlideMode
+  slideIds?: string[]
+  slideNumbers?: boolean
+  paper?: PaperSize
+  orientation?: 'landscape' | 'portrait'
 }
 
 /** Host-reported outcome of an accepted export request. Only a job id counts as accepted. */

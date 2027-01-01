@@ -1,6 +1,7 @@
 import { asStorageError, ProjectError } from './errors.js';
 import type { ProjectManifest, ProjectSnapshot, SlideMetadata, SlideSummary } from './model.js';
 import { parseManifest, parseSlideMetadata, defaultManifest } from './manifest.js';
+import { isSlideNumberSettings } from './slide-numbers.js';
 import { normalizeProjectPath, validateSlideId } from './path-safety.js';
 import type { ProjectStore } from './project-store.js';
 import { withProjectLock } from './project-lock.js';
@@ -155,31 +156,36 @@ export class ProjectService {
   }
 
   async updatePresentationSettings(
-    patch: { videoAutoplay?: unknown },
+    patch: { videoAutoplay?: unknown; slideNumbers?: unknown },
   ): Promise<ProjectSnapshot> {
     return withProjectLock(this.store, () => this.writePresentationSettings(patch));
   }
 
   private async writePresentationSettings(
-    patch: { videoAutoplay?: unknown },
+    patch: { videoAutoplay?: unknown; slideNumbers?: unknown },
   ): Promise<ProjectSnapshot> {
     const manifest = await this.readManifest();
+    const { videoAutoplay, slideNumbers } = patch ?? {};
     if (
       !patch ||
-      Object.keys(patch).some((key) => key !== 'videoAutoplay') ||
-      patch.videoAutoplay === undefined ||
-      typeof patch.videoAutoplay !== 'boolean'
+      Object.keys(patch).some((key) => key !== 'videoAutoplay' && key !== 'slideNumbers') ||
+      (videoAutoplay === undefined && slideNumbers === undefined) ||
+      (videoAutoplay !== undefined && typeof videoAutoplay !== 'boolean')
     ) {
       throw new ProjectError(
         'INVALID_PROJECT',
         'Presentation videoAutoplay must be a boolean.',
       );
     }
+    if (slideNumbers !== undefined && !isSlideNumberSettings(slideNumbers)) {
+      throw new ProjectError('INVALID_PROJECT', 'Slide number settings are invalid.');
+    }
     await this.saveManifest({
       ...manifest,
       settings: {
         ...manifest.settings,
-        videoAutoplay: patch.videoAutoplay,
+        ...(videoAutoplay === undefined ? {} : { videoAutoplay }),
+        ...(slideNumbers === undefined ? {} : { slideNumbers }),
       },
     });
     return this.open();

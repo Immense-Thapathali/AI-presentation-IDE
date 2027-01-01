@@ -25,6 +25,7 @@ import {
   isSlideLayout,
   layoutSource,
 } from '../../../backend/src/engines/layouts'
+import { isSlideNumberSettings } from '../../../backend/src/core/slide-numbers'
 import { parseSlideMetadata } from '../../../backend/src/core/manifest'
 import type {
   AiApplyResult,
@@ -52,6 +53,7 @@ import type {
   PackageState,
   Project,
   ProjectCreateRequest,
+  ProjectManifest,
   ProjectOpenRequest,
   SectionId,
   SectionMembership,
@@ -188,6 +190,7 @@ let exportUrl: string | null = null
 let assets = new Map<string, File>()
 let sections: DeckSection[] = []
 let videoAutoplay = false
+let slideNumberSettings: ProjectManifest['settings']['slideNumbers']
 const projects = new Map<
   string,
   {
@@ -197,6 +200,7 @@ const projects = new Map<
     slides: SlideSummary[]
     sections: DeckSection[]
     videoAutoplay: boolean
+    slideNumbers: ProjectManifest['settings']['slideNumbers']
     files: Record<string, string>
     assets: Map<string, File>
     jobs: Job[]
@@ -282,6 +286,7 @@ function saveProject() {
     slides,
     sections,
     videoAutoplay,
+    slideNumbers: slideNumberSettings,
     files,
     assets,
     jobs,
@@ -312,6 +317,7 @@ const snapshot = (): Project => ({
       previewVideoQuality: 'low',
       finalVideoQuality: 'high',
       videoAutoplay,
+      ...(slideNumberSettings ? { slideNumbers: slideNumberSettings } : {}),
     },
   },
   slides: slides.map((slide) => ({ ...slide })),
@@ -512,6 +518,7 @@ export class MockApiClient implements ApiClient {
     slides = saved?.slides ?? initialSlides()
     sections = saved?.sections ?? []
     videoAutoplay = saved?.videoAutoplay ?? false
+    slideNumberSettings = saved?.slideNumbers
     files = saved?.files ?? demoFiles()
     assets = saved?.assets ?? new Map()
     jobs = saved?.jobs ?? []
@@ -551,6 +558,7 @@ export class MockApiClient implements ApiClient {
     ]
     sections = []
     videoAutoplay = false
+    slideNumberSettings = undefined
     files = {
       [ENGINES[projectEngine].templatePath]: templates[projectEngine],
       'slides/001-title/slide.json': metadata(slides[0]),
@@ -683,10 +691,18 @@ export class MockApiClient implements ApiClient {
   async updateProjectSettings(
     request: UpdateProjectSettingsRequest,
   ): Promise<Project> {
-    if (typeof request.videoAutoplay !== 'boolean') {
+    const { videoAutoplay: autoplay, slideNumbers } = request
+    if (autoplay !== undefined && typeof autoplay !== 'boolean') {
       throw apiError('INVALID_PROJECT', 'videoAutoplay must be a boolean.')
     }
-    videoAutoplay = request.videoAutoplay
+    if (slideNumbers !== undefined && !isSlideNumberSettings(slideNumbers)) {
+      throw apiError('INVALID_PROJECT', 'slideNumbers is invalid.')
+    }
+    if (autoplay === undefined && slideNumbers === undefined) {
+      throw apiError('INVALID_PROJECT', 'No setting to update.')
+    }
+    videoAutoplay = autoplay ?? videoAutoplay
+    slideNumberSettings = slideNumbers ?? slideNumberSettings
     reloaded()
     return snapshot()
   }
@@ -1154,6 +1170,7 @@ export class MockApiClient implements ApiClient {
   async exportPdf(options: ExportOptions): Promise<Job> {
     const eligible = slides.filter(
       (slide) =>
+        (options.slideIds?.includes(slide.id) ?? true) &&
         (options.depthFilter === 'full' ||
           (options.depthFilter === 'core'
             ? slide.depth === 'core'
@@ -1161,7 +1178,7 @@ export class MockApiClient implements ApiClient {
         (slide.pageCount ||
           slide.type === 'interactive' ||
           (slide.type === 'video' &&
-            options.videoSlides === 'placeholder' &&
+            options.videoSlides !== 'skip' &&
             qualities.has(slide.id))),
     )
     if (!eligible.length)
@@ -1431,6 +1448,7 @@ export const mockControls = {
     qualities = new Map()
     sections = []
     videoAutoplay = false
+    slideNumberSettings = undefined
     listeners.clear()
   },
 }

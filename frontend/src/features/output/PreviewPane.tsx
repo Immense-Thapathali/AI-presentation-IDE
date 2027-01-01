@@ -17,6 +17,8 @@ import type {
   VideoQuality,
 } from '../../api'
 import { Badge, Button, EmptyState } from '../../ui'
+import { SlideNumberOverlay } from '../numbering/SlideNumberOverlay'
+import type { SlideNumberLabel } from '../numbering/slideNumberLabels'
 import {
   defaultArtifactUrl,
   withVersion,
@@ -29,6 +31,8 @@ import './output.css'
 
 export interface PreviewPaneProps {
   slide: SlideSummary | null
+  /** The deck-wide number shown on this slide, when the deck shows numbers. */
+  slideNumber?: SlideNumberLabel | undefined
   output: BuildCheck
   checkingOutput?: boolean
   resolveArtifact?: ArtifactResolver
@@ -115,6 +119,7 @@ function Placeholder({
 
 export function PreviewPane({
   slide,
+  slideNumber,
   output,
   checkingOutput = false,
   resolveArtifact = defaultArtifactUrl,
@@ -203,17 +208,31 @@ export function PreviewPane({
     </div>
   )
 
+  const numberOverlay = slideNumber ? (
+    <SlideNumberOverlay label={slideNumber} />
+  ) : null
+
   if (interactive) {
+    const still = resolveFallback && !loadError && (
+      <img
+        src={resolveFallback(slide.id)}
+        alt={`Still image of ${slide.title}`}
+        onError={() => setFailure({ key, error: new Error('No image') })}
+      />
+    )
     return (
       <div className="output-preview">
         {header}
-        {resolveFallback && !loadError ? (
+        {still ? (
           <figure className="output-stage output-interactive">
-            <img
-              src={resolveFallback(slide.id)}
-              alt={`Still image of ${slide.title}`}
-              onError={() => setFailure({ key, error: new Error('No image') })}
-            />
+            {numberOverlay ? (
+              <div className="slide-number-host">
+                {still}
+                {numberOverlay}
+              </div>
+            ) : (
+              still
+            )}
             <figcaption>
               Still image. This slide runs live in the slide show and needs no
               build.
@@ -319,6 +338,7 @@ export function PreviewPane({
         zoom={zoom}
         onZoomChange={onZoomChange}
         onError={fail}
+        overlay={numberOverlay}
         ariaLabel={`${slide.title}, page`}
         clickHint={
           onLocateSource ? (blocker ?? 'Click to jump to source') : undefined
@@ -339,7 +359,8 @@ export function PreviewPane({
           data-testid="preview-video-viewport"
           style={{ flex: '1 1 0%', minHeight: 120, overflow: 'hidden' }}
         >
-          <div className="output-video-frame">
+          <div className="output-video-frame" style={{ position: 'relative' }}>
+            {numberOverlay}
             <video
               key={`${slide.id}:${version}`}
               controls

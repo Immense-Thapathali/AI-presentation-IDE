@@ -1,12 +1,36 @@
-import { PDFDocument, StandardFonts, rgb, type PDFFont } from 'pdf-lib';
+import {
+  BlendMode, PDFDocument, StandardFonts, fill, popGraphicsState, pushGraphicsState,
+  rectangle, rgb, setFillingRgbColor, type PDFFont, type PDFPage,
+} from 'pdf-lib';
 import { ProjectError } from './errors.js';
+import { SLIDE_NUMBER_STYLE, type SlideNumberPosition } from './slide-numbers.js';
 
 // Default 16:9 Beamer frame (160 mm x 90 mm) used when no slide PDF sets the size.
 const DEFAULT_PAGE: [number, number] = [453.54, 255.12];
+// Portrait sizes in PDF points.
+const PAPER = { a4: [595.28, 841.89], letter: [612, 792] } as const;
+const PAPER_MARGIN = 36;
 
-export type DeckEntry =
-  | { kind: 'pdf'; slideId: string; bytes: Uint8Array }
-  | { kind: 'placeholder'; slideId: string; title: string; caption: string; poster: Uint8Array | null };
+export type PaperSize = 'slide' | keyof typeof PAPER;
+export type PageOrientation = 'landscape' | 'portrait';
+
+export interface DeckLayout {
+  numberPosition?: SlideNumberPosition | undefined;
+  paper?: PaperSize | undefined;
+  orientation?: PageOrientation | undefined;
+}
+
+export type DeckEntry = { slideId: string; number?: number | undefined } & (
+  | { kind: 'pdf'; bytes: Uint8Array }
+  | {
+    kind: 'placeholder';
+    title: string;
+    caption: string;
+    poster: Uint8Array | null;
+    /** Leaves the picture area empty on purpose, with no missing-poster note. */
+    omitMedia?: boolean;
+  }
+);
 
 export interface AssembledDeck {
   bytes: Uint8Array;
@@ -18,7 +42,11 @@ export interface AssembledDeck {
  * Concatenates per-slide outputs. Every text slide PDF was compiled inside the
  * deck template, so the deck is page-for-page identical to single-slide builds.
  */
-export async function assembleDeck(entries: DeckEntry[], title: string): Promise<AssembledDeck> {
+export async function assembleDeck(
+  entries: DeckEntry[],
+  title: string,
+  layout: DeckLayout = {},
+): Promise<AssembledDeck> {
   if (entries.length === 0) {
     throw new ProjectError('EXPORT_EMPTY', 'No slides match the selected export options.');
   }
@@ -44,7 +72,10 @@ export async function assembleDeck(entries: DeckEntry[], title: string): Promise
     if (entry.kind === 'pdf') {
       const source = await loadPdf(entry.bytes, entry.slideId);
       const pages = await deck.copyPages(source, source.getPageIndices());
-      for (const page of pages) deck.addPage(page);
+      for (const page of pages) {
+        deck.addPage(page);
+        if (entry.number !== undefined) paintWhiteBackdrop(page);
+      }
     } else {
       const page = deck.addPage([width, height]);
       page.drawRectangle({ x: 0, y: 0, width, height, color: rgb(0.96, 0.96, 0.95) });
@@ -83,7 +114,7 @@ export async function assembleDeck(entries: DeckEntry[], title: string): Promise
             height: drawHeight,
           });
         }
-      } else if (top > bottom) {
+      } else if (top > bottom && !entry.omitMedia) {
         page.drawText('Animation: render the video slide to include its poster frame.', {
           x: margin,
           y: (top + bottom) / 2,
@@ -93,9 +124,78 @@ export async function assembleDeck(entries: DeckEntry[], title: string): Promise
         });
       }
     }
-    slides.push({ slideId: entry.slideId, firstPage, pageCount: deck.getPageCount() - firstPage + 1 });
+    const pageCount = deck.getPageCount() - firstPage + 1;
+    if (entry.number !== undefined) {
+      for (let index = firstPage - 1; index < deck.getPageCount(); index += 1) {
+        drawSlideNumber(deck.getPage(index), String(entry.number), font, layout.numberPosition);
+      }
+    }
+    slides.push({ slideId: entry.slideId, firstPage, pageCount });
   }
-  return { bytes: await deck.save(), pageCount: deck.getPageCount(), slides };
+  const output = layout.paper && layout.paper !== 'slide'
+    ? await placeOnPaper(deck, title, layout.paper, layout.orientation ?? 'landscape')
+    : deck;
+  return { bytes: await output.save(), pageCount: output.getPageCount(), slides };
+}
+
+function drawSlideNumber(page: PDFPage, text: string, font: PDFFont, position: SlideNumberPosition = 'right'): void {
+  const { x, y, width, height } = page.getCropBox();
+  const size = height * SLIDE_NUMBER_STYLE.fontSize;
+  const textWidth = font.widthOfTextAtSize(text, size);
+  const inset = width * SLIDE_NUMBER_STYLE.inset;
+  const left = position === 'left' ? inset : position === 'center' ? (width - textWidth) / 2 : width - inset - textWidth;
+  const { gray } = SLIDE_NUMBER_STYLE;
+  page.drawText(text, {
+    x: x + left,
+    y: y + height * SLIDE_NUMBER_STYLE.baseline,
+    size,
+    font,
+    color: rgb(gray, gray, gray),
+    blendMode: BlendMode.Difference,
+  });
+}
+
+// Difference blending needs an opaque backdrop; LaTeX pages often paint none.
+function paintWhiteBackdrop(page: PDFPage): void {
+  const { x, y, width, height } = page.getMediaBox();
+  const { context } = page.doc;
+  page.node.normalize();
+  page.node.wrapContentStreams(
+    context.register(context.contentStream([
+      pushGraphicsState(),
+      setFillingRgbColor(1, 1, 1),
+      rectangle(x, y, width, height),
+      fill(),
+      popGraphicsState(),
+      pushGraphicsState(),
+    ])),
+    context.register(context.contentStream([popGraphicsState()])),
+  );
+}
+
+/** Centres each slide page on printer paper; links inside pages are not carried over. */
+async function placeOnPaper(
+  deck: PDFDocument,
+  title: string,
+  paper: keyof typeof PAPER,
+  orientation: PageOrientation,
+): Promise<PDFDocument> {
+  const [short, long] = PAPER[paper];
+  const [width, height] = orientation === 'portrait' ? [short, long] : [long, short];
+  const output = await PDFDocument.create();
+  output.setTitle(title);
+  output.setProducer('Kernova Slides');
+  const source = await PDFDocument.load(await deck.save());
+  for (const slide of await output.embedPdf(source, source.getPageIndices())) {
+    const scale = Math.min((width - 2 * PAPER_MARGIN) / slide.width, (height - 2 * PAPER_MARGIN) / slide.height);
+    output.addPage([width, height]).drawPage(slide, {
+      x: (width - slide.width * scale) / 2,
+      y: (height - slide.height * scale) / 2,
+      width: slide.width * scale,
+      height: slide.height * scale,
+    });
+  }
+  return output;
 }
 
 async function loadPdf(bytes: Uint8Array, slideId: string): Promise<PDFDocument> {

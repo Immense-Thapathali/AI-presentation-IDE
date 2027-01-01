@@ -1,5 +1,13 @@
-import { fireEvent, render, screen, waitFor } from '@testing-library/react'
+import {
+  cleanup,
+  fireEvent,
+  render,
+  screen,
+  waitFor,
+} from '@testing-library/react'
 import { describe, expect, it, vi } from 'vitest'
+import type { Project } from '../../api'
+import { useWorkspaceStore } from '../../store/workspace'
 import { CommandSurface } from './CommandSurface'
 import { createSettingsStore, sanitizeSettings } from './settingsStore'
 
@@ -53,5 +61,37 @@ describe('CommandSurface', () => {
       depthFilter: 'full',
       videoSlides: 'placeholder',
     })
+  })
+
+  it('exports a custom slide range without the deck numbers', async () => {
+    cleanup()
+    const slides = ['a', 'b', 'c'].map((id) => ({ id, title: id }))
+    useWorkspaceStore.setState({
+      project: {
+        slides,
+        manifest: { settings: { slideNumbers: { enabled: true } } },
+      } as unknown as Project,
+    })
+    const onExport = vi.fn().mockResolvedValue({ jobId: 'job' })
+    render(<CommandSurface dialog="export" onExport={onExport} />)
+    fireEvent.click(screen.getByRole('radio', { name: /Custom/ }))
+    const submit = screen.getByRole('button', { name: 'Export PDF' })
+    fireEvent.click(submit)
+    expect(screen.getByText(/positions from 1 to 3/)).toBeTruthy()
+    expect(onExport).not.toHaveBeenCalled()
+    fireEvent.change(screen.getByRole('textbox', { name: 'Slide range' }), {
+      target: { value: '3, 1' },
+    })
+    fireEvent.click(screen.getByRole('checkbox', { name: /slide numbers/ }))
+    fireEvent.click(submit)
+    await waitFor(() =>
+      expect(onExport).toHaveBeenCalledWith({
+        depthFilter: 'full',
+        videoSlides: 'placeholder',
+        slideIds: ['a', 'c'],
+        slideNumbers: false,
+      }),
+    )
+    useWorkspaceStore.setState({ project: null })
   })
 })
