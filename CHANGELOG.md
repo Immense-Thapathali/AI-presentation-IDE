@@ -2,6 +2,9 @@
 
 ## Unreleased
 
+- Replace the two mismatched logos with one Kernova mark, regenerate every icon,
+  favicon, social and splash image from it (`npm run brand:generate`), and give
+  the Windows desktop app a full-size icon.
 - Keep slide show keys working after clicking an interactive slide, and make
   Space play or pause a video slide instead of moving on.
 - Fix interactive slides going blank in the slide show when the canvas was

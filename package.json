@@ -16,7 +16,7 @@
     "frontend"
   ],
   "scripts": {
-    "brand:generate": "python3 scripts/generate-kernova-brand-assets.py frontend/public",
+    "brand:generate": "node scripts/brand-assets.mjs",
     "dev": "node scripts/dev.mjs all",
     "screenshots": "playwright test --config frontend/playwright.screenshots.config.ts",
     "dev:fe": "npm run dev --workspace @kernova-slides/frontend",
@@ -78,7 +78,7 @@
       "artifactName": "${productName}-${version}-${arch}.${ext}"
     },
     "win": {
-      "icon": "frontend/public/favicon/favicon.ico"
+      "icon": "desktop/icon.ico"
     }
   },
   "dependencies": {

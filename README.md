@@ -16,9 +16,9 @@ when the deck is created. It includes a React/Vite app, a local Node backend, a 
 and an MCP server for presentation-aware coding agents.
 
 The generated brand kit is in `frontend/public/logo`, `icons`, `favicon`,
-`social`, and `splash`. Refresh the application assets with
-`npm run brand:generate`; the generator requires Python Pillow and
-`rsvg-convert` (librsvg).
+`social`, and `splash`. Refresh the application and desktop icons with
+`npm run brand:generate`; it renders them with the installed Playwright
+Chromium.
 
 ## Slide engines
 

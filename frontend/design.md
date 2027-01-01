@@ -284,6 +284,8 @@ No glassmorphism, blur, gradients, or glow anywhere.
 
 **Icons:** One family at one weight: **Lucide**-style [K: ISC license], 16 px grid, 1.5 px stroke, `currentColor`. State glyphs (§3) are custom, drawn on the same grid. **No emoji in the interface.** Icon-only buttons always have a tooltip with shortcut (500 ms delay) and an accessible name.
 
+**Brand:** the mark is a slide cut into panes by a K whose arms are one parabola. It is one flat colour, the accent, so it never borrows the green reserved for Verified. The app shows it as a tile (`BrandMark`, `--accent-solid` with a white K). Assets and usage rules are in `public/README.txt`; regenerate them with `node scripts/brand-assets.mjs`.
+
 ---
 
 ## 6. Layout

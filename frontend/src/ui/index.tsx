@@ -362,12 +362,18 @@ export function Badge({
 }
 export function BrandMark() {
   return (
-    <img
+    // Same shape as /favicon/favicon.svg, inline so it follows the app theme.
+    <svg
       className="brand-mark"
-      src="/favicon/favicon.svg"
-      alt=""
+      viewBox="0 0 32 32"
       aria-hidden="true"
-    />
+      style={{ borderRadius: '19%', background: 'var(--accent-solid)' }}
+    >
+      <path
+        fill="#fff"
+        d="M8 0V32H12V0ZM23.848 0Q-5.848 16 23.848 32L33.95 32Q-4.45 16 33.95 0Z"
+      />
+    </svg>
   )
 }
 export function Kbd({ children }: { children: ReactNode }) {
