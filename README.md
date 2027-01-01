@@ -107,6 +107,29 @@ literal asset references are reported as warnings so you can save drafts.
 See [the format spec](./docs/POS_FORMAT_SPEC.md) for package semantics and CLI
 commands for validating, unpacking, and repackaging agent-edited projects.
 
+### Build estimates and scheduling
+
+When you open a `.pos` deck that has slides to build, a dialog shows its slide
+and video counts and an **estimated** build time for this computer. The estimate
+uses cores, memory and earlier lower-quality render times, counts up-to-date
+slides as zero, and says when confidence is low. It only reads source files, so
+nothing runs, and it does not replace [project approval](#trusting-a-project-for-real-builds).
+Unusually large work asks for confirmation. The slide show preflight shows the
+same summary.
+
+**Build all** shows progress and can be cancelled. The console stays closed
+unless the build fails; open it from the ribbon at any time.
+
+How a project is scheduled:
+
+- **Created on this computer** (New project, or MCP `create_deck` in a new
+  folder): slides render concurrently, limited by cores and memory.
+- **Everything else** (every `.pos`, copied or downloaded folders, and projects
+  created before this feature): one slide at a time, in slide order.
+
+The backend records created folders in `local-projects.json` in its per-user
+configuration directory. Nothing inside a project or package can change this.
+
 ## Run locally
 
 Requires Node.js 20.19 or newer.

@@ -1,0 +1,48 @@
+/* Floats above the status bar so it never resizes the workspace. */
+.build-status {
+  position: fixed;
+  right: var(--space-3);
+  bottom: 40px;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  border: 1px solid var(--border-subtle);
+  border-radius: var(--radius-large);
+  padding: var(--space-2) var(--space-3);
+  background: var(--bg-elevated);
+  color: var(--text-1);
+  font-size: var(--font-size-sm);
+}
+
+.build-status[data-tone='done'] {
+  border-color: var(--border-strong);
+  font-weight: 600;
+}
+
+.estimate-summary {
+  display: grid;
+  gap: var(--space-2);
+  margin-block: var(--space-3);
+}
+
+.estimate-summary p {
+  margin: 0;
+}
+
+.estimate-counts {
+  font-weight: 600;
+}
+
+.estimate-muted {
+  color: var(--text-2);
+  font-size: var(--font-size-sm);
+}
+
+.estimate-warnings {
+  margin: 0;
+  border-radius: var(--radius-large);
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-5);
+  background: var(--warn-tint);
+  color: var(--warn);
+}

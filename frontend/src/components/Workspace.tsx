@@ -137,6 +137,9 @@ import {
   type WorkspaceCommand,
 } from '../features/commands'
 import { PresentPreflight } from '../features/presenter/PresentPreflight'
+import { BuildEstimateDialog } from '../features/estimate/BuildEstimateDialog'
+import { BuildStatus } from '../features/estimate/BuildStatus'
+import { confirmHeavyBuild } from '../features/estimate/estimate'
 import './workspace.css'
 
 const SourceEditor = lazy(async () => ({
@@ -489,8 +492,18 @@ export function Workspace() {
     return () => window.removeEventListener('beforeunload', warn)
   }, [unsaved])
 
+  const hideConsole = useCallback(
+    () => settingsStore.update({ consoleOpen: false }),
+    [],
+  )
+  const showFailure = useCallback(() => {
+    const failed = useWorkspaceStore.getState().diagnostics
+    setConsoleTab(Object.values(failed).flat().length ? 'problems' : 'log')
+    settingsStore.update({ consoleOpen: true })
+  }, [])
+
   const build = useCallback(
-    (id: string | null) => {
+    (id: string | null, confirmed = false) => {
       if (busy || buildUnavailable || actionPending.current || !project) return
       const blocker = buildBlocker(
         project.slides.find((slide) => slide.id === id),
@@ -504,10 +517,10 @@ export function Workspace() {
         return
       }
       actionPending.current = true
-      showConsole('jobs')
       void run(async () => {
         await flushNotes()
-        return id ? api.buildSlide(id) : api.buildAll()
+        if (id) return api.buildSlide(id)
+        if (confirmed || (await confirmHeavyBuild())) return api.buildAll()
       }).finally(() => {
         actionPending.current = false
       })
@@ -610,7 +623,6 @@ export function Workspace() {
     if (busy)
       throw new Error('Wait for the current job to finish or cancel it.')
     const job = await api.exportPdf(options)
-    showConsole('jobs')
     return { jobId: job.id }
   }
 
@@ -660,7 +672,6 @@ export function Workspace() {
       setNotice('Save your changes before rendering.')
       return
     }
-    showConsole('jobs')
     void run(() => api.renderVideo(id, quality))
   }
 
@@ -1727,6 +1738,20 @@ export function Workspace() {
           </>
         )}
       </Group>
+      <BuildStatus
+        epoch={projectEpoch}
+        jobs={jobs}
+        onSucceeded={hideConsole}
+        onFailed={showFailure}
+        onCancel={cancelJob}
+        onShowLog={() => showConsole('log')}
+      />
+      <BuildEstimateDialog
+        epoch={projectEpoch}
+        loaded={!!project && !loading}
+        busy={busy || buildUnavailable}
+        onBuild={() => build(null, true)}
+      />
       <StatusBar
         slideNumber={selectedIndex + 1}
         slideCount={slideCount}

@@ -136,6 +136,9 @@ test('capture the current app over the live API', async ({
   expect(jobResponse.ok()).toBeTruthy()
   const job: unknown = await jobResponse.json()
   const consolePanel = page.getByRole('region', { name: 'Build console' })
+  // A successful build hides the console; open it again to show the job.
+  await expect(page.getByText('Build done', { exact: true })).toBeVisible()
+  await page.getByRole('button', { name: 'Console', exact: true }).click()
   await consolePanel.getByRole('tab', { name: 'Jobs', exact: true }).click()
   await expect(
     consolePanel.getByText('succeeded', { exact: true }),

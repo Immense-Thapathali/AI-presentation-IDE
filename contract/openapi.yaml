@@ -1,7 +1,7 @@
 openapi: 3.1.0
 info:
   title: Kernova Slides API
-  version: 1.11.0
+  version: 1.17.0
   description: |
     Local-first API for source-authored STEM presentations. Project file paths
     are relative to the opened project root. Implementations must reject paths
@@ -718,6 +718,24 @@ paths:
                     type: array
                     items:
                       $ref: '#/components/schemas/SlideSummary'
+        default:
+          $ref: '#/components/responses/Error'
+
+  /api/builds/estimate:
+    get:
+      tags: [Builds]
+      operationId: getBuildEstimate
+      summary: Estimate a deck build on this computer
+      description: >-
+        Static inspection of sources and cached outputs; never executes project
+        code, so it works for unapproved projects.
+      responses:
+        '200':
+          description: The estimate for building every slide now.
+          content:
+            application/json:
+              schema:
+                $ref: '#/components/schemas/BuildEstimate'
         default:
           $ref: '#/components/responses/Error'
 
@@ -1638,6 +1656,91 @@ components:
           oneOf:
             - $ref: '#/components/schemas/SlideId'
             - type: 'null'
+        slidesDone:
+          description: Deck builds only. Slides compiled so far, of those that needed compiling.
+          type: integer
+          minimum: 0
+        slidesTotal:
+          description: Deck builds only. Slides that needed compiling; up-to-date outputs are not counted.
+          type: integer
+          minimum: 0
+        remainingSeconds:
+          description: Deck builds only. Estimated seconds left, refined while building.
+          type: integer
+          minimum: 0
+    BuildEstimate:
+      type: object
+      additionalProperties: false
+      required:
+        - builderMode
+        - scheduling
+        - fromPackage
+        - trusted
+        - slides
+        - toBuild
+        - upToDate
+        - estimatedSeconds
+        - confidence
+        - heavy
+        - warnings
+        - concurrency
+        - machine
+      properties:
+        builderMode: { type: string, enum: [real, mock] }
+        scheduling:
+          description: >-
+            concurrent only for projects created on this computer; linear (one
+            slide at a time, in slide order) for packages and other folders.
+          type: string
+          enum: [linear, concurrent]
+        fromPackage: { type: boolean }
+        trusted:
+          description: Whether real builds are already approved for this project.
+          type: boolean
+        slides:
+          type: object
+          additionalProperties: false
+          required: [total, text, video, importedVideo, interactive]
+          properties:
+            total: { type: integer, minimum: 0 }
+            text: { type: integer, minimum: 0 }
+            video: { type: integer, minimum: 0, description: Manim video slides. }
+            importedVideo: { type: integer, minimum: 0 }
+            interactive: { type: integer, minimum: 0 }
+        toBuild:
+          type: object
+          additionalProperties: false
+          required: [text, video]
+          properties:
+            text: { type: integer, minimum: 0 }
+            video: { type: integer, minimum: 0 }
+        upToDate:
+          description: Buildable slides whose cached output is current; they count as zero time.
+          type: integer
+          minimum: 0
+        estimatedSeconds: { type: integer, minimum: 0 }
+        confidence:
+          description: low until this computer has measured a few builds of each kind.
+          type: string
+          enum: [low, medium, high]
+        heavy: { type: boolean }
+        warnings:
+          type: array
+          items: { type: string }
+        concurrency:
+          type: object
+          additionalProperties: false
+          required: [text, video]
+          properties:
+            text: { type: integer, minimum: 1 }
+            video: { type: integer, minimum: 1 }
+        machine:
+          type: object
+          additionalProperties: false
+          required: [cores, memoryGb]
+          properties:
+            cores: { type: integer, minimum: 1 }
+            memoryGb: { type: number, exclusiveMinimum: 0 }
     Diagnostic:
       type: object
       additionalProperties: false

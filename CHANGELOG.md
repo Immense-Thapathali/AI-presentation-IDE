@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- Keep the build console closed during successful builds, show "Build done", and
+  open it on failure.
+- Estimate build time and count slides and videos before building a received
+  `.pos` deck, with a warning for unusually large work.
+- Build received decks one slide at a time with progress, and render projects
+  created on this computer concurrently.
 - Fix the Linux CI Electron smoke test: skip its WebGL check where WebGL is
   unavailable, report the slide's own error on failure, and run it without GPU
   acceleration.

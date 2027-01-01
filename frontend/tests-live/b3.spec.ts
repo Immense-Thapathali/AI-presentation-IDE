@@ -133,12 +133,14 @@ test('edits, builds and presents the B3 demo over the live API', async ({
           'job.updated:succeeded',
         ]),
       )
-    const row = page
-      .getByRole('region', { name: 'Build console' })
-      .getByRole('listitem')
-      .filter({
-        has: page.getByLabel(`Progress for ${job.id}`, { exact: true }),
-      })
+    const region = page.getByRole('region', { name: 'Build console' })
+    // A successful build hides the console; open it again to read the job.
+    await expect(region).toBeHidden()
+    await page.getByRole('button', { name: 'Console', exact: true }).click()
+    await region.getByRole('tab', { name: 'Jobs', exact: true }).click()
+    const row = region.getByRole('listitem').filter({
+      has: page.getByLabel(`Progress for ${job.id}`, { exact: true }),
+    })
     await expect(row.getByText('succeeded', { exact: true })).toBeVisible()
   }
 
