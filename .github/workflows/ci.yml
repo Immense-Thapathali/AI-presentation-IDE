@@ -404,6 +404,8 @@ jobs:
           fi
 
       - name: Verify interactive isolation and recovery in Electron
+        env:
+          KERNOVA_SMOKE_DISABLE_GPU: '1'
         run: xvfb-run -a npm run desktop:smoke
 
   ci-gate:

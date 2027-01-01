@@ -8,6 +8,10 @@ import { fileURLToPath } from "node:url";
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const smokeTest = process.argv.includes("--smoke-test");
+// CI runners have no usable GPU; waiting on it can stall canvas start-up.
+if (smokeTest && process.env.KERNOVA_SMOKE_DISABLE_GPU === "1") {
+  app.disableHardwareAcceleration();
+}
 const backendPort = 4318;
 const frontendPort = 5174;
 const frontendUrl = `http://127.0.0.1:${frontendPort}`;
