@@ -3,7 +3,7 @@ import { LazyPdfViewer } from '../output'
 import { Button } from '../../ui'
 import { InteractiveFrame } from './InteractiveFrame'
 import type { InteractiveCamera } from './interactiveRuntime'
-import type { Frame } from './model'
+import { PLAYBACK_RATES, type Frame } from './model'
 
 function FrameError({ onRetry }: { onRetry: () => void }) {
   return (
@@ -44,7 +44,9 @@ export function SlideFrame({
   const [playing, setPlaying] = useState(false)
   const [blocked, setBlocked] = useState(false)
   const [volume, setVolume] = useState(frame.volume)
+  const [rate, setRate] = useState(1)
   const video = useRef<HTMLVideoElement>(null)
+  const pickedByPointer = useRef(false)
   const volumeTimer = useRef<number | null>(null)
   const playbackEpoch = useRef(0)
   const savedVolume = useRef(frame.volume)
@@ -58,6 +60,11 @@ export function SlideFrame({
   useEffect(() => {
     if (video.current) video.current.volume = volume
   }, [volume])
+
+  // `attempt` remounts the element, which would otherwise reset the speed.
+  useEffect(() => {
+    if (video.current) video.current.playbackRate = rate
+  }, [attempt, rate])
 
   useEffect(
     () => () => {
@@ -92,6 +99,8 @@ export function SlideFrame({
     setPlaying(false)
     setBlocked(false)
     if (autoplay) {
+      // `data-started` tells the show that "next" has no video left to start.
+      element.dataset.started = 'true'
       void element.play().then(
         () => {
           if (playbackEpoch.current !== epoch) {
@@ -102,6 +111,7 @@ export function SlideFrame({
         },
         () => {
           if (playbackEpoch.current !== epoch) return
+          delete element.dataset.started
           setPlaying(false)
           setBlocked(true)
         },
@@ -193,8 +203,13 @@ export function SlideFrame({
           preload="metadata"
           poster={preview ? undefined : slide.poster}
           src={slide.url}
-          onPlay={() => setPlaying(true)}
+          onPlay={(event) => {
+            event.currentTarget.dataset.started = 'true'
+            setPlaying(true)
+            setBlocked(false)
+          }}
           onPause={() => setPlaying(false)}
+          onRateChange={(event) => setRate(event.currentTarget.playbackRate)}
           onVolumeChange={(event) => {
             const next = event.currentTarget.volume
             setVolume(next)
@@ -225,6 +240,34 @@ export function SlideFrame({
             <Button size="small" tone="ghost" onClick={replay}>
               Replay
             </Button>
+            <label>
+              Speed
+              <select
+                aria-label="Playback speed"
+                value={rate}
+                onPointerDown={() => {
+                  pickedByPointer.current = true
+                }}
+                onKeyDown={() => {
+                  pickedByPointer.current = false
+                }}
+                onChange={(event) => {
+                  const next = Number(event.target.value)
+                  setRate(next)
+                  if (video.current) video.current.playbackRate = next
+                  // A mouse pick must not leave clicker keys stuck in the list.
+                  if (pickedByPointer.current) event.target.blur()
+                }}
+              >
+                {[...new Set([...PLAYBACK_RATES, rate])]
+                  .sort((a, b) => a - b)
+                  .map((value) => (
+                    <option key={value} value={value}>
+                      {value}×
+                    </option>
+                  ))}
+              </select>
+            </label>
             <label>
               Volume
               <input

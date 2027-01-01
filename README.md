@@ -73,12 +73,35 @@ with `.pos` documents in both Beamer and Typst projects.
 
 ### Video playback during presentation
 
-In **Presentation preflight**, choose whether videos autoplay. Kernova Slides
-persists that project preference and also supports an optional per-video
-override and volume setting in the workspace preview. Navigation pauses the
-previous clip, and only the active video can play. Browser autoplay policy is
-not bypassed: if playback is blocked, the presenter remains on a clear manual
-**Play** control and the saved audio is not silently muted.
+In **Presentation preflight**, choose whether videos autoplay; it is off by
+default. Kernova Slides persists that project preference and also supports an
+optional per-video override and volume setting in the workspace preview. With
+autoplay off, "next" first shows the video slide, then starts the video, then
+moves on. A playing, paused or finished video does not hold "next" back, and
+returning to the slide resets it. Navigation pauses the previous clip, and only
+the active video can play. The player has a playback speed selector. Browser
+autoplay policy is not bypassed: if playback is blocked, the presenter remains
+on a clear manual **Play** control ("next" also starts it) and the saved audio is
+not silently muted.
+
+### Slide show keys
+
+| Action                          | Keys                                   |
+| ------------------------------- | -------------------------------------- |
+| Next                            | → ↓ Page Down, Space, Enter, N         |
+| Previous                        | ← ↑ Page Up, Backspace, P              |
+| First / last                    | Home / End                             |
+| Go to slide                     | number then Enter, or G for a list     |
+| Black / white screen            | B or . / W or ,                        |
+| End the show                    | Esc or -                               |
+| Pen / laser / erase ink         | Ctrl+P / Ctrl+L or hold L / E          |
+| Play or pause video / mute      | K / M                                  |
+| Video slower / faster           | < / >                                  |
+| Fullscreen / notes / timer      | F / S / T                              |
+| Start from beginning / current  | F5 / Shift+F5 (in the workspace)       |
+
+On macOS, ⌘P and ⌘L also work. The presenter view window accepts the next and
+previous keys.
 
 ### Editor help
 
