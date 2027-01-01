@@ -2,6 +2,12 @@
 
 ## Unreleased
 
+- **Changed slide show keys** to match PowerPoint: Space now goes on instead of
+  playing the video (use K), N is next (notes moved to S), P is previous (pen
+  moved to Ctrl/⌘+P). Add arrows up/down, Enter, Backspace, slide number +
+  Enter, white screen, laser toggle, erase (E), mute and video speed keys.
+- "Next" starts a waiting video before moving on, the video player has a speed
+  selector, and the presenter view can drive the show with next/previous keys.
 - Fix the Linux CI Electron smoke test: skip its WebGL check where WebGL is
   unavailable, report the slide's own error on failure, and run it without GPU
   acceleration.

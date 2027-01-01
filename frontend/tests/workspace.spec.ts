@@ -389,6 +389,12 @@ test('drops a video into the navigator and creates an imported video slide', asy
   await expect(
     page.getByRole('button', { name: 'Play', exact: true }),
   ).toBeVisible()
+  // With autoplay off, "next" starts the waiting video.
+  await page.keyboard.press('PageDown')
+  await expect(page.locator('.presenter-stage video')).toHaveJSProperty(
+    'paused',
+    false,
+  )
 })
 
 test('drops a video into the editor and offers a following video slide', async ({

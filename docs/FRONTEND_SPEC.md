@@ -73,17 +73,22 @@ splitter, and hide or reopen it from the workspace toolbar.
 `/present` fills the app viewport, shows the built PDF or video output, slide
 title and page counter, and provides previous/next controls. Each PDF page
 (including Beamer overlays) is presented in order before advancing to the next
-slide. Support Right, Space and PageDown (next); Left and PageUp (previous);
-Home/End; F (toggle browser fullscreen); and Esc (exit). On a video slide, Space
-plays or pauses the video instead. These keys keep working after clicking an
-interactive slide. Prefetch the adjacent
-built slide outputs.
+slide. Support Right, Down, Space, Enter, PageDown and N (next); Left, Up,
+PageUp, Backspace and P (previous); Home/End; a slide number then Enter; G
+(jump list); B or period (black screen); W or comma (white screen); Esc or minus
+(exit); F (toggle browser fullscreen); S (notes); T (timer); Ctrl/Cmd+P (pen);
+Ctrl/Cmd+L or held L (laser); E (erase ink); K (play/pause video); M (mute); and
+`<`/`>` (video speed). On a video slide that has not started on this visit,
+"next" starts the video instead of moving on; autoplaying and failed videos do
+not hold it back, and key auto-repeat never starts one. Focused buttons, form
+fields and the native video keep their own keys. These keys keep working after
+clicking an interactive slide. Prefetch the adjacent built slide outputs.
 
 `/presenter-view` opens in a second window and synchronizes using
-`BroadcastChannel`: current/next slide, notes, timer and slide counter. A
-pre-flight dialog lists stale, failed and never-built slides, with Full, Core
-only and Skip appendix filters. Later add hold-L laser, P pen toggle and C
-clear.
+`BroadcastChannel`: current/next slide, notes, timer and slide counter. It
+forwards the next and previous keys to the show. A pre-flight dialog lists
+stale, failed and never-built slides, with Full, Core only and Skip appendix
+filters.
 
 ### Other dialogs and quality
 

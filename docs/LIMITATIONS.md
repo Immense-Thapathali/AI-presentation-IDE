@@ -118,6 +118,10 @@ How to use this file:
   because they are fresh untrusted temporary copies. Open a trusted folder.
 - If the backend is force-killed, a running build process can survive it.
 - There is no large-deck performance benchmark.
+- Slide show keys were checked in Chromium only, not with a physical clicker or
+  in the desktop app. F5 during a show (some clickers send it) is left to the
+  browser, and reloading ends the show. The presenter view forwards only next
+  and previous keys.
 - The optional MCP terminal is not sandboxed. It is off unless
   `SLIDEFORGE_ENABLE_TERMINAL=1`.
 

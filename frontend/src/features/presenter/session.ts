@@ -22,6 +22,7 @@ export type SessionMessage =
   | { type: 'request' }
   | { type: 'state'; state: ViewState }
   | { type: 'ended' }
+  | { type: 'move'; direction: -1 | 1; repeat: boolean }
   | {
       type: 'interactive-parameters'
       slideId: string
