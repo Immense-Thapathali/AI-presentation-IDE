@@ -52,13 +52,13 @@ test('capture the current app over the live API', async ({
   }
 
   await page.goto('/')
-  await expect(page.getByText('Live API', { exact: true })).toBeVisible()
+  await expect(page.getByText('Mock mode')).toHaveCount(0)
   await expect(
-    page.getByRole('heading', { name: /Open your lecture/ }),
+    page.getByRole('heading', { name: 'Your presentations' }),
   ).toBeVisible()
   await capture('01-homepage-light.png', 'Homepage, light theme')
-  await page.getByRole('button', { name: 'New project', exact: true }).click()
-  const createProject = page.getByRole('region', { name: 'Create a project' })
+  const createProject = page.getByRole('region', { name: 'New presentation' })
+  await createProject.getByText('More options').click()
   await createProject.getByLabel('Slide engine').selectOption('typst')
   await capture(
     '02-new-project-page.png',
@@ -72,9 +72,7 @@ test('capture the current app over the live API', async ({
 
   await page.getByRole('button', { name: 'Open Maxwell demo' }).click()
   await expect(page).toHaveURL(/\/workspace$/)
-  await expect(
-    page.getByText('Live API · mock builder', { exact: true }),
-  ).toBeVisible()
+  await expect(page.getByText('Mock builds', { exact: true })).toBeVisible()
   await expect(page.locator('.studio-preview canvas')).toBeVisible()
   await expect(page.getByRole('region', { name: 'Build console' })).toHaveCount(
     0,

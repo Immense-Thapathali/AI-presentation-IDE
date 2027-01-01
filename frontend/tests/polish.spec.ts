@@ -36,6 +36,7 @@ test('recovers from an invalid project path and offers a build for an empty prev
   page,
 }, testInfo) => {
   await page.goto('/')
+  await page.getByText('Open from a path').click()
   await page
     .getByRole('textbox', { name: 'Project path', exact: true })
     .fill(' ')

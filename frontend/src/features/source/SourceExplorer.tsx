@@ -125,6 +125,8 @@ function SlideStatusChip({ slide }: { slide: SlideSummary }) {
   const status = slide.type === 'interactive' ? 'ready' : slide.status
   const Icon = statusIcons[status]
   const label = slideStatusLabel(slide)
+  // Only a slide that needs attention gets an icon.
+  if (status === 'ready') return <span className="sr-only">{label}</span>
   return (
     <span className={`source-status source-status-${status}`} title={label}>
       <Icon size={12} aria-hidden="true" />

@@ -2,6 +2,16 @@
 
 ## Unreleased
 
+- Edit slide text without touching source: headings, paragraphs, bullets and
+  captions have fields beside the slide, with bold, italic, underline, size,
+  colour and alignment, for Beamer and Typst. Formulas, code and unrecognised
+  markup are left alone. Edits can be undone.
+- Renaming a slide also renames its matching heading.
+- Export every selected slide to PDF, and duplicate or move a whole selection
+  from the ribbon.
+- Simpler screens: the home page needs only a title to start, slide thumbnails
+  are larger, the assistant takes the inspector's place instead of squeezing the
+  slide, and build details stay out of the way until source is shown.
 - Add optional deck-wide slide numbers (position, start number, unnumbered title
   slide), shown in the preview, slide show and exported PDF. They can also be
   switched on and off from the command palette.

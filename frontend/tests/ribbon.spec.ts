@@ -154,6 +154,7 @@ test('an interactive slide is shown as live and offers no build', async ({
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('tab', { name: 'Insert' }).click()
   await button(page, 'Interactive').click()
   const dialog = page.getByRole('dialog')
   await dialog.getByRole('textbox').fill('Coil explorer')
@@ -161,6 +162,7 @@ test('an interactive slide is shown as live and offers no build', async ({
   const row = page.getByRole('button', { name: /slide Coil explorer/ })
   await expect(row).toContainText('Live')
   await expect(page.locator('.studio-preview')).toContainText('needs no build')
+  await page.getByRole('tab', { name: 'Home' }).click()
   await expect(button(page, 'Build slide')).toHaveCount(1)
   await expect(button(page, 'Build slide')).toBeDisabled()
   await row.click({ button: 'right' })

@@ -1,5 +1,5 @@
-/** Details and actions for the selected slide in the simple editor. */
-import { useState } from 'react'
+/** Details and text of the selected slide in the simple editor. */
+import { useState, type ReactNode } from 'react'
 import type { SlideDepth, SlideSummary } from '../../api'
 import { Button } from '../../ui'
 
@@ -12,14 +12,11 @@ const DEPTHS: Record<SlideDepth, string> = {
 export interface SlideInspectorProps {
   slide: SlideSummary | undefined
   selectedCount: number
-  canMoveUp: boolean
-  canMoveDown: boolean
   onUpdate: (patch: { title?: string; depth?: SlideDepth }) => void
   onChangeLayout: () => void
-  onDuplicate: () => void
-  onDelete: () => void
-  onMove: (delta: -1 | 1) => void
   onEditSource: () => void
+  /** Editable text of a single text slide. */
+  children?: ReactNode
 }
 
 function TitleField({
@@ -53,14 +50,10 @@ function TitleField({
 export function SlideInspector({
   slide,
   selectedCount,
-  canMoveUp,
-  canMoveDown,
   onUpdate,
   onChangeLayout,
-  onDuplicate,
-  onDelete,
-  onMove,
   onEditSource,
+  children,
 }: SlideInspectorProps) {
   const many = selectedCount > 1
   return (
@@ -91,21 +84,17 @@ export function SlideInspector({
                     </option>
                   ))}
                 </select>
+                <small>
+                  Deep dives and appendix slides can be left out of a PDF.
+                </small>
               </label>
             </>
           )}
+          {!many && slide.type === 'text' && children}
           <div className="studio-inspector-actions">
             {slide.type === 'text' && (
               <Button onClick={onChangeLayout}>Change layout…</Button>
             )}
-            <Button onClick={onDuplicate}>Duplicate</Button>
-            <Button disabled={!canMoveUp} onClick={() => onMove(-1)}>
-              Move earlier
-            </Button>
-            <Button disabled={!canMoveDown} onClick={() => onMove(1)}>
-              Move later
-            </Button>
-            <Button onClick={onDelete}>Delete…</Button>
             {!many && <Button onClick={onEditSource}>Edit source</Button>}
           </div>
         </>

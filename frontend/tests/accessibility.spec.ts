@@ -89,7 +89,7 @@ for (const scheme of ['dark', 'light'] as const) {
       page,
     }) => {
       await page.goto('/workspace')
-      await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+      await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
       const slide = page.getByRole('button', { name: /slide Magnetic Flux/ })
       await expect(slide).toBeVisible()
       await expect(

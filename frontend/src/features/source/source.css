@@ -174,7 +174,7 @@ li[data-active='true'] .source-slide-index {
   position: relative;
   display: grid;
   width: 100%;
-  max-width: 120px;
+  max-width: 260px;
   aspect-ratio: 16 / 9;
   place-items: center;
   overflow: hidden;

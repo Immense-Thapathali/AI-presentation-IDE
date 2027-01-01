@@ -37,6 +37,7 @@ export function StatusBar({
   onShowProblems,
   job,
   onShowJobs,
+  simple,
   path,
   engine,
   notesOpen,
@@ -61,6 +62,8 @@ export function StatusBar({
   /** The running job, else the most recent one. */
   job: Job | null
   onShowJobs: () => void
+  /** Leaves out the path, the engine and finished jobs. */
+  simple: boolean
   path: string
   engine: ReactNode
   notesOpen: boolean
@@ -110,7 +113,7 @@ export function StatusBar({
         <span className="status-dot" aria-hidden="true" />
         {building ? 'Building' : slide ? slideStatusLabel(slide) : 'Idle'}
       </span>
-      {job && (
+      {job && (!simple || isActiveJob(job) || job.status === 'failed') && (
         <button
           type="button"
           className="status-button status-job"
@@ -135,11 +138,13 @@ export function StatusBar({
           {problems} {problems === 1 ? 'problem' : 'problems'}
         </button>
       )}
-      <span className="status-segment status-path" title={path}>
-        {path}
-      </span>
+      {!simple && (
+        <span className="status-segment status-path" title={path}>
+          {path}
+        </span>
+      )}
       <span className="status-spacer" />
-      {engine}
+      {!simple && engine}
       <button
         type="button"
         className="status-button status-shortcuts"

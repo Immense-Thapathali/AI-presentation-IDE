@@ -51,8 +51,21 @@ describe('Welcome', () => {
       apiMode === 'mock' ? './demo-lecture' : './fixtures/demo-lecture',
     )
     expect(screen.getByText('No recent projects')).toBeInTheDocument()
-    expect(screen.getByLabelText('New project path')).toHaveValue(
-      './new-lecture',
+  })
+
+  it('creates a project from its title alone', async () => {
+    const createProject = vi
+      .spyOn(api, 'createProject')
+      .mockRejectedValue(new ApiClientError('VALIDATION_ERROR', 'stop'))
+    render(<Welcome />)
+    fireEvent.change(screen.getByLabelText('Title'), {
+      target: { value: ' Théorie: waves & fields! ' },
+    })
+    fireEvent.click(screen.getByRole('button', { name: 'Create project' }))
+    await waitFor(() =>
+      expect(createProject).toHaveBeenCalledWith(
+        expect.objectContaining({ path: './théorie-waves-fields' }),
+      ),
     )
   })
 

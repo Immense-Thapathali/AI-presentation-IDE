@@ -45,11 +45,14 @@ const maxwellDemoPath =
 const projectName = (path: string) =>
   path.split(/[\\/]/).filter(Boolean).pop() ?? path
 
-const focusField = (id: string) => {
-  const input = document.getElementById(id) as HTMLInputElement | null
-  input?.focus()
-  input?.select()
-}
+/** Folder for a new project, from its title. */
+const pathFor = (title: string) =>
+  `./${
+    title
+      .toLowerCase()
+      .replace(/[^\p{L}\p{N}]+/gu, '-')
+      .replace(/^-|-$/g, '') || 'presentation'
+  }`
 
 export function Welcome() {
   const { loading, error, load, createProject, clearError } =
@@ -58,10 +61,12 @@ export function Welcome() {
   const { settings } = useSettings()
   const dark = resolveTheme(settings.theme) === 'graphite'
   const [openPath, setOpenPath] = useState(demoPath)
-  const [createPath, setCreatePath] = useState('./new-lecture')
-  const [title, setTitle] = useState('My STEM Lecture')
+  const [createPath, setCreatePath] = useState('')
+  const [title, setTitle] = useState('My presentation')
   const [engine, setEngine] = useState<DeckEngine>('beamer')
   const [latexCompiler, setLatexCompiler] = useState<LatexCompiler>('pdflatex')
+  const [moreOptions, setMoreOptions] = useState(false)
+  const targetPath = createPath.trim() || pathFor(title)
   const [recent, setRecent] = useState(recentProjects)
   const [createCollision, setCreateCollision] = useState(false)
   const remember = (path: string) => {
@@ -82,14 +87,15 @@ export function Welcome() {
   const create = async () => {
     if (!(await confirmLeave())) return
     setCreateCollision(false)
-    await createProject(createPath, title, engine, latexCompiler)
+    await createProject(targetPath, title, engine, latexCompiler)
     const createError = useWorkspaceStore.getState().error
     if (createError?.startsWith('INVALID_PROJECT:')) {
       setCreateCollision(true)
+      setMoreOptions(true)
       return
     }
     if (!createError) {
-      remember(createPath)
+      remember(targetPath)
       navigate('/workspace')
     }
   }
@@ -102,9 +108,7 @@ export function Welcome() {
           <span>Kernova Slides</span>
         </div>
         <div className="welcome-brand-end">
-          <Badge tone={apiMode === 'mock' ? 'warning' : 'muted'}>
-            {apiMode === 'mock' ? 'Mock mode' : 'Live API'}
-          </Badge>
+          {apiMode === 'mock' && <Badge tone="warning">Mock mode</Badge>}
           <IconButton
             label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
             onClick={() =>
@@ -122,61 +126,13 @@ export function Welcome() {
       <main className="welcome-main">
         <div className="welcome-start">
           <div className="welcome-copy">
-            <h1>
-              Open your lecture.
-              <span>Build the output.</span>
-            </h1>
+            <h1>Your presentations</h1>
             <p>
-              Write slides in LaTeX or Typst with Manim, preview the real output
-              and present, all from a local project.{' '}
+              Make slides with real equations, figures and animations.{' '}
               {apiMode === 'mock'
-                ? 'Mock mode uses in-memory project data. No backend or rendering tool is connected.'
-                : 'Open a project on the connected Kernova Slides backend.'}
+                ? 'Mock mode keeps projects in memory and builds placeholders.'
+                : 'Everything stays on your computer.'}
             </p>
-            <div className="welcome-actions">
-              <Button
-                tone="primary"
-                size="large"
-                disabled={loading || !!documentBusy}
-                onClick={() => void enter(demoPath)}
-              >
-                <Presentation aria-hidden="true" size={16} />
-                Open demo project
-              </Button>
-              <Button size="large" onClick={() => focusField('title')}>
-                <Plus aria-hidden="true" size={16} />
-                New project
-              </Button>
-              {apiMode === 'live' && window.paperOSDocuments && (
-                <Button
-                  size="large"
-                  disabled={loading || !!documentBusy}
-                  onClick={() => void openDocument()}
-                >
-                  <FolderOpen aria-hidden="true" size={16} />
-                  Open .pos
-                </Button>
-              )}
-              <Button
-                size="large"
-                tone="ghost"
-                onClick={() => focusField('project-path')}
-              >
-                <FolderOpen aria-hidden="true" size={16} />
-                {apiMode === 'live' ? 'Open local path' : 'Open folder path'}
-              </Button>
-              {maxwellDemoPath && (
-                <Button
-                  size="large"
-                  tone="ghost"
-                  disabled={loading || !!documentBusy}
-                  onClick={() => void enter(maxwellDemoPath)}
-                >
-                  <Atom aria-hidden="true" size={16} />
-                  Open Maxwell demo
-                </Button>
-              )}
-            </div>
           </div>
           {documentError && (
             <div className="error-banner" role="alert">
@@ -190,11 +146,11 @@ export function Welcome() {
             <div className="error-banner" role="alert">
               {createCollision ? (
                 <>
-                  This directory already contains project data, so nothing was
-                  overwritten. Change the path below to try again, or{' '}
+                  A project already exists at {targetPath}, so nothing was
+                  overwritten. Change the project path to try again, or{' '}
                   <Button
                     disabled={loading || !!documentBusy}
-                    onClick={() => void enter(createPath)}
+                    onClick={() => void enter(targetPath)}
                   >
                     Open existing project
                   </Button>
@@ -244,49 +200,64 @@ export function Welcome() {
                 detail="Projects appear here after you open or create one."
               />
             )}
+            <div className="welcome-actions">
+              {apiMode === 'live' && window.paperOSDocuments && (
+                <Button
+                  disabled={loading || !!documentBusy}
+                  onClick={() => void openDocument()}
+                >
+                  <FolderOpen aria-hidden="true" size={16} />
+                  Open .pos
+                </Button>
+              )}
+              <Button
+                disabled={loading || !!documentBusy}
+                onClick={() => void enter(demoPath)}
+              >
+                <Presentation aria-hidden="true" size={16} />
+                Open demo project
+              </Button>
+              {maxwellDemoPath && (
+                <Button
+                  disabled={loading || !!documentBusy}
+                  onClick={() => void enter(maxwellDemoPath)}
+                >
+                  <Atom aria-hidden="true" size={16} />
+                  Open Maxwell demo
+                </Button>
+              )}
+            </div>
+            <details className="welcome-more">
+              <summary>Open from a path</summary>
+              <form
+                className="welcome-inline-form"
+                onSubmit={(event) => {
+                  event.preventDefault()
+                  void enter(openPath)
+                }}
+              >
+                <Field
+                  label="Project path"
+                  value={openPath}
+                  onChange={(event) => setOpenPath(event.target.value)}
+                  required
+                />
+                <Button type="submit" disabled={loading || !!documentBusy}>
+                  {loading ? <Spinner /> : 'Open project'}
+                </Button>
+              </form>
+            </details>
           </section>
         </div>
         <div className="welcome-forms">
-          <section className="welcome-card" aria-labelledby="open-heading">
-            <header>
-              <span className="welcome-card-icon">
-                <FolderOpen size={17} aria-hidden="true" />
-              </span>
-              <div>
-                <h2 id="open-heading">Open a project</h2>
-                <p>
-                  {apiMode === 'live'
-                    ? 'A project folder or .pos file on the connected backend.'
-                    : 'A local path. Files stay on your machine.'}
-                </p>
-              </div>
-            </header>
-            <form
-              className="welcome-inline-form"
-              onSubmit={(event) => {
-                event.preventDefault()
-                void enter(openPath)
-              }}
-            >
-              <Field
-                label="Project path"
-                value={openPath}
-                onChange={(event) => setOpenPath(event.target.value)}
-                required
-              />
-              <Button type="submit" disabled={loading || !!documentBusy}>
-                {loading ? <Spinner /> : 'Open project'}
-              </Button>
-            </form>
-          </section>
           <section className="welcome-card" aria-labelledby="create-heading">
             <header>
               <span className="welcome-card-icon">
                 <Plus size={17} aria-hidden="true" />
               </span>
               <div>
-                <h2 id="create-heading">Create a project</h2>
-                <p>Start from the default Slide template.</p>
+                <h2 id="create-heading">New presentation</h2>
+                <p>Give it a title and start adding slides.</p>
               </div>
             </header>
             <form
@@ -301,65 +272,77 @@ export function Welcome() {
                 onChange={(event) => setTitle(event.target.value)}
                 required
               />
-              <Field
-                label="New project path"
-                value={createPath}
-                onChange={(event) => {
-                  setCreatePath(event.target.value)
-                  if (createCollision) {
-                    setCreateCollision(false)
-                    clearError()
-                  }
-                }}
-                required
-              />
-              <div className="field">
-                <label htmlFor="engine">Slide engine</label>
-                <select
-                  id="engine"
-                  aria-describedby="engine-hint"
-                  value={engine}
-                  onChange={(event) =>
-                    setEngine(event.target.value as DeckEngine)
-                  }
-                >
-                  {Object.entries(ENGINES).map(([value, { optionLabel }]) => (
-                    <option key={value} value={value}>
-                      {optionLabel}
-                    </option>
-                  ))}
-                </select>
-                <small id="engine-hint">
-                  Cannot be changed after the project is created.
-                </small>
-              </div>
-              {engine === 'beamer' && (
-                <div className="field">
-                  <label htmlFor="latex-compiler">LaTeX compiler</label>
-                  <select
-                    id="latex-compiler"
-                    aria-describedby="latex-compiler-hint"
-                    value={latexCompiler}
-                    onChange={(event) =>
-                      setLatexCompiler(event.target.value as LatexCompiler)
-                    }
-                  >
-                    {Object.entries(LATEX_COMPILERS).map(
-                      ([value, { label }]) => (
-                        <option key={value} value={value}>
-                          {label}
-                        </option>
-                      ),
-                    )}
-                  </select>
-                  <small id="latex-compiler-hint">
-                    {LATEX_COMPILERS[latexCompiler].description}
-                  </small>
-                </div>
-              )}
-              <Button type="submit" disabled={loading || !!documentBusy}>
+              <Button
+                tone="primary"
+                size="large"
+                type="submit"
+                disabled={loading || !!documentBusy}
+              >
                 Create project
               </Button>
+              <details
+                className="welcome-more"
+                open={moreOptions}
+                onToggle={(event) => setMoreOptions(event.currentTarget.open)}
+              >
+                <summary>More options</summary>
+                <Field
+                  label="New project path"
+                  value={createPath}
+                  placeholder={pathFor(title)}
+                  onChange={(event) => {
+                    setCreatePath(event.target.value)
+                    if (createCollision) {
+                      setCreateCollision(false)
+                      clearError()
+                    }
+                  }}
+                />
+                <div className="field">
+                  <label htmlFor="engine">Slide engine</label>
+                  <select
+                    id="engine"
+                    aria-describedby="engine-hint"
+                    value={engine}
+                    onChange={(event) =>
+                      setEngine(event.target.value as DeckEngine)
+                    }
+                  >
+                    {Object.entries(ENGINES).map(([value, { optionLabel }]) => (
+                      <option key={value} value={value}>
+                        {optionLabel}
+                      </option>
+                    ))}
+                  </select>
+                  <small id="engine-hint">
+                    Cannot be changed after the project is created.
+                  </small>
+                </div>
+                {engine === 'beamer' && (
+                  <div className="field">
+                    <label htmlFor="latex-compiler">LaTeX compiler</label>
+                    <select
+                      id="latex-compiler"
+                      aria-describedby="latex-compiler-hint"
+                      value={latexCompiler}
+                      onChange={(event) =>
+                        setLatexCompiler(event.target.value as LatexCompiler)
+                      }
+                    >
+                      {Object.entries(LATEX_COMPILERS).map(
+                        ([value, { label }]) => (
+                          <option key={value} value={value}>
+                            {label}
+                          </option>
+                        ),
+                      )}
+                    </select>
+                    <small id="latex-compiler-hint">
+                      {LATEX_COMPILERS[latexCompiler].description}
+                    </small>
+                  </div>
+                )}
+              </details>
             </form>
           </section>
         </div>

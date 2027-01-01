@@ -5,7 +5,7 @@ test('fixes a diagnostic with the mock AI: consent, diff, accept and undo', asyn
 }) => {
   await page.setViewportSize({ width: 1280, height: 800 })
   await page.goto('/workspace')
-  await expect(page.getByText('MOCK API · NO REAL RENDER')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
   await page.getByRole('button', { name: /Magnetic Flux/ }).click()
 
   const editor = page.locator('.cm-content')

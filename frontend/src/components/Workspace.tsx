@@ -89,7 +89,8 @@ import {
 import {
   SourceExplorer,
   isDirty,
-  movedOrder,
+  movedTogether,
+  primaryFile,
   useSourceWorkspace,
 } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
@@ -103,6 +104,8 @@ import {
   useSelection,
 } from '../features/source/selection'
 import { SlideInspector } from '../features/source/SlideInspector'
+import { SlideTextPanel } from '../features/source/SlideTextPanel'
+import { flushTextEdits } from '../features/source/textEdits'
 import { useSlideHistory } from '../features/source/slideHistory'
 import { shortcutFor } from '../features/keyboard/bindings'
 import { useCommands } from '../features/keyboard/manager'
@@ -404,6 +407,8 @@ export function Workspace() {
   const aiOpen = useAiStore((s) => s.open)
   const toggleAi = () =>
     aiOpen ? useAiStore.getState().close() : useAiStore.getState().show()
+  // The assistant takes the place of the inspector, not more of the slide.
+  const inspectorShown = view === 'preview' && inspectorOpen && !aiOpen
   const [dialog, setDialog] = useState<CommandDialog>(null)
   const [snippetOpen, setSnippetOpen] = useState(false)
   const [preflight, setPreflight] = useState<{ startId: string | null } | null>(
@@ -472,6 +477,14 @@ export function Workspace() {
       : [],
     jobs,
   )
+  const textPath =
+    inspectorShown && selected?.type === 'text' ? primaryFile(selected) : null
+  const textBuffer = textPath ? source.buffers[textPath] : undefined
+  const { openFile } = source
+  useEffect(() => {
+    if (textPath && !loading && !textBuffer)
+      void openFile({ path: textPath }, { transient: true })
+  }, [loading, openFile, textBuffer, textPath])
   const output = selected ? (outputs.get(selected.id) ?? null) : null
   const pdfOutput =
     output && output !== 'unavailable' && output.type === 'text' ? output : null
@@ -540,13 +553,17 @@ export function Workspace() {
         return
       }
       actionPending.current = true
-      void run(async () => {
-        await flushNotes()
-        if (id) return api.buildSlide(id)
-        if (confirmed || (await confirmHeavyBuild())) return api.buildAll()
-      }).finally(() => {
-        actionPending.current = false
-      })
+      void flushTextEdits()
+        .then(() =>
+          run(async () => {
+            await flushNotes()
+            if (id) return api.buildSlide(id)
+            if (confirmed || (await confirmHeavyBuild())) return api.buildAll()
+          }),
+        )
+        .finally(() => {
+          actionPending.current = false
+        })
     },
     [buildUnavailable, busy, dirty, project, run],
   )
@@ -660,10 +677,12 @@ export function Workspace() {
   }
 
   function toggleInspector() {
-    // The inspector belongs to the slide view.
-    if (view !== 'preview')
+    if (inspectorShown) settingsStore.update({ inspectorOpen: false })
+    else {
+      // The inspector belongs to the slide view.
+      useAiStore.getState().close()
       settingsStore.update({ view: 'preview', inspectorOpen: true })
-    else settingsStore.update({ inspectorOpen: !inspectorOpen })
+    }
   }
 
   function setVideoAutoplay(videoAutoplay: boolean) {
@@ -788,7 +807,10 @@ export function Workspace() {
     project?.slides.findIndex((slide) => slide.id === selectedId) ?? -1
   const slideCount = project?.slides.length ?? 0
   const canMove = (delta: -1 | 1) =>
-    !!project && !!selected && movedOrder(project, selected.id, delta) !== null
+    !!project &&
+    !!selected &&
+    movedTogether(project, selectedSlides(selectionIds, selectedId), delta) !==
+      null
   const slideVisible = view !== 'code'
   const explorer = (
     <SourceExplorer
@@ -821,7 +843,9 @@ export function Workspace() {
   const save = () =>
     apiMode === 'live'
       ? saveDocument()
-      : void Promise.all([source.saveAll(), flushNotes()])
+      : void flushTextEdits().then(() =>
+          Promise.all([source.saveAll(), flushNotes()]),
+        )
   const saveState = document?.dirty || unsaved ? 'Unsaved changes' : 'Saved'
   const extras: WorkspaceCommand[] = [
     {
@@ -900,7 +924,7 @@ export function Workspace() {
       group: 'Source',
       disabled: !canMove(-1),
       run: () => {
-        if (selectedId) void source.moveSlide(selectedId, -1)
+        if (selectedId) void source.moveSlides(selectedSlides(), -1)
       },
     },
     {
@@ -909,7 +933,7 @@ export function Workspace() {
       group: 'Source',
       disabled: !canMove(1),
       run: () => {
-        if (selectedId) void source.moveSlide(selectedId, 1)
+        if (selectedId) void source.moveSlides(selectedSlides(), 1)
       },
     },
     {
@@ -963,10 +987,7 @@ export function Workspace() {
     },
     {
       id: 'toggle-inspector',
-      title:
-        view === 'preview' && inspectorOpen
-          ? 'Hide slide properties'
-          : 'Show slide properties',
+      title: inspectorShown ? 'Hide slide properties' : 'Show slide properties',
       keywords: ['inspector'],
       group: 'View',
       run: toggleInspector,
@@ -1321,14 +1342,16 @@ export function Workspace() {
         disabled={cannotEdit}
         onClick={() => setCreating('video')}
       />
-      <RibbonButton
-        size={size}
-        icon={MousePointerClick}
-        label="Interactive"
-        tip="New interactive slide"
-        disabled={cannotEdit}
-        onClick={() => setCreating('interactive')}
-      />
+      {size === 'large' && (
+        <RibbonButton
+          size={size}
+          icon={MousePointerClick}
+          label="Interactive"
+          tip="New interactive slide"
+          disabled={cannotEdit}
+          onClick={() => setCreating('interactive')}
+        />
+      )}
       <RibbonButton
         size={size}
         icon={Rows3}
@@ -1436,7 +1459,7 @@ export function Workspace() {
                 tip="Duplicate the selected slide"
                 disabled={!selected}
                 onClick={() =>
-                  selected && void source.duplicateSlide(selected.id)
+                  selected && void source.duplicateSlides(selectedSlides())
                 }
               />
               <RibbonButton
@@ -1456,7 +1479,7 @@ export function Workspace() {
                 tip="Move the selected slide up (Alt+↑)"
                 disabled={!canMove(-1)}
                 onClick={() =>
-                  selected && void source.moveSlide(selected.id, -1)
+                  selected && void source.moveSlides(selectedSlides(), -1)
                 }
               />
               <RibbonButton
@@ -1466,7 +1489,7 @@ export function Workspace() {
                 tip="Move the selected slide down (Alt+↓)"
                 disabled={!canMove(1)}
                 onClick={() =>
-                  selected && void source.moveSlide(selected.id, 1)
+                  selected && void source.moveSlides(selectedSlides(), 1)
                 }
               />
             </RibbonStack>
@@ -1484,13 +1507,15 @@ export function Workspace() {
               ) : (
                 insertSource('small')
               )}
-              <RibbonButton
-                icon={TextSearch}
-                label="Search files"
-                tip={`Search every project file (${modKey}+Shift+F)`}
-                disabled={cannotEdit}
-                onClick={() => setDialog('project-search')}
-              />
+              {view !== 'preview' && (
+                <RibbonButton
+                  icon={TextSearch}
+                  label="Search files"
+                  tip={`Search every project file (${modKey}+Shift+F)`}
+                  disabled={cannotEdit}
+                  onClick={() => setDialog('project-search')}
+                />
+              )}
             </RibbonStack>
           </RibbonGroup>
           {view !== 'preview' && (
@@ -1683,7 +1708,7 @@ export function Workspace() {
               label="Properties"
               name="Slide properties"
               tip="Show or hide slide properties"
-              aria-pressed={view === 'preview' && inspectorOpen}
+              aria-pressed={inspectorShown}
               onClick={toggleInspector}
             />
             <RibbonButton
@@ -1795,17 +1820,17 @@ export function Workspace() {
                 ? saveState
                 : 'Kernova Slides'}
           </small>
-          <span className="api-mode" role="status">
-            <Badge tone={mock ? 'warning' : 'muted'}>
-              {apiMode === 'mock'
-                ? 'Mock API · no real render'
-                : health?.builderMode === 'mock'
-                  ? 'Live API · mock builder'
-                  : health
-                    ? 'Live API'
-                    : 'Checking API'}
-            </Badge>
-          </span>
+          {mock && (
+            <span
+              className="api-mode"
+              role="status"
+              title="Slides and exports are placeholders. No real document is built."
+            >
+              <Badge tone="warning">
+                {apiMode === 'mock' ? 'Mock mode' : 'Mock builds'}
+              </Badge>
+            </span>
+          )}
         </div>
         <nav aria-label="Workspace controls" className="studio-actions">
           <div className="quick-access" role="group" aria-label="Quick access">
@@ -2003,28 +2028,41 @@ export function Workspace() {
                   right={
                     view === 'split' ? (
                       editor
-                    ) : view === 'preview' && inspectorOpen ? (
+                    ) : inspectorShown ? (
                       <SlideInspector
                         slide={selected}
                         selectedCount={
                           selectedSlides(selectionIds, selectedId).length
                         }
-                        canMoveUp={canMove(-1)}
-                        canMoveDown={canMove(1)}
                         onUpdate={(patch) => {
                           if (selectedId)
                             void source.updateSlide(selectedId, patch)
                         }}
                         onChangeLayout={() => setChangingLayout(true)}
-                        onDuplicate={() =>
-                          void source.duplicateSlides(selectedSlides())
-                        }
-                        onDelete={() => setDeleting(selected ?? null)}
-                        onMove={(delta) =>
-                          void source.moveSlides(selectedSlides(), delta)
-                        }
                         onEditSource={() => setView('split')}
-                      />
+                      >
+                        {selected && textBuffer?.error ? (
+                          <p role="alert">{textBuffer.error}</p>
+                        ) : (
+                          selected && (
+                            <SlideTextPanel
+                              key={selected.id}
+                              engine={engine}
+                              source={
+                                textBuffer?.loading
+                                  ? undefined
+                                  : textBuffer?.content
+                              }
+                              title={selected.title}
+                              onRewrite={(rewrite) =>
+                                source.editSlideText(selected.id, rewrite)
+                              }
+                              onEditSource={() => setView('split')}
+                              onError={setNotice}
+                            />
+                          )
+                        )}
+                      </SlideInspector>
                     ) : undefined
                   }
                 />
@@ -2091,6 +2129,7 @@ export function Workspace() {
         onShowProblems={() => showConsole('problems')}
         job={runningJob ?? jobs[0] ?? null}
         onShowJobs={() => showConsole('jobs')}
+        simple={view === 'preview'}
         path={loadedPath ?? (project ? 'Open project' : 'No project')}
         engine={
           project && (
@@ -2125,7 +2164,7 @@ export function Workspace() {
               : undefined,
           duplicateSlide: selectedId
             ? () => {
-                void source.duplicateSlide(selectedId)
+                void source.duplicateSlides(selectedSlides())
               }
             : undefined,
           newSlide: project ? () => setCreating('text') : undefined,
@@ -2247,9 +2286,9 @@ export function Workspace() {
           onClose={() => setPreflight(null)}
           onStart={() => {
             // The show reads notes from disk.
-            if (notesPending)
-              void flushNotes().finally(() => navigate('/present'))
-            else navigate('/present')
+            void Promise.all([flushNotes(), flushTextEdits()]).finally(() =>
+              navigate('/present'),
+            )
           }}
         />
       )}
