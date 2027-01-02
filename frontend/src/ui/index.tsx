@@ -448,9 +448,9 @@ function savedLayoutOr(fallback: Layout, saved: Layout | undefined): Layout {
   return Math.abs(total - 100) < 1 ? saved : fallback
 }
 
-const twoPanes: Layout = { slides: 14, main: 86 }
+const twoPanes: Layout = { slides: 13, main: 87 }
 const threePanes: Layout = { slides: 14, main: 50, side: 36 }
-const inspectorPanes: Layout = { slides: 16, main: 64, side: 20 }
+const inspectorPanes: Layout = { slides: 13, main: 66, side: 21 }
 
 function defaultPanes(left: boolean, right: boolean, inspector: boolean) {
   const panes = !right ? twoPanes : inspector ? inspectorPanes : threePanes
@@ -495,7 +495,7 @@ export function SplitPane({
     >
       {left !== undefined && (
         <>
-          <Panel id="slides" minSize={200} className="resizable-panel">
+          <Panel id="slides" minSize={168} className="resizable-panel">
             {left}
           </Panel>
           <Separator

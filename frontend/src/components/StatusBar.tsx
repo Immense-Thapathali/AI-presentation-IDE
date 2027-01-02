@@ -2,13 +2,11 @@ import type { ReactNode } from 'react'
 import {
   LoaderCircle,
   Minus,
-  Play,
   Plus,
   StickyNote,
   TriangleAlert,
 } from 'lucide-react'
 import type { Job, SlideSummary } from '../api'
-import { Kbd } from '../ui'
 import type { ViewPreset } from '../features/commands/types'
 import {
   isActiveJob,
@@ -38,19 +36,15 @@ export function StatusBar({
   job,
   onShowJobs,
   simple,
-  path,
   engine,
   notesOpen,
   notesDisabled,
   onToggleNotes,
   view,
   onViewChange,
-  canPresent,
-  onPresent,
   zoom,
   zoomDisabled,
   onZoomChange,
-  onShowShortcuts,
 }: {
   /** 1-based; 0 when nothing is selected. */
   slideNumber: number
@@ -62,21 +56,17 @@ export function StatusBar({
   /** The running job, else the most recent one. */
   job: Job | null
   onShowJobs: () => void
-  /** Leaves out the path, the engine and finished jobs. */
+  /** Leaves out the engine and finished jobs. */
   simple: boolean
-  path: string
   engine: ReactNode
   notesOpen: boolean
   notesDisabled: boolean
   onToggleNotes: () => void
   view: ViewPreset
   onViewChange: (view: ViewPreset) => void
-  canPresent: boolean
-  onPresent: () => void
   zoom: number
   zoomDisabled: boolean
   onZoomChange: (zoom: number) => void
-  onShowShortcuts: () => void
 }) {
   const percent = Math.round(zoom * 100)
   const slideState =
@@ -138,20 +128,8 @@ export function StatusBar({
           {problems} {problems === 1 ? 'problem' : 'problems'}
         </button>
       )}
-      {!simple && (
-        <span className="status-segment status-path" title={path}>
-          {path}
-        </span>
-      )}
       <span className="status-spacer" />
       {!simple && engine}
-      <button
-        type="button"
-        className="status-button status-shortcuts"
-        onClick={onShowShortcuts}
-      >
-        <Kbd>?</Kbd> <span>Shortcuts</span>
-      </button>
       <button
         type="button"
         className="status-button"
@@ -165,16 +143,6 @@ export function StatusBar({
       </button>
       <div className="status-views">
         <ViewSwitch value={view} onChange={onViewChange} />
-        <button
-          type="button"
-          className="status-button status-icon"
-          aria-label="Start slide show from current slide"
-          title="From current slide (Shift+F5)"
-          disabled={!canPresent}
-          onClick={onPresent}
-        >
-          <Play size={14} aria-hidden="true" />
-        </button>
       </div>
       <div
         className="status-zoom"

@@ -64,7 +64,8 @@ test('changes view from the palette and restores settings after reload', async (
   page,
 }, testInfo) => {
   await page.goto('/workspace')
-  const launcher = page.getByRole('button', { name: 'Command palette' })
+  await page.getByRole('tab', { name: 'Help', exact: true }).click()
+  const launcher = page.getByRole('button', { name: 'Search commands' })
   await launcher.click()
   const search = page.getByRole('combobox', { name: 'Search commands' })
   await expect(search).toBeFocused()
@@ -75,8 +76,7 @@ test('changes view from the palette and restores settings after reload', async (
   await expect(page.locator('.studio-preview')).toHaveCount(0)
   await expect(launcher).toBeFocused()
 
-  const settings = page.getByRole('button', { name: 'Settings', exact: true })
-  await settings.click()
+  await page.keyboard.press('ControlOrMeta+,')
   const dialog = page.getByRole('dialog', { name: 'Settings' })
   await dialog.getByRole('combobox', { name: 'Theme' }).selectOption('paper')
   await dialog.getByLabel('Editor font size').fill('18')
@@ -84,7 +84,7 @@ test('changes view from the palette and restores settings after reload', async (
     await page.screenshot({ path: testInfo.outputPath('f7-settings.png') })
   }
   await dialog.getByLabel('Editor font size').press('Escape')
-  await expect(settings).toBeFocused()
+  await expect(launcher).toBeFocused()
   await page.reload()
   await expect(view).toBeChecked()
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'paper')
@@ -111,7 +111,8 @@ test('hides, reopens and resizes the console, remembering it across reloads', as
     .poll(async () => (await consoleRegion.boundingBox())?.height)
     .toBeCloseTo(height, 0)
 
-  await page.getByRole('button', { name: '? Shortcuts' }).click()
+  await page.getByRole('tab', { name: 'Help', exact: true }).click()
+  await page.getByRole('button', { name: 'Keyboard shortcuts' }).click()
   await expect(
     page.getByRole('dialog', { name: 'Keyboard shortcuts' }),
   ).toBeVisible()
@@ -162,10 +163,11 @@ test('returns focus to the palette launcher after a slide dialog', async ({
   page,
 }) => {
   await page.goto('/workspace')
-  const launcher = page.getByRole('button', { name: 'Command palette' })
   await expect(
     page.getByRole('button', { name: 'New slide', exact: true }),
   ).toBeEnabled()
+  await page.getByRole('tab', { name: 'Help', exact: true }).click()
+  const launcher = page.getByRole('button', { name: 'Search commands' })
   await launcher.click()
   const search = page.getByRole('combobox', { name: 'Search commands' })
   await search.fill('new text slide')
@@ -182,7 +184,7 @@ test('shows presenter shortcuts and filters unavailable slides before presenting
   page,
 }, testInfo) => {
   await page.goto('/workspace')
-  await page.getByRole('button', { name: 'Command palette' }).focus()
+  await page.getByRole('button', { name: 'Present', exact: true }).focus()
   await page.keyboard.press('?')
   const help = page.getByRole('dialog', { name: 'Keyboard shortcuts' })
   await expect(

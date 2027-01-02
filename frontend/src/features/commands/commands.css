@@ -95,6 +95,13 @@
   color: var(--text-2);
   font-size: var(--font-size-sm);
 }
+.cmd-section {
+  margin: 0;
+  padding-bottom: var(--space-1);
+  border-bottom: 1px solid var(--border-hairline);
+  font-size: var(--font-size-md);
+  font-weight: 600;
+}
 .cmd-row {
   display: flex;
   align-items: center;

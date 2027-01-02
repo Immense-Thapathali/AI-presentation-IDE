@@ -92,7 +92,6 @@ test('renders built mock PDF and exposes keyboard-resizable panels at 1100px', a
   await page.setViewportSize({ width: 1100, height: 760 })
   await openWorkspace(page)
   await expect(page.locator('.studio-preview canvas')).toBeVisible()
-  await expect(page.getByText('Mock output', { exact: true })).toBeVisible()
   const separator = page.getByRole('separator', { name: 'Resize slides panel' })
   await separator.focus()
   const before = await separator.getAttribute('aria-valuenow')
@@ -114,15 +113,7 @@ test('keeps workspace actions and split navigation reachable at 850px', async ({
   await openWorkspace(page)
 
   const controls = page.getByRole('navigation', { name: 'Workspace controls' })
-  for (const name of [
-    'Build slide',
-    'Build all',
-    'Theme',
-    'Export',
-    'Settings',
-    'Command palette',
-    'Present',
-  ]) {
+  for (const name of ['Build slide', 'Build all', 'Export', 'Present']) {
     await expect(
       controls.getByRole('button', { name, exact: true }),
     ).toBeInViewport({ ratio: 1 })
@@ -273,7 +264,7 @@ test('Insert image opens the file picker and writes a root-relative Typst image 
   const editor = page.locator('.cm-content')
   await expect(editor).toHaveAttribute('aria-label', /slide\.typ/)
   await editor.press('Control+End')
-  await page.getByRole('button', { name: 'Command palette' }).click()
+  await page.keyboard.press('ControlOrMeta+k')
   await page
     .getByRole('combobox', { name: 'Search commands' })
     .fill('Insert image')
@@ -301,10 +292,12 @@ test('drops a video into the navigator and creates an imported video slide', asy
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('tab', { name: 'Insert', exact: true }).click()
   await page.getByRole('button', { name: 'Section', exact: true }).click()
   const sectionDialog = page.getByRole('dialog', { name: 'New section' })
   await sectionDialog.getByRole('textbox', { name: 'Title' }).fill('Clips')
   await sectionDialog.getByRole('button', { name: 'Create' }).click()
+  await page.getByRole('tab', { name: 'Home', exact: true }).click()
   const bytes = await readFile('src/assets/mock/mock-slide.mp4')
   await page.locator('.source-section').evaluate((element, data) => {
     const transfer = new DataTransfer()
@@ -324,7 +317,7 @@ test('drops a video into the navigator and creates an imported video slide', asy
   const imported = page.getByRole('button', { name: /slide Experiment/ })
   await expect(imported).toBeVisible()
   await expect(imported).toHaveAttribute('aria-current', 'true')
-  await expect(imported.getByLabel('Video slide')).toBeVisible()
+  await expect(imported.getByText('Video slide')).toBeVisible()
   await expect(imported.getByText('Ready')).toBeVisible()
   await expect(
     page
@@ -470,7 +463,7 @@ for (const engine of ['beamer', 'typst'] as const) {
     await page.keyboard.insertText('before after')
     await editor.press('Home')
     for (let i = 0; i < 'before'.length; i++) await editor.press('ArrowRight')
-    await page.getByRole('button', { name: 'Command palette' }).click()
+    await page.keyboard.press('ControlOrMeta+k')
     await page
       .getByRole('combobox', { name: 'Search commands' })
       .fill('snippet')
@@ -497,10 +490,12 @@ for (const engine of ['beamer', 'typst'] as const) {
     await page.getByRole('button', { name: 'Create project' }).click()
 
     const createSection = async (title: string) => {
+      await page.getByRole('tab', { name: 'Insert', exact: true }).click()
       await page.getByRole('button', { name: 'Section', exact: true }).click()
       const dialog = page.getByRole('dialog', { name: 'New section' })
       await dialog.getByRole('textbox', { name: 'Title' }).fill(title)
       await dialog.getByRole('button', { name: 'Create' }).click()
+      await page.getByRole('tab', { name: 'Home', exact: true }).click()
     }
     await createSection('Foundations')
     await createSection('Examples')
@@ -521,6 +516,7 @@ for (const engine of ['beamer', 'typst'] as const) {
       .getByRole('button', { name: new RegExp(`${engine} sections`) })
       .click()
 
+    await page.getByRole('tab', { name: 'Insert', exact: true }).click()
     await page.getByRole('button', { name: 'Video', exact: true }).click()
     const videoDialog = page.getByRole('dialog', { name: 'New video slide' })
     await videoDialog.getByRole('textbox', { name: 'Title' }).fill('Manim demo')

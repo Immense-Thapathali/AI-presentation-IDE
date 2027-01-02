@@ -30,6 +30,7 @@ export function SettingsDialog({
     <Dialog title="Settings" onClose={onClose}>
       <DialogHeader title="Settings" onClose={onClose} />
       <div className="cmd-body">
+        <h3 className="cmd-section">Appearance</h3>
         <label className="cmd-row">
           <span>Theme</span>
           <select
@@ -41,14 +42,15 @@ export function SettingsDialog({
             {THEMES.map((t) => (
               <option key={t} value={t}>
                 {t === 'system'
-                  ? 'System'
+                  ? 'Same as this computer'
                   : t === 'graphite'
-                    ? 'Graphite (dark)'
-                    : 'Paper (light)'}
+                    ? 'Dark'
+                    : 'Light'}
               </option>
             ))}
           </select>
         </label>
+        <h3 className="cmd-section">Editing</h3>
         <label className="cmd-row">
           <span>Editor font size</span>
           <input
@@ -68,6 +70,7 @@ export function SettingsDialog({
             onChange={(e) => update({ autosave: e.target.checked })}
           />
         </label>
+        <h3 className="cmd-section">Advanced</h3>
         <label className="cmd-row">
           <span>API base URL</span>
           <input

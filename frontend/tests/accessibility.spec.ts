@@ -249,7 +249,7 @@ for (const scheme of ['dark', 'light'] as const) {
           {
             name: 'slide index',
             fg: index.color,
-            bg: getComputedStyle(selected).backgroundColor,
+            bg: token('--bg-app'),
             min: 4.5,
           },
           {

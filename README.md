@@ -42,7 +42,7 @@ and text**, **Full image**, **Equation**, **Code**, **Figure with caption** or
 with a box that compiles without an image; replace it with a reference to an
 imported file in `assets/`.
 
-To add part of a layout to an existing source file, open the command palette
+To add part of a layout to an existing source file, open the command palette (Ctrl+K)
 and choose **Insert snippet**. Choose a snippet to insert at the cursor in the
 deck's language. In Beamer, place body snippets inside a frame.
 

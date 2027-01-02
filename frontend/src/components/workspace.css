@@ -12,10 +12,12 @@
 .studio-bar {
   display: grid;
   flex: 0 0 auto;
-  grid-template-columns: auto auto minmax(0, 1fr) auto minmax(max-content, 1fr);
+  grid-template-columns:
+    auto minmax(max-content, 1fr) minmax(0, auto)
+    minmax(max-content, 1fr);
   align-items: center;
-  border-bottom: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
+  border-bottom: 1px solid var(--border-hairline);
+  background: var(--bg-app);
 }
 .studio-bar > *,
 .studio-actions > * {
@@ -26,86 +28,53 @@
 }
 .studio-bar > .brand {
   grid-column: 1;
-  min-height: 44px;
-  padding: 0 var(--space-2) 0 var(--space-3);
+  min-height: 38px;
+  padding: 0 var(--space-1) 0 var(--space-3);
 }
 .studio-bar .brand-mark {
-  width: 24px;
-  height: 24px;
+  width: 20px;
+  height: 20px;
 }
 .quick-access {
   display: flex;
   grid-column: 2;
   align-items: center;
   gap: 2px;
-  padding: 0 var(--space-2);
-  border-left: 1px solid var(--border-hairline);
+  padding: 0 var(--space-1);
+}
+.quick-access .icon-button {
+  width: var(--control-height-sm);
+  height: var(--control-height-sm);
+  border-color: transparent;
+  background: transparent;
+}
+.quick-access .icon-button:hover:not(:disabled) {
+  background: var(--bg-hover);
 }
 .project-title {
-  display: grid;
+  display: flex;
   grid-column: 3;
-  grid-template-columns: minmax(0, auto) minmax(0, auto);
-  justify-content: start;
-  column-gap: var(--space-3);
-  align-items: center;
+  align-items: baseline;
+  gap: var(--space-2);
   min-width: 0;
-  padding: 0 var(--space-3) 0 var(--space-2);
-  line-height: 1.3;
-}
-.project-title strong,
-.project-title small {
-  grid-column: 1;
-  overflow: hidden;
-  text-overflow: ellipsis;
+  padding: 0 var(--space-2);
   white-space: nowrap;
 }
 .project-title strong {
+  overflow: hidden;
   font-size: var(--font-size-md);
   font-weight: 600;
+  text-overflow: ellipsis;
 }
 .project-title small {
+  flex: none;
   color: var(--text-3);
-  font-size: var(--font-size-xs);
+  font-size: var(--font-size-sm);
 }
 .api-mode {
-  display: inline-flex;
-  grid-column: 2;
-  grid-row: 1 / span 2;
-  min-width: 0;
-  overflow: hidden;
-  white-space: nowrap;
-}
-.palette-launcher {
-  display: inline-flex;
   grid-column: 4;
-  align-items: center;
-  gap: var(--space-2);
-  width: clamp(200px, 26vw, 380px);
-  height: var(--control-height);
-  padding: 0 var(--space-1) 0 var(--space-2);
-  border: 1px solid var(--border-strong);
-  border-radius: var(--radius-small);
-  background: var(--bg-editor);
-  color: var(--text-2);
-  font-size: var(--font-size-sm);
-  transition: border-color var(--motion-fast) var(--easing-standard);
-}
-.palette-launcher:hover {
-  border-color: var(--text-2);
-  color: var(--text-1);
-}
-.palette-launcher-label {
-  flex: 1;
-  text-align: left;
-  white-space: nowrap;
-}
-.topbar-utilities {
-  display: flex;
-  grid-column: 5;
-  align-items: center;
   justify-self: end;
-  gap: 2px;
-  padding: 0 var(--space-2);
+  padding-right: var(--space-3);
 }
 
 /* Ribbon */
@@ -130,10 +99,10 @@
 .ribbon-file,
 .ribbon-tabs [role='tab'] {
   position: relative;
-  height: 32px;
+  height: 30px;
   padding: 0 var(--space-3);
   border: 0;
-  border-radius: var(--radius-small) var(--radius-small) 0 0;
+  border-radius: var(--radius-small);
   background: transparent;
   color: var(--text-2);
   font-size: var(--font-size-md);
@@ -161,7 +130,7 @@
   bottom: 0;
   left: var(--space-3);
   height: 3px;
-  border-radius: 2px 2px 0 0;
+  border-radius: 2px;
   background: var(--accent);
   content: '';
 }
@@ -174,7 +143,6 @@
   align-self: center;
   gap: var(--space-2);
   margin-left: auto;
-  padding-bottom: 3px;
 }
 .ribbon-actions .icon-button {
   width: var(--control-height-sm);
@@ -185,27 +153,44 @@
   flex-wrap: wrap;
   align-items: stretch;
   gap: var(--space-1) 0;
+  margin: 5px var(--space-2) var(--space-2);
   padding: var(--space-1);
-  border-top: 1px solid var(--border-hairline);
+  border-radius: var(--radius-large);
   background: var(--bg-elevated);
+  box-shadow:
+    0 0 0 1px var(--border-hairline),
+    var(--shadow-sm);
 }
-/* One compact row: the slide preview gets the height. */
+.ribbon[data-collapsed] {
+  padding-bottom: var(--space-1);
+}
 .ribbon-group {
   display: flex;
+  flex-direction: column;
   align-items: center;
+  justify-content: space-between;
   padding: 0 var(--space-2);
 }
 .ribbon-group + .ribbon-group {
   border-left: 1px solid var(--border-hairline);
 }
-.ribbon-tiles,
-.ribbon-stack {
+.ribbon-tiles {
   display: flex;
+  flex: 1;
   align-items: center;
   gap: 2px;
 }
+/* Two small buttons share the height of a large one. */
+.ribbon-stack {
+  display: grid;
+  grid-auto-flow: column;
+  grid-template-rows: repeat(2, auto);
+  gap: 1px 2px;
+}
 .ribbon-group-label {
-  display: none;
+  color: var(--text-3);
+  font-size: var(--font-size-xs);
+  line-height: 15px;
 }
 .ribbon-stack .tooltip-wrap {
   display: grid;
@@ -220,11 +205,23 @@
 .ribbon-button:hover:not(:disabled) svg {
   color: var(--text-1);
 }
-.ribbon-button-large,
+.ribbon-button-large {
+  flex-direction: column;
+  gap: 3px;
+  min-width: 56px;
+  height: 52px;
+  padding: var(--space-1) 6px 2px;
+  font-size: var(--font-size-sm);
+  line-height: 16px;
+}
+.ribbon-button-large svg {
+  color: var(--accent);
+}
 .ribbon-button-small {
+  justify-content: flex-start;
   gap: 6px;
-  min-height: 28px;
-  height: 28px;
+  min-height: 25px;
+  height: 25px;
   padding: 0 var(--space-2) 0 6px;
 }
 .ribbon-button[aria-pressed='true'],
@@ -269,7 +266,6 @@
   color: var(--text-1);
 }
 .view-option:has(input:checked) {
-  border-color: var(--accent);
   background: var(--accent-tint);
   color: var(--accent);
 }
@@ -334,8 +330,7 @@
   margin: 0;
   font-size: var(--font-size-sm);
 }
-.studio-inspector-field,
-.studio-inspector-actions {
+.studio-inspector-field {
   display: grid;
   gap: var(--space-2);
   min-width: 0;
@@ -366,6 +361,13 @@
   gap: 2px;
   padding: var(--space-1) 0;
   background: var(--bg-panel);
+}
+/* As tall as the toolbar, so the boxes stay put when it appears. */
+.slide-text .slide-text-hint {
+  display: flex;
+  align-items: center;
+  min-height: 72px;
+  color: var(--text-2);
 }
 .slide-text-toolbar [aria-pressed='true'] {
   background: var(--accent-tint);
@@ -515,11 +517,11 @@
   flex: 0 0 auto;
   align-items: center;
   gap: var(--space-3);
-  height: 28px;
+  height: 26px;
   padding: 0 var(--space-2) 0 var(--space-3);
   overflow: hidden;
-  border-top: 1px solid var(--border-subtle);
-  background: var(--bg-panel);
+  border-top: 1px solid var(--border-hairline);
+  background: var(--bg-app);
   color: var(--text-2);
   font-size: var(--font-size-xs);
   font-variant-numeric: tabular-nums;
@@ -563,16 +565,6 @@
     opacity: 0.3;
   }
 }
-.instrument-statusbar > .status-path {
-  display: block;
-  /* The path gives up its space before the job summary does. */
-  flex: 0 20 auto;
-  min-width: 0;
-  overflow: hidden;
-  color: var(--text-3);
-  font-family: var(--font-mono);
-  text-overflow: ellipsis;
-}
 .instrument-statusbar > .status-job {
   flex: 0 1 auto;
   min-width: 0;
@@ -612,7 +604,6 @@
   cursor: not-allowed;
 }
 .status-button[aria-pressed='true'] {
-  border-color: var(--accent);
   background: var(--accent-tint);
   color: var(--accent);
 }
@@ -792,43 +783,14 @@
   text-align: left;
 }
 
-@media (max-width: 1240px) {
-  .studio-bar {
-    grid-template-columns: auto auto minmax(0, 1fr) auto auto;
-  }
-  .palette-launcher {
-    width: 200px;
-  }
-  .status-shortcuts > span {
-    display: none;
-  }
-}
-@media (max-width: 1040px) {
-  .palette-launcher {
-    width: var(--control-height);
-    justify-content: center;
-    padding: 0;
-    border-color: transparent;
-    background: transparent;
-  }
-  .palette-launcher:hover {
-    background: var(--bg-hover);
-  }
-  .palette-launcher :is(.palette-launcher-label, kbd),
-  .instrument-statusbar > .status-path {
-    display: none;
-  }
-  .topbar-utilities {
-    padding-left: 2px;
-  }
-}
 /* Spelled-out captions give way before the ribbon wraps. */
 @media (max-width: 980px) {
   .ribbon-group {
     padding: 0 var(--space-1);
   }
   .ribbon-button-large {
-    padding: 0 var(--space-1);
+    min-width: 48px;
+    padding-inline: 3px;
   }
   .ribbon-stack[data-compact] .ribbon-button-label {
     display: none;

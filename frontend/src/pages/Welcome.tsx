@@ -4,27 +4,18 @@ import {
   Atom,
   Folder,
   FolderOpen,
-  Moon,
   Plus,
   Presentation,
-  Sun,
+  Settings,
 } from 'lucide-react'
 import { navigate } from '../routing'
 import { Field } from '../components/Field'
-import {
-  Badge,
-  BrandMark,
-  Button,
-  EmptyState,
-  IconButton,
-  Spinner,
-} from '../ui'
+import { Badge, BrandMark, Button, EmptyState, Spinner } from '../ui'
 import { useWorkspaceStore } from '../store/workspace'
 import { apiMode } from '../api'
 import type { DeckEngine, LatexCompiler } from '../api/types'
 import { ENGINES, LATEX_COMPILERS } from '../features/engines'
-import { resolveTheme, settingsStore } from '../features/commands/settingsStore'
-import { useSettings } from '../features/commands/useSettings'
+import { SettingsDialog } from '../features/commands/SettingsDialog'
 import {
   confirmLeave,
   openDocument,
@@ -58,8 +49,7 @@ export function Welcome() {
   const { loading, error, load, createProject, clearError } =
     useWorkspaceStore()
   const { busy: documentBusy, error: documentError } = useDocumentStore()
-  const { settings } = useSettings()
-  const dark = resolveTheme(settings.theme) === 'graphite'
+  const [settingsOpen, setSettingsOpen] = useState(false)
   const [openPath, setOpenPath] = useState(demoPath)
   const [createPath, setCreatePath] = useState('')
   const [title, setTitle] = useState('My presentation')
@@ -114,20 +104,18 @@ export function Welcome() {
         </div>
         <div className="welcome-brand-end">
           {apiMode === 'mock' && <Badge tone="warning">Mock mode</Badge>}
-          <IconButton
-            label={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-            onClick={() =>
-              settingsStore.update({ theme: dark ? 'paper' : 'graphite' })
-            }
-          >
-            {dark ? (
-              <Sun size={16} aria-hidden="true" />
-            ) : (
-              <Moon size={16} aria-hidden="true" />
-            )}
-          </IconButton>
+          <Button size="small" onClick={() => setSettingsOpen(true)}>
+            <Settings size={14} aria-hidden="true" />
+            Settings
+          </Button>
         </div>
       </header>
+      {settingsOpen && (
+        <SettingsDialog
+          apiMode={apiMode}
+          onClose={() => setSettingsOpen(false)}
+        />
+      )}
       <main className="welcome-main">
         <div className="welcome-start">
           <div className="welcome-copy">

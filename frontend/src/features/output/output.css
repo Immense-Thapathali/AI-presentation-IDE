@@ -17,11 +17,11 @@
   min-width: 0;
   min-height: 0;
   flex-direction: column;
-  background: var(--bg-sunken);
+  background: var(--bg-app);
 }
 .output-header {
   display: flex;
-  min-height: 40px;
+  min-height: 32px;
   flex: none;
   flex-wrap: wrap;
   align-items: center;
@@ -29,19 +29,6 @@
   border-bottom: 1px solid var(--border-hairline);
   padding: 4px var(--space-3);
   background: var(--bg-panel);
-}
-.output-header strong {
-  min-width: 0;
-  flex: 1;
-  overflow: hidden;
-  font-size: var(--font-size-md);
-  font-weight: 600;
-  text-overflow: ellipsis;
-  white-space: nowrap;
-}
-.output-type {
-  flex: none;
-  color: var(--text-3);
 }
 .output-header .badge {
   border: 1px solid color-mix(in srgb, currentcolor 30%, transparent);
@@ -58,15 +45,19 @@
   align-items: center;
   justify-content: center;
   overflow: auto;
-  padding: var(--space-5);
+  padding: var(--space-4);
+  /* Everything on the stage is a slide: as large as the space allows. */
+  container-type: size;
+  --slide-width: min(100cqw, calc(100cqh * 16 / 9));
 }
 .output-interactive {
   flex-direction: column;
-  gap: var(--space-3);
+  gap: var(--space-2);
   margin: 0;
+  --slide-width: min(100cqw, calc((100cqh - 32px) * 16 / 9));
 }
 .output-interactive img {
-  width: min(100%, 960px);
+  width: var(--slide-width);
   min-height: 0;
   flex: 0 1 auto;
   aspect-ratio: 16 / 9;
@@ -79,18 +70,24 @@
 }
 .output-placeholder {
   display: flex;
-  width: min(100%, 720px);
+  width: var(--slide-width);
   min-height: min-content;
   aspect-ratio: 16 / 9;
   flex-direction: column;
   align-items: center;
   justify-content: center;
-  border: 1px dashed var(--border-strong);
-  border-radius: var(--radius-small);
+  border-radius: 2px;
   padding: var(--space-3);
-  background: var(--bg-panel);
+  background: var(--bg-elevated);
+  box-shadow: var(--stage-shadow);
   color: var(--text-3);
   text-align: center;
+}
+.output-placeholder-actions {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: center;
+  gap: var(--space-2);
 }
 .output-placeholder[data-status='failed'] > svg {
   color: var(--error);
@@ -112,7 +109,7 @@
 }
 .output-skeleton {
   display: flex;
-  width: min(100%, 720px);
+  width: var(--slide-width);
   aspect-ratio: 16 / 9;
   align-items: center;
   justify-content: center;
@@ -169,8 +166,8 @@
   margin: auto;
 }
 .pdf-box[data-background='light'] {
-  padding: var(--space-5);
-  background: var(--bg-sunken);
+  padding: var(--space-4);
+  background: var(--bg-app);
 }
 .pdf-page {
   border-radius: 2px;

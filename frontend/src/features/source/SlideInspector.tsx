@@ -1,7 +1,6 @@
 /** Details and text of the selected slide in the simple editor. */
 import { useState, type ReactNode } from 'react'
 import type { SlideDepth, SlideSummary } from '../../api'
-import { Button } from '../../ui'
 
 const DEPTHS: Record<SlideDepth, string> = {
   core: 'Core',
@@ -13,8 +12,6 @@ export interface SlideInspectorProps {
   slide: SlideSummary | undefined
   selectedCount: number
   onUpdate: (patch: { title?: string; depth?: SlideDepth }) => void
-  onChangeLayout: () => void
-  onEditSource: () => void
   /** Editable text of a single text slide. */
   children?: ReactNode
 }
@@ -51,8 +48,6 @@ export function SlideInspector({
   slide,
   selectedCount,
   onUpdate,
-  onChangeLayout,
-  onEditSource,
   children,
 }: SlideInspectorProps) {
   const many = selectedCount > 1
@@ -70,33 +65,29 @@ export function SlideInspector({
                 title={slide.title}
                 onRename={(title) => onUpdate({ title })}
               />
-              <label className="studio-inspector-field">
-                Depth
-                <select
-                  value={slide.depth}
-                  onChange={(event) =>
-                    onUpdate({ depth: event.target.value as SlideDepth })
-                  }
-                >
-                  {Object.entries(DEPTHS).map(([value, label]) => (
-                    <option key={value} value={value}>
-                      {label}
-                    </option>
-                  ))}
-                </select>
-                <small>
-                  Deep dives and appendix slides can be left out of a PDF.
-                </small>
-              </label>
             </>
           )}
           {!many && slide.type === 'text' && children}
-          <div className="studio-inspector-actions">
-            {slide.type === 'text' && (
-              <Button onClick={onChangeLayout}>Change layout…</Button>
-            )}
-            {!many && <Button onClick={onEditSource}>Edit source</Button>}
-          </div>
+          {!many && (
+            <label className="studio-inspector-field">
+              Part of the talk
+              <select
+                value={slide.depth}
+                onChange={(event) =>
+                  onUpdate({ depth: event.target.value as SlideDepth })
+                }
+              >
+                {Object.entries(DEPTHS).map(([value, label]) => (
+                  <option key={value} value={value}>
+                    {label}
+                  </option>
+                ))}
+              </select>
+              <small>
+                Deep dives and appendix slides can be left out of a PDF.
+              </small>
+            </label>
+          )}
         </>
       )}
     </section>

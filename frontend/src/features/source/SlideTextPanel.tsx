@@ -396,64 +396,72 @@ export function SlideTextPanel({
   return (
     <div className="slide-text" ref={container} data-key-context="editor">
       <h3>Text</h3>
-      <div
-        className="slide-text-toolbar"
-        role="toolbar"
-        aria-label="Text formatting"
-        // Keeps the caret in the text field.
-        onMouseDown={(event) => {
-          if ((event.target as Element).closest('button'))
-            event.preventDefault()
-        }}
-      >
-        {STYLES.map(({ key, label, command, Icon }) => (
-          <IconButton
-            key={key}
-            label={label}
-            title={withKeys(label, command)}
-            aria-pressed={!!active?.format[key]}
-            disabled={!canFormat}
-            onClick={() => toggle(key)}
-          >
-            <Icon size={14} aria-hidden="true" />
-          </IconButton>
-        ))}
-        {ALIGNMENTS.map(({ side, label, command, Icon }) => (
-          <IconButton
-            key={side}
-            label={label}
-            title={withKeys(label, command)}
-            aria-pressed={active?.format.align === side}
-            disabled={!active?.canAlign}
-            onClick={() => align(side)}
-          >
-            <Icon size={14} aria-hidden="true" />
-          </IconButton>
-        ))}
-        <select
-          aria-label="Text size"
-          value={active?.format.size ?? ''}
-          disabled={!canFormat}
-          onChange={(event) =>
-            format({
-              size: (event.target.value || undefined) as TextSize | undefined,
-            })
-          }
+      {active ? (
+        <div
+          className="slide-text-toolbar"
+          role="toolbar"
+          aria-label="Text formatting"
+          // Keeps the caret in the text field.
+          onMouseDown={(event) => {
+            if ((event.target as Element).closest('button'))
+              event.preventDefault()
+          }}
         >
-          <option value="">Normal</option>
-          {Object.entries(SIZES).map(([value, label]) => (
-            <option key={value} value={value}>
-              {label}
-            </option>
+          {STYLES.map(({ key, label, command, Icon }) => (
+            <IconButton
+              key={key}
+              label={label}
+              title={withKeys(label, command)}
+              aria-pressed={!!active?.format[key]}
+              disabled={!canFormat}
+              onClick={() => toggle(key)}
+            >
+              <Icon size={14} aria-hidden="true" />
+            </IconButton>
           ))}
-        </select>
-        <ColorField
-          key={`${activeIndex}:${active?.format.color}`}
-          color={active?.format.color}
-          disabled={!canFormat}
-          onChange={(color) => format({ color })}
-        />
-      </div>
+          {ALIGNMENTS.map(({ side, label, command, Icon }) => (
+            <IconButton
+              key={side}
+              label={label}
+              title={withKeys(label, command)}
+              aria-pressed={active?.format.align === side}
+              disabled={!active?.canAlign}
+              onClick={() => align(side)}
+            >
+              <Icon size={14} aria-hidden="true" />
+            </IconButton>
+          ))}
+          <select
+            aria-label="Text size"
+            value={active?.format.size ?? ''}
+            disabled={!canFormat}
+            onChange={(event) =>
+              format({
+                size: (event.target.value || undefined) as TextSize | undefined,
+              })
+            }
+          >
+            <option value="">Normal</option>
+            {Object.entries(SIZES).map(([value, label]) => (
+              <option key={value} value={value}>
+                {label}
+              </option>
+            ))}
+          </select>
+          <ColorField
+            key={`${activeIndex}:${active?.format.color}`}
+            color={active?.format.color}
+            disabled={!canFormat}
+            onChange={(color) => format({ color })}
+          />
+        </div>
+      ) : (
+        rows.length > 0 && (
+          <p className="slide-text-hint">
+            Click in a text box to edit or format it.
+          </p>
+        )
+      )}
       {rows.length ? (
         <ul>
           {rows.map(({ part, index, name }) => (

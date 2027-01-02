@@ -3,6 +3,12 @@
 ## Unreleased
 
 - Kernova Slides is now released under the MIT License.
+- New workspace layout: the slide fills the window, the ribbon has large captioned
+  buttons in named groups, and the slide list shows only numbers and pictures.
+- Click the slide, or Edit text, to edit its text. The text panel starts closed.
+- Present is the only slide show button outside the Slide Show tab.
+- Theme and every other preference are in one Settings dialog, also reachable
+  from the home page. Command search moved to the Help tab (Ctrl+K still works).
 
 ## 0.4.0-alpha.1
 

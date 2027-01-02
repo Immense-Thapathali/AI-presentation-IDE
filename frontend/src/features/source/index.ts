@@ -1,5 +1,5 @@
 export { SourceExplorer } from './SourceExplorer'
-export type { SourceExplorerProps } from './SourceExplorer'
+export type { ExplorerTab, SourceExplorerProps } from './SourceExplorer'
 export {
   useSourceWorkspace,
   useSourceStore,
