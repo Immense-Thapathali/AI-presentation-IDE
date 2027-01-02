@@ -2,6 +2,7 @@
   "name": "@kernova-slides/backend",
   "private": true,
   "version": "0.4.0-alpha.1",
+  "license": "MIT",
   "type": "module",
   "engines": {
     "node": ">=20.19.0"

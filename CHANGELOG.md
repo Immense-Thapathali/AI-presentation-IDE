@@ -1,5 +1,9 @@
 # Changelog
 
+## Unreleased
+
+- Kernova Slides is now released under the MIT License.
+
 ## 0.4.0-alpha.1
 
 - Exported and full-deck PDFs have bookmarks: one per slide, grouped by section.

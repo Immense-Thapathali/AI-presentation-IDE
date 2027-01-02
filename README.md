@@ -354,3 +354,8 @@ Brand assets are generated reproducibly with `npm run brand:generate`.
 
 The retired Present Studio application and superseded handoff files have been
 removed. Their history remains in Git and the existing `archive/*` tags.
+
+## License
+
+Kernova Slides is released under the [MIT License](LICENSE). Dependencies and
+build tools keep their own licenses; the bundled FFmpeg binary is GPL-3.0-or-later.
