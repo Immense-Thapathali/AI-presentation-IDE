@@ -10,6 +10,7 @@
 
 /* Explorer */
 .source-explorer {
+  background: var(--bg-app);
   --thumb-paper: #fff;
   --thumb-ink: #9a9d96;
 }
@@ -19,6 +20,10 @@
   flex: 1;
   flex-direction: column;
   overflow: auto;
+}
+/* The plain slide editor lists slides only. */
+.source-explorer[data-tabless] > .tabs {
+  display: none;
 }
 .source-slides,
 .source-tree {
@@ -36,15 +41,7 @@
     background-color var(--motion-fast) var(--easing-standard),
     opacity var(--motion-fast) var(--easing-standard);
 }
-.source-slide-row:hover {
-  background: var(--bg-hover);
-}
-.source-slides li[data-active='true'],
-.source-slides li[data-selected='true'] {
-  background: var(--accent-tint);
-}
 .source-slide-row[data-selected='true'] .source-thumbnail {
-  border-color: transparent;
   box-shadow: 0 0 0 2px var(--accent);
 }
 .source-slide-row[data-over='true']::before {
@@ -79,7 +76,6 @@
   align-items: center;
   gap: 3px;
   padding: 3px var(--space-2);
-  border-block: 1px solid var(--border-hairline);
   background: var(--bg-app);
   color: var(--text-1);
   font-size: var(--font-size-xs);
@@ -145,7 +141,7 @@
   display: flex;
   width: 100%;
   gap: var(--space-1);
-  padding: var(--space-1) var(--space-3) var(--space-1) var(--space-1);
+  padding: 6px var(--space-3) 6px 0;
   border: 0;
   background: transparent;
   color: inherit;
@@ -163,7 +159,9 @@ li[data-active='true'] .source-slide-index {
   color: var(--accent);
   font-weight: 600;
 }
+
 .source-card {
+  position: relative;
   display: flex;
   min-width: 0;
   flex: 1;
@@ -187,16 +185,29 @@ li[data-active='true'] .source-slide-index {
   color: var(--thumb-ink);
 }
 .source-thumbnail[data-empty='true'] {
-  border: 1px dashed var(--border-strong);
-  background: var(--bg-sunken);
-  box-shadow: none;
-  color: var(--text-3);
+  background: var(--bg-elevated);
+  color: var(--text-2);
+}
+.source-thumbnail-title {
+  display: -webkit-box;
+  max-height: 100%;
+  padding: 0 var(--space-3);
+  overflow: hidden;
+  font-size: var(--font-size-xs);
+  line-height: 1.35;
+  text-align: center;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 3;
+}
+.source-thumbnail-title svg {
+  display: block;
+  margin: 0 auto 2px;
 }
 .source-slide-row:hover .source-thumbnail {
   box-shadow: 0 0 0 1px var(--border-strong);
 }
 .source-slide-row[data-active='true'] .source-thumbnail {
-  border-color: transparent;
   box-shadow: 0 0 0 2px var(--accent);
 }
 .source-thumbnail :is(canvas, img) {
@@ -218,25 +229,14 @@ li[data-active='true'] .source-slide-index {
   background: rgb(0 0 0 / 70%);
   color: #fff;
 }
+/* Small markers on the slide's corner instead of a caption line. */
 .source-slide-caption {
+  position: absolute;
+  top: 3px;
+  right: 3px;
   display: flex;
-  flex-wrap: wrap;
-  min-width: 0;
-  align-items: center;
-  gap: 6px;
-}
-.source-slide-caption > svg {
-  flex: none;
-  color: var(--text-3);
-}
-.source-slide-title {
-  min-width: 64px;
-  flex: 1;
-  overflow: hidden;
-  font-size: var(--font-size-sm);
-  font-weight: 500;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  gap: 3px;
+  font-size: 0;
 }
 .source-status,
 .source-depth {
@@ -271,12 +271,13 @@ li[data-active='true'] .source-slide-index {
 }
 .source-depth {
   border: 1px solid var(--border-hairline);
+  background: var(--bg-elevated);
   color: var(--text-2);
 }
 .source-grip {
   position: absolute;
-  top: 32px;
-  left: 9px;
+  top: 30px;
+  left: 5px;
   color: var(--text-3);
   cursor: grab;
   opacity: 0;

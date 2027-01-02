@@ -9,7 +9,7 @@
 }
 .slide-number-host {
   position: relative;
-  width: min(100%, 960px);
+  width: var(--slide-width);
   min-height: 0;
   flex: 0 1 auto;
   aspect-ratio: 16 / 9;

@@ -10,7 +10,8 @@
   margin: var(--space-2) var(--space-2) 0;
   border: 1px solid color-mix(in srgb, var(--banner-tone) 35%, transparent);
   border-radius: var(--radius-large);
-  padding: var(--space-2) var(--space-3);
+  min-height: 36px;
+  padding: 3px var(--space-1) 3px var(--space-3);
   background: var(--banner-bg);
   color: var(--banner-tone);
   font-size: var(--font-size-sm);

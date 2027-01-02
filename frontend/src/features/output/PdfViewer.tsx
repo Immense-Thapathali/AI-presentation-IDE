@@ -259,7 +259,7 @@ export default function PdfViewer({
           </span>
         ) : null}
       </div>
-      {controls && numPages > 0 ? (
+      {controls && numPages > 1 ? (
         <div className="pdf-nav">
           <button
             type="button"

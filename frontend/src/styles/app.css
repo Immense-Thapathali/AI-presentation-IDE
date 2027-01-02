@@ -639,23 +639,6 @@ dialog.surface-dialog::backdrop {
   background: var(--border-strong);
   outline: none;
 }
-.resize-separator::before {
-  position: absolute;
-  z-index: 1;
-  top: 50%;
-  left: 50%;
-  width: 5px;
-  height: 28px;
-  border: 1px solid var(--border-strong);
-  border-radius: 3px;
-  background: var(--bg-elevated);
-  content: '';
-  transform: translate(-50%, -50%);
-}
-.resize-separator-row::before {
-  width: 28px;
-  height: 5px;
-}
 .resize-separator::after {
   position: absolute;
   inset: 0 -2px;

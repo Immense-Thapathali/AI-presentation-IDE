@@ -141,7 +141,7 @@ export function RibbonGroup({
   )
 }
 
-/** Up to three small buttons, stacked beside the large ones. */
+/** Small buttons in columns of two, beside the large ones. */
 export function RibbonStack({
   compact = false,
   children,

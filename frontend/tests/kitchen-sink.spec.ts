@@ -28,7 +28,8 @@ test('welcome opens mock demo state', async ({ page }) => {
   })
   await page.getByRole('button', { name: /Open demo project/ }).click()
   await expect(page).toHaveURL(/\/workspace$/)
-  await expect(page.getByText('MOCK OUTPUT')).toBeVisible()
+  await expect(page.getByText('Mock mode', { exact: true })).toBeVisible()
+  await expect(page.locator('.studio-preview canvas')).toBeVisible()
 })
 
 test('created mock project survives navigation to the workspace', async ({

@@ -275,9 +275,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       build(faraday),
     ])
     await expectB3Pdf(pdf)
-    await expect(
-      preview.getByText('Mock output', { exact: true }),
-    ).toBeVisible()
+    await expect(page.getByText('Mock builds', { exact: true })).toBeVisible()
     const next = preview.getByRole('button', { name: 'Next page' })
     const previous = preview.getByRole('button', { name: 'Previous page' })
     await expect(previous).toBeDisabled()
@@ -290,13 +288,15 @@ test('edits, builds and presents the B3 demo over the live API', async ({
       if (number < 3) await next.click()
     }
     await expect(next).toBeDisabled()
-    const launcher = controls.getByRole('button', { name: 'Command palette' })
+    await controls.getByRole('tab', { name: 'Help', exact: true }).click()
+    const launcher = controls.getByRole('button', { name: 'Search commands' })
     await launcher.click()
     const search = page.getByRole('combobox', { name: 'Search commands' })
     await search.fill('previous pdf overlay')
     await search.press('Enter')
     await expect(preview.getByText('Page 2 / 3', { exact: true })).toBeVisible()
     await expect(launcher).toBeFocused()
+    await controls.getByRole('tab', { name: 'Home', exact: true }).click()
     await capture(page, 'f6-live-overlays.png')
   })
 
@@ -396,9 +396,7 @@ test('edits, builds and presents the B3 demo over the live API', async ({
     }
     expect(poster.status()).toBe(200)
     expect(poster.headers()['content-type']).toContain('image/png')
-    await expect(
-      preview.getByText('Mock output', { exact: true }),
-    ).toBeVisible()
+    await expect(page.getByText('Mock builds', { exact: true })).toBeVisible()
     await expect(
       preview.getByText('Low quality', { exact: true }),
     ).toBeVisible()

@@ -14,27 +14,65 @@ const rows = (page: Page) => page.locator('.source-slide')
 
 test('opens a normal project in the simple editor', async ({ page }) => {
   await openWorkspace(page)
-  await expect(
-    page.getByRole('region', { name: 'Slide inspector' }),
-  ).toBeVisible()
+  const inspector = page.getByRole('region', { name: 'Slide inspector' })
+  await expect(inspector).toHaveCount(0)
+  await expect(page.getByRole('tab', { name: 'Files' })).toBeHidden()
   await expect(page.locator('.studio-console')).toHaveCount(0)
   await expect(
     page.getByRole('textbox', { name: /Source editor/ }),
   ).toHaveCount(0)
 
-  await page
-    .getByRole('region', { name: 'Slide inspector' })
-    .getByRole('button', { name: 'Edit source' })
-    .click()
+  await page.getByRole('button', { name: 'Edit source', exact: true }).click()
   await expect(
     page.getByRole('textbox', { name: /Source editor/ }),
   ).toBeVisible()
+})
+
+test('fits the slide to the window and edits its text on click', async ({
+  page,
+}) => {
+  await page.setViewportSize({ width: 1440, height: 900 })
+  await openWorkspace(page)
+  const sheet = page.locator('.studio-preview .pdf-page').first()
+  await expect(sheet).toBeVisible()
+  const width = async () => (await sheet.boundingBox())!.width
+  await expect.poll(width).toBeGreaterThan(1080)
+
+  await sheet.click({ position: { x: 300, y: 200 } })
+  await expect(
+    page.getByRole('region', { name: 'Slide inspector' }),
+  ).toBeVisible()
+  await expect.poll(width).toBeLessThan(1000)
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
+  await expect.poll(width).toBeGreaterThan(1080)
+})
+
+test('keeps the assistant open when the slide is clicked', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('button', { name: 'AI assistant', exact: true }).click()
+  const ai = page.getByRole('complementary', { name: 'AI assistant' })
+  await expect(ai).toBeVisible()
+  await page.locator('.studio-preview .pdf-page').first().click()
+  await expect(ai).toBeVisible()
+  await expect(
+    page.getByRole('region', { name: 'Slide inspector' }),
+  ).toHaveCount(0)
+})
+
+test('keeps keyboard focus when the Files list closes', async ({ page }) => {
+  await openWorkspace(page)
+  await page.getByRole('tab', { name: 'View', exact: true }).click()
+  await page.getByRole('button', { name: 'Project files', exact: true }).click()
+  await page.getByRole('tab', { name: 'Files', exact: true }).focus()
+  await page.keyboard.press('ArrowLeft')
+  await expect(rows(page).first()).toBeFocused()
 })
 
 test('selects several slides and undoes bulk changes from the keyboard', async ({
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   const count = await rows(page).count()
   const original = await titles(page).allTextContents()
 
@@ -76,15 +114,12 @@ test('does not undo a layout change over later source edits', async ({
 }) => {
   await openWorkspace(page)
   await rows(page).nth(0).click()
-  await page.getByRole('button', { name: 'Change layout…' }).click()
+  await page.getByRole('button', { name: 'Change layout' }).click()
   const dialog = page.getByRole('dialog', { name: 'Change layout' })
   await dialog.getByRole('radio', { name: 'Two columns' }).check()
   await dialog.getByRole('button', { name: 'Apply layout' }).click()
 
-  await page
-    .getByRole('region', { name: 'Slide inspector' })
-    .getByRole('button', { name: 'Edit source' })
-    .click()
+  await page.getByRole('button', { name: 'Edit source', exact: true }).click()
   const editor = page.getByRole('textbox', { name: /Source editor/ })
   await editor.click()
   await page.keyboard.type('% mine')
@@ -103,9 +138,10 @@ test('hides panels, remembers that, and still opens slide dialogs', async ({
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   await page.getByRole('tab', { name: 'View', exact: true }).click()
   await page.getByRole('button', { name: 'Slide panel' }).click()
-  await page.getByRole('button', { name: 'Slide properties' }).click()
+  await page.getByRole('button', { name: 'Text panel' }).click()
   const explorer = page.getByRole('complementary', { name: 'Explorer' })
   const inspector = page.getByRole('region', { name: 'Slide inspector' })
   await expect(explorer).toBeHidden()
@@ -130,6 +166,7 @@ test('switches slides by title and leaves typing alone', async ({ page }) => {
     'Faraday',
   )
 
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   const title = page.getByRole('textbox', { name: 'Title' })
   await title.focus()
   await title.press('End')
@@ -177,6 +214,7 @@ test('toggles slide numbers from the palette, including on a blank slide', async
 
 test('edits slide text without the source editor', async ({ page }) => {
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   const inspector = page.getByRole('region', { name: 'Slide inspector' })
   await inspector.getByRole('button', { name: 'Add bullets' }).click()
   const first = inspector.getByRole('textbox', { name: 'Bullet 1' })
@@ -203,7 +241,7 @@ test('edits slide text without the source editor', async ({ page }) => {
   await page.getByRole('button', { name: 'AI assistant', exact: true }).click()
   await expect(second).toHaveValue('Kept')
 
-  await inspector.getByRole('button', { name: 'Edit source' }).click()
+  await page.getByRole('button', { name: 'Edit source', exact: true }).click()
   const editor = page.getByRole('textbox', { name: /Source editor/ })
   await expect(editor).toContainText(String.raw`\textbf{Costs 50\% \& more}`)
   await expect(editor).toContainText(String.raw`\item Kept`)
@@ -215,6 +253,7 @@ test('renames the heading together with the slide, and undoes both', async ({
   await openWorkspace(page)
   await rows(page).nth(1).click()
   const original = (await titles(page).nth(1).textContent())!
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   const inspector = page.getByRole('region', { name: 'Slide inspector' })
   const title = inspector.getByRole('textbox', { name: 'Title' })
   await title.fill('Renamed')
@@ -224,7 +263,7 @@ test('renames the heading together with the slide, and undoes both', async ({
   await expect(titles(page).nth(1)).toHaveText(original)
   await page.getByRole('button', { name: 'Redo: Edit slide details' }).click()
   await expect(titles(page).nth(1)).toHaveText('Renamed')
-  await inspector.getByRole('button', { name: 'Edit source' }).click()
+  await page.getByRole('button', { name: 'Edit source', exact: true }).click()
   await expect(
     page.getByRole('textbox', { name: /Source editor/ }),
   ).toContainText('{Renamed}')
@@ -246,6 +285,7 @@ test('exports every selected slide', async ({ page }) => {
 
 test('refuses to export while slide text cannot be saved', async ({ page }) => {
   await openWorkspace(page)
+  await page.getByRole('button', { name: 'Edit text', exact: true }).click()
   const inspector = page.getByRole('region', { name: 'Slide inspector' })
   await inspector.getByRole('button', { name: 'Add bullets' }).click()
   await inspector.getByRole('textbox', { name: 'Bullet 1' }).fill('')

@@ -3,8 +3,6 @@ import {
   AlertTriangle,
   CircleDashed,
   CircleX,
-  FileText,
-  Film,
   History,
   LoaderCircle,
   MousePointerClick,
@@ -53,6 +51,10 @@ export interface PreviewPaneProps {
   /** Jumps to the source under a PDF point; enables click-to-source. */
   onLocateSource?: (slideId: string, point: PagePoint) => void
   onNotice?: (message: string) => void
+  /** Opens the text panel when the slide is clicked. */
+  onEditText?: () => void
+  /** Labels placeholder output; off when the title bar already says so. */
+  showMockBadge?: boolean
   /** Zoom of a built text slide, relative to its fitted size. */
   zoom?: number
   onZoomChange?: (zoom: number) => void
@@ -138,6 +140,8 @@ export function PreviewPane({
   resolveFallback,
   onLocateSource,
   onNotice,
+  onEditText,
+  showMockBadge = true,
   zoom,
   onZoomChange,
 }: PreviewPaneProps) {
@@ -177,35 +181,16 @@ export function PreviewPane({
     onError?.(e)
   }
 
-  const TypeIcon =
-    slide.type === 'video'
-      ? Film
-      : slide.type === 'interactive'
-        ? MousePointerClick
-        : FileText
-  const header = (
-    <div className="output-header">
-      <TypeIcon size={15} className="output-type" aria-hidden="true" />
-      <strong title={slide.title}>{slide.title}</strong>
-      {savedOutput?.mock ? <Badge tone="warning">Mock output</Badge> : null}
-      {slide.status === 'stale' && !interactive ? (
-        <Badge tone="stale">Stale</Badge>
-      ) : null}
-      {slide.status === 'building' ? (
-        <Badge tone="building">Building</Badge>
-      ) : null}
-      {slide.status === 'failed' ? <Badge tone="failed">Failed</Badge> : null}
-      {diagnosticCount > 0 ? (
-        <Button
-          size="small"
-          onClick={() => onShowDiagnostics?.(slide.id)}
-          disabled={!onShowDiagnostics}
-        >
-          <AlertTriangle size={12} aria-hidden="true" />
-          {diagnosticCount} problem{diagnosticCount === 1 ? '' : 's'}
-        </Button>
-      ) : null}
-    </div>
+  const header =
+    showMockBadge && savedOutput?.mock ? (
+      <div className="output-header">
+        <Badge tone="warning">Mock output</Badge>
+      </div>
+    ) : null
+  const problems = diagnosticCount > 0 && onShowDiagnostics && (
+    <Button size="small" onClick={() => onShowDiagnostics(slide.id)}>
+      {diagnosticCount} problem{diagnosticCount === 1 ? '' : 's'}
+    </Button>
   )
 
   const numberOverlay = slideNumber ? (
@@ -282,14 +267,22 @@ export function PreviewPane({
                   : 'Build this slide to see its output.'
               }
               action={
-                onBuild && slide.status !== 'building' ? (
-                  <Button
-                    tone="primary"
-                    disabled={busy}
-                    onClick={() => onBuild(slide.id)}
-                  >
-                    Build slide
-                  </Button>
+                slide.status !== 'building' ? (
+                  <div className="output-placeholder-actions">
+                    {onBuild && (
+                      <Button
+                        tone="primary"
+                        disabled={busy}
+                        onClick={() => onBuild(slide.id)}
+                      >
+                        Build slide
+                      </Button>
+                    )}
+                    {onEditText && slide.type === 'text' && (
+                      <Button onClick={onEditText}>Edit its text</Button>
+                    )}
+                    {problems}
+                  </div>
                 ) : undefined
               }
             />
@@ -341,12 +334,15 @@ export function PreviewPane({
         overlay={numberOverlay}
         ariaLabel={`${slide.title}, page`}
         clickHint={
-          onLocateSource ? (blocker ?? 'Click to jump to source') : undefined
+          onLocateSource
+            ? (blocker ?? 'Click to jump to source')
+            : onEditText && 'Click to edit text'
         }
         onPageClick={
-          onLocateSource &&
-          ((point) =>
-            blocker ? onNotice?.(blocker) : onLocateSource(slide.id, point))
+          onLocateSource
+            ? (point) =>
+                blocker ? onNotice?.(blocker) : onLocateSource(slide.id, point)
+            : onEditText
         }
       />
     )
@@ -453,6 +449,7 @@ export function PreviewPane({
           <span className="surface-banner-text">
             The last build failed. Showing the last successful output, if any.
           </span>
+          {problems}
         </Banner>
       ) : null}
       {loadError ? (

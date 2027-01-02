@@ -13,7 +13,7 @@ export const DEFAULT_SETTINGS: UiSettings = {
   consoleOpen: false,
   notesOpen: true,
   navigatorOpen: true,
-  inspectorOpen: true,
+  textPanelOpen: false,
   ribbonCollapsed: false,
 }
 
@@ -67,7 +67,7 @@ export function sanitizeSettings(input: unknown): UiSettings {
     consoleOpen: o.consoleOpen === true,
     notesOpen: o.notesOpen !== false,
     navigatorOpen: o.navigatorOpen !== false,
-    inspectorOpen: o.inspectorOpen !== false,
+    textPanelOpen: o.textPanelOpen === true,
     ribbonCollapsed: o.ribbonCollapsed === true,
   }
 }

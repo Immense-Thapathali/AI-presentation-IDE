@@ -70,7 +70,7 @@ export function NotesPane({
         <textarea
           aria-label="Speaker notes"
           placeholder={
-            text === undefined ? 'Loading notes…' : 'Add speaker notes'
+            text === undefined ? 'Loading notes…' : 'Click to add notes'
           }
           value={text ?? ''}
           readOnly={text === undefined}

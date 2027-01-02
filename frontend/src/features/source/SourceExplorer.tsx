@@ -1,4 +1,10 @@
-import { useMemo, useRef, useState, type KeyboardEvent } from 'react'
+import {
+  useLayoutEffect,
+  useMemo,
+  useRef,
+  useState,
+  type KeyboardEvent,
+} from 'react'
 import {
   ChevronDown,
   ChevronRight,
@@ -6,14 +12,11 @@ import {
   CircleCheck,
   CircleDashed,
   CircleX,
-  FileText,
-  Film,
   Folder,
   FolderOpen,
   GripVertical,
   History,
   LoaderCircle,
-  MousePointer2,
   Pencil,
   Trash2,
 } from 'lucide-react'
@@ -47,10 +50,13 @@ import { useSourceWorkspace } from './useSourceWorkspace'
 import { isVideoFile } from '../../api/videoAsset'
 import './source.css'
 
-type ExplorerTab = 'slides' | 'files'
+export type ExplorerTab = 'slides' | 'files'
 
 export interface SourceExplorerProps {
-  defaultTab?: ExplorerTab
+  tab: ExplorerTab
+  onTabChange: (tab: ExplorerTab) => void
+  /** The plain slide editor shows slides only, without the Slides/Files tabs. */
+  showTabs?: boolean
   className?: string
   creating: SlideType | null
   onCreateChange: (type: SlideType | null) => void
@@ -125,8 +131,10 @@ function SlideStatusChip({ slide }: { slide: SlideSummary }) {
   const status = slide.type === 'interactive' ? 'ready' : slide.status
   const Icon = statusIcons[status]
   const label = slideStatusLabel(slide)
-  // Only a slide that needs attention gets an icon.
-  if (status === 'ready') return <span className="sr-only">{label}</span>
+  // Only a slide that needs attention gets an icon; an unbuilt one already
+  // shows its title instead of a picture.
+  if (status === 'ready' || status === 'never-built')
+    return <span className="sr-only">{label}</span>
   return (
     <span className={`source-status source-status-${status}`} title={label}>
       <Icon size={12} aria-hidden="true" />
@@ -297,7 +305,9 @@ function TreeRows({
 }
 
 export function SourceExplorer({
-  defaultTab = 'slides',
+  tab,
+  onTabChange: setTab,
+  showTabs = true,
   className = '',
   creating,
   onCreateChange: setCreating,
@@ -313,7 +323,6 @@ export function SourceExplorer({
   const { slides, sections, selectedId } = ws
   const selectionIds = useSelection((state) => state.ids)
   const selected = selectedSlides(selectionIds, selectedId)
-  const [tab, setTab] = useState(defaultTab)
   const [title, setTitle] = useState('')
   const [dragId, setDragId] = useState<string | null>(null)
   const [dragSectionId, setDragSectionId] = useState<string | null>(null)
@@ -339,6 +348,18 @@ export function SourceExplorer({
 
   const focusRow = (id: string) =>
     requestAnimationFrame(() => rows.current.get(id)?.focus())
+
+  // Hiding the tabs would otherwise drop keyboard focus to the page.
+  useLayoutEffect(() => {
+    const active = document.activeElement
+    if (showTabs || active?.getAttribute('role') !== 'tab') return
+    const root = explorer.current
+    if (!root?.contains(active)) return
+    const target =
+      (selectedId && rows.current.get(selectedId)) ||
+      root.querySelector<HTMLElement>('.source-panel button')
+    target?.focus()
+  }, [showTabs, selectedId])
 
   const openMenu = (slide: SlideSummary, x: number, y: number) => {
     if (!selected.includes(slide.id)) ws.selectSlide(slide.id)
@@ -637,6 +658,7 @@ export function SourceExplorer({
             else rows.current.delete(slide.id)
           }}
           aria-current={slide.id === selectedId ? 'true' : undefined}
+          title={slide.title}
           data-key-context="navigator"
           data-slide-id={slide.id}
           onClick={(event) => {
@@ -657,16 +679,14 @@ export function SourceExplorer({
           <span className="source-card">
             <SlideThumbnail slide={slide} lastJobId={lastJobId} />
             <span className="source-slide-caption">
-              {slide.type === 'video' ? (
-                <Film size={13} aria-label="Video slide" />
-              ) : slide.type === 'interactive' ? (
-                <MousePointer2 size={13} aria-label="Interactive slide" />
-              ) : (
-                <FileText size={13} aria-label="Text slide" />
-              )}
-              <span className="source-slide-title" title={slide.title}>
-                {slide.title}
-              </span>
+              <span className="sr-only">
+                {slide.type === 'video'
+                  ? 'Video slide'
+                  : slide.type === 'interactive'
+                    ? 'Interactive slide'
+                    : 'Text slide'}
+              </span>{' '}
+              <span className="source-slide-title sr-only">{slide.title}</span>{' '}
               <SlideStatusChip slide={slide} />
               {selected.length > 1 && selected.includes(slide.id) && (
                 <span className="sr-only">Selected</span>
@@ -686,6 +706,7 @@ export function SourceExplorer({
     <aside
       ref={explorer}
       className={`source-explorer ${className}`}
+      data-tabless={!showTabs || undefined}
       aria-label="Explorer"
       onDragOver={(event) => {
         if (!event.dataTransfer.types.includes('Files')) return

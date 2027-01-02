@@ -9,7 +9,7 @@ export interface UiSettings {
   consoleOpen: boolean
   notesOpen: boolean
   navigatorOpen: boolean
-  inspectorOpen: boolean
+  textPanelOpen: boolean
   ribbonCollapsed: boolean
 }
 

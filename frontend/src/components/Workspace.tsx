@@ -6,12 +6,12 @@ import {
   CircleStop,
   Code,
   Columns2,
-  Command,
   Copy,
   Download,
   Eye,
   FilePlus,
   Film,
+  FolderTree,
   FolderOpen,
   Hammer,
   ImagePlus,
@@ -20,7 +20,6 @@ import {
   LayoutTemplate,
   ListChecks,
   Maximize,
-  Moon,
   MousePointerClick,
   PanelBottom,
   PanelLeft,
@@ -37,7 +36,7 @@ import {
   Sparkles,
   SquarePlus,
   StickyNote,
-  Sun,
+  TextCursorInput,
   TextSearch,
   Trash2,
   TriangleAlert,
@@ -81,7 +80,6 @@ import {
   Button,
   Dialog,
   IconButton,
-  Kbd,
   Skeleton,
   SplitPane,
   Toast,
@@ -92,6 +90,7 @@ import {
   movedTogether,
   primaryFile,
   useSourceWorkspace,
+  type ExplorerTab,
 } from '../features/source'
 import { useSourceSession } from '../features/source/useSourceWorkspace'
 import type {
@@ -392,14 +391,14 @@ export function Workspace() {
   const view = settings.view
   const setView = (view: ViewPreset) => settingsStore.update({ view })
   const { consoleOpen, notesOpen, ribbonCollapsed } = settings
-  const { navigatorOpen, inspectorOpen } = settings
+  const { navigatorOpen, textPanelOpen } = settings
   const consoleLayout = useDefaultLayout({
     id: 'slideforge.layout.console',
     panelIds: consoleOpen ? ['main', 'console'] : ['main'],
     storage: localStorage,
   })
   const notesLayout = useDefaultLayout({
-    id: 'slideforge.layout.notes',
+    id: 'slideforge.layout.slide-notes',
     panelIds: notesOpen ? ['slide', 'notes'] : ['slide'],
     storage: localStorage,
   })
@@ -408,7 +407,7 @@ export function Workspace() {
   const toggleAi = () =>
     aiOpen ? useAiStore.getState().close() : useAiStore.getState().show()
   // The assistant takes the place of the inspector, not more of the slide.
-  const inspectorShown = view === 'preview' && inspectorOpen && !aiOpen
+  const inspectorShown = view === 'preview' && textPanelOpen && !aiOpen
   const [dialog, setDialog] = useState<CommandDialog>(null)
   const [snippetOpen, setSnippetOpen] = useState(false)
   const [preflight, setPreflight] = useState<{ startId: string | null } | null>(
@@ -416,6 +415,8 @@ export function Workspace() {
   )
   const [backstage, setBackstage] = useState(false)
   const [ribbonTab, setRibbonTab] = useState('home')
+  const [explorerTab, setExplorerTab] = useState<ExplorerTab>('slides')
+  const filesShown = navigatorOpen && explorerTab === 'files'
   const [creatingSection, setCreatingSection] = useState(false)
   const [changingLayout, setChangingLayout] = useState(false)
   const undoLabel = useSlideHistory((state) => state.past.at(-1)?.label)
@@ -682,11 +683,11 @@ export function Workspace() {
   }
 
   function toggleInspector() {
-    if (inspectorShown) settingsStore.update({ inspectorOpen: false })
+    if (inspectorShown) settingsStore.update({ textPanelOpen: false })
     else {
       // The inspector belongs to the slide view.
       useAiStore.getState().close()
-      settingsStore.update({ view: 'preview', inspectorOpen: true })
+      settingsStore.update({ view: 'preview', textPanelOpen: true })
     }
   }
 
@@ -767,7 +768,18 @@ export function Workspace() {
         onRenderVideo={renderVideo}
         onVerifyVideo={verifyVideo}
         engine={deckEngine(project?.manifest)}
-        onLocateSource={(id, point) => void locateSource(id, point)}
+        onLocateSource={
+          view === 'preview'
+            ? undefined
+            : (id, point) => void locateSource(id, point)
+        }
+        onEditText={
+          // A click must not close the assistant: that drops its proposal.
+          view === 'preview' && !inspectorShown && !aiOpen
+            ? toggleInspector
+            : undefined
+        }
+        showMockBadge={!mock}
         onNotice={setNotice}
         zoom={zoom}
         onZoomChange={setZoom}
@@ -794,7 +806,7 @@ export function Workspace() {
             className="resize-separator resize-separator-row"
             aria-label="Resize notes"
           />
-          <Panel id="notes" defaultSize={84} minSize={48} maxSize="50%">
+          <Panel id="notes" defaultSize={44} minSize={36} maxSize="50%">
             <NotesPane
               key={`${projectEpoch}:${selected.id}`}
               slideId={selected.id}
@@ -807,7 +819,6 @@ export function Workspace() {
   )
   const presentFromStart = () => setPreflight({ startId: null })
   const presentFromCurrent = () => setPreflight({ startId: selectedId })
-  const dark = resolveTheme(settings.theme) === 'graphite'
   const selectedIndex =
     project?.slides.findIndex((slide) => slide.id === selectedId) ?? -1
   const slideCount = project?.slides.length ?? 0
@@ -819,6 +830,9 @@ export function Workspace() {
   const slideVisible = view !== 'code'
   const explorer = (
     <SourceExplorer
+      tab={explorerTab}
+      onTabChange={setExplorerTab}
+      showTabs={view !== 'preview' || explorerTab === 'files'}
       creating={creating}
       onCreateChange={setCreating}
       deleting={deleting}
@@ -992,8 +1006,8 @@ export function Workspace() {
     },
     {
       id: 'toggle-inspector',
-      title: inspectorShown ? 'Hide slide properties' : 'Show slide properties',
-      keywords: ['inspector'],
+      title: inspectorShown ? 'Hide text panel' : 'Show text panel',
+      keywords: ['properties', 'inspector', 'edit text'],
       group: 'View',
       run: toggleInspector,
     },
@@ -1174,7 +1188,7 @@ export function Workspace() {
     {
       id: 'settings',
       label: 'Settings',
-      detail: 'Theme, editor and connection',
+      detail: 'Light or dark look, autosave and more',
       icon: Settings,
       run: () => setDialog('settings'),
     },
@@ -1337,28 +1351,26 @@ export function Workspace() {
       onClick={() => setCreating('text')}
     />
   )
-  const newOther = (size: 'large' | 'small') => (
+  const newOther = (
     <>
       <RibbonButton
-        size={size}
+        size="large"
         icon={Film}
         label="Video"
         tip="New video slide"
         disabled={cannotEdit}
         onClick={() => setCreating('video')}
       />
-      {size === 'large' && (
-        <RibbonButton
-          size={size}
-          icon={MousePointerClick}
-          label="Interactive"
-          tip="New interactive slide"
-          disabled={cannotEdit}
-          onClick={() => setCreating('interactive')}
-        />
-      )}
       <RibbonButton
-        size={size}
+        size="large"
+        icon={MousePointerClick}
+        label="Interactive"
+        tip="New interactive slide"
+        disabled={cannotEdit}
+        onClick={() => setCreating('interactive')}
+      />
+      <RibbonButton
+        size="large"
         icon={Rows3}
         label="Section"
         tip="New section"
@@ -1446,7 +1458,6 @@ export function Workspace() {
         <>
           <RibbonGroup label="Slides">
             {newTile}
-            <RibbonStack>{newOther('small')}</RibbonStack>
             <RibbonButton
               size="large"
               icon={LayoutTemplate}
@@ -1499,20 +1510,34 @@ export function Workspace() {
               />
             </RibbonStack>
           </RibbonGroup>
-          <RibbonGroup label="Source">
-            <RibbonStack>
-              {view === 'preview' ? (
-                <RibbonButton
-                  icon={Code}
-                  label="Edit source"
-                  tip="Show the slide source beside the preview"
-                  disabled={!selected}
-                  onClick={() => setView('split')}
-                />
-              ) : (
-                insertSource('small')
-              )}
-              {view !== 'preview' && (
+          {view === 'preview' ? (
+            <RibbonGroup label="Edit">
+              <RibbonButton
+                size="large"
+                icon={TextCursorInput}
+                label="Edit text"
+                tip={
+                  inspectorShown
+                    ? 'Close the text panel'
+                    : 'Edit the title and text of this slide'
+                }
+                aria-pressed={inspectorShown}
+                disabled={!selected}
+                onClick={toggleInspector}
+              />
+              <RibbonButton
+                size="large"
+                icon={Code}
+                label="Edit source"
+                tip="Show the slide source beside the slide"
+                disabled={!selected}
+                onClick={() => setView('split')}
+              />
+            </RibbonGroup>
+          ) : (
+            <RibbonGroup label="Source">
+              <RibbonStack>
+                {insertSource('small')}
                 <RibbonButton
                   icon={TextSearch}
                   label="Search files"
@@ -1520,9 +1545,9 @@ export function Workspace() {
                   disabled={cannotEdit}
                   onClick={() => setDialog('project-search')}
                 />
-              )}
-            </RibbonStack>
-          </RibbonGroup>
+              </RibbonStack>
+            </RibbonGroup>
+          )}
           {view !== 'preview' && (
             <RibbonGroup label="Build">
               {buildTiles}
@@ -1554,7 +1579,7 @@ export function Workspace() {
         <>
           <RibbonGroup label="Slides">
             {newTile}
-            {newOther('large')}
+            {newOther}
           </RibbonGroup>
           <RibbonGroup label="At the cursor">
             {insertSource('large')}
@@ -1709,10 +1734,24 @@ export function Workspace() {
             />
             <RibbonButton
               size="large"
+              icon={FolderTree}
+              label="Files"
+              name="Project files"
+              tip={
+                filesShown ? 'Back to the slide list' : 'Browse project files'
+              }
+              aria-pressed={filesShown}
+              disabled={cannotEdit}
+              onClick={() => {
+                setExplorerTab(filesShown ? 'slides' : 'files')
+                settingsStore.update({ navigatorOpen: true })
+              }}
+            />
+            <RibbonButton
+              size="large"
               icon={PanelRight}
-              label="Properties"
-              name="Slide properties"
-              tip="Show or hide slide properties"
+              label="Text panel"
+              tip="Show or hide the slide's text boxes"
               aria-pressed={inspectorShown}
               onClick={toggleInspector}
             />
@@ -1774,10 +1813,9 @@ export function Workspace() {
           />
           <RibbonButton
             size="large"
-            icon={Command}
-            label="Commands"
-            name="All commands"
-            tip="Search every command"
+            icon={Search}
+            label="Search commands"
+            tip={`Find any action by name (${modKey}+K)`}
             onClick={() => setDialog('palette')}
           />
           <RibbonButton
@@ -1825,18 +1863,18 @@ export function Workspace() {
                 ? saveState
                 : 'Kernova Slides'}
           </small>
-          {mock && (
-            <span
-              className="api-mode"
-              role="status"
-              title="Slides and exports are placeholders. No real document is built."
-            >
-              <Badge tone="warning">
-                {apiMode === 'mock' ? 'Mock mode' : 'Mock builds'}
-              </Badge>
-            </span>
-          )}
         </div>
+        {mock && (
+          <span
+            className="api-mode"
+            role="status"
+            title="Slides and exports are placeholders. No real document is built."
+          >
+            <Badge tone="warning">
+              {apiMode === 'mock' ? 'Mock mode' : 'Mock builds'}
+            </Badge>
+          </span>
+        )}
         <nav aria-label="Workspace controls" className="studio-actions">
           <div className="quick-access" role="group" aria-label="Quick access">
             <IconButton
@@ -1886,39 +1924,6 @@ export function Workspace() {
               }
             >
               <Redo2 size={16} aria-hidden="true" />
-            </IconButton>
-          </div>
-          <button
-            type="button"
-            className="palette-launcher"
-            aria-label="Command palette"
-            title={`Command palette (${modKey}+K)`}
-            onClick={() => setDialog('palette')}
-          >
-            <Search size={15} aria-hidden="true" />
-            <span className="palette-launcher-label" aria-hidden="true">
-              Search commands
-            </span>
-            <Kbd>{modKey === '⌘' ? '⌘K' : 'Ctrl K'}</Kbd>
-          </button>
-          <div className="topbar-utilities">
-            <IconButton
-              label="Theme"
-              title={dark ? 'Switch to light theme' : 'Switch to dark theme'}
-              onClick={toggleTheme}
-            >
-              {dark ? (
-                <Sun size={16} aria-hidden="true" />
-              ) : (
-                <Moon size={16} aria-hidden="true" />
-              )}
-            </IconButton>
-            <IconButton
-              label="Settings"
-              title="Settings"
-              onClick={() => setDialog('settings')}
-            >
-              <Settings size={16} aria-hidden="true" />
             </IconButton>
           </div>
           <Ribbon
@@ -2024,7 +2029,7 @@ export function Workspace() {
                   key={view}
                   storageId={
                     view === 'preview'
-                      ? 'slideforge.layout.simple'
+                      ? 'slideforge.layout.editor'
                       : 'slideforge.layout.panes'
                   }
                   inspector={view === 'preview'}
@@ -2043,8 +2048,6 @@ export function Workspace() {
                           if (selectedId)
                             void source.updateSlide(selectedId, patch)
                         }}
-                        onChangeLayout={() => setChangingLayout(true)}
-                        onEditSource={() => setView('split')}
                       >
                         {selected && textBuffer?.error ? (
                           <p role="alert">{textBuffer.error}</p>
@@ -2135,7 +2138,6 @@ export function Workspace() {
         job={runningJob ?? jobs[0] ?? null}
         onShowJobs={() => showConsole('jobs')}
         simple={view === 'preview'}
-        path={loadedPath ?? (project ? 'Open project' : 'No project')}
         engine={
           project && (
             <DeckEngineBadge manifest={project.manifest} health={health} />
@@ -2146,12 +2148,9 @@ export function Workspace() {
         onToggleNotes={toggleNotes}
         view={view}
         onViewChange={setView}
-        canPresent={!!selected}
-        onPresent={presentFromCurrent}
         zoom={zoom}
         zoomDisabled={!canZoom}
         onZoomChange={setZoom}
-        onShowShortcuts={() => setDialog('help')}
       />
       {notice && <Toast message={notice} />}
       <CommandSurface

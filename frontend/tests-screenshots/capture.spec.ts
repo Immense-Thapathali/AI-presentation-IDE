@@ -37,6 +37,9 @@ test('capture the current app over the live API', async ({
     })
     await expect(capturePage.getByRole('tooltip')).toHaveCount(0)
     await capturePage.evaluate(() => document.fonts.ready)
+    await expect(
+      capturePage.locator('.source-thumbnail[data-loading]'),
+    ).toHaveCount(0)
     await target.screenshot({
       path: path.join(staging, file),
       animations: 'disabled',
@@ -49,6 +52,14 @@ test('capture the current app over the live API', async ({
   async function closeDialog() {
     await page.getByRole('dialog').press('Escape')
     await expect(page.getByRole('dialog')).toHaveCount(0)
+  }
+
+  async function setTheme(theme: 'graphite' | 'paper') {
+    const settings = page.getByRole('button', { name: 'Settings', exact: true })
+    if (await settings.isVisible()) await settings.click()
+    else await page.keyboard.press('ControlOrMeta+,')
+    await page.getByRole('combobox', { name: 'Theme' }).selectOption(theme)
+    await closeDialog()
   }
 
   await page.goto('/')
@@ -65,10 +76,10 @@ test('capture the current app over the live API', async ({
     'New project form with the Typst engine selected',
     createProject,
   )
-  await page.getByRole('button', { name: 'Switch to dark theme' }).click()
+  await setTheme('graphite')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'graphite')
   await capture('03-homepage-dark.png', 'Homepage, dark theme')
-  await page.getByRole('button', { name: 'Switch to light theme' }).click()
+  await setTheme('paper')
 
   await page.getByRole('button', { name: 'Open Maxwell demo' }).click()
   await expect(page).toHaveURL(/\/workspace$/)
@@ -79,7 +90,7 @@ test('capture the current app over the live API', async ({
   )
   await capture(
     '04-editor-workspace-light.png',
-    'Default light workspace: slide thumbnails, preview and slide properties',
+    'Default light workspace: slide thumbnails, slide and notes',
   )
   const controls = page.getByRole('navigation', { name: 'Workspace controls' })
   const view = page.getByRole('radiogroup', { name: 'View preset' })
@@ -173,13 +184,11 @@ test('capture the current app over the live API', async ({
     .getByRole('tab', { name: 'Build log', exact: true })
     .click()
 
-  await controls
-    .getByRole('button', { name: 'Command palette', exact: true })
-    .click()
+  await page.keyboard.press('ControlOrMeta+k')
   await expect(page.getByRole('dialog')).toBeVisible()
   await capture('10-command-palette.png', 'Command palette')
   await closeDialog()
-  await controls.getByRole('button', { name: 'Settings', exact: true }).click()
+  await page.keyboard.press('ControlOrMeta+,')
   await expect(
     page.getByRole('dialog', { name: 'Settings', exact: true }),
   ).toBeVisible()
@@ -191,15 +200,15 @@ test('capture the current app over the live API', async ({
   ).toBeVisible()
   await capture('12-export-dialog.png', 'PDF handout export options')
   await closeDialog()
-  await page.getByRole('tab', { name: 'Files', exact: true }).click()
+  await controls.getByRole('tab', { name: 'View', exact: true }).click()
+  await controls.getByRole('button', { name: 'Project files' }).click()
   await expect(page.getByRole('tree')).toBeVisible()
   await capture('13-files-explorer.png', 'Project files explorer')
   await page.getByRole('tab', { name: 'Slides', exact: true }).click()
-  await controls.getByRole('tab', { name: 'View', exact: true }).click()
   await controls.getByRole('button', { name: 'Console', exact: true }).click()
   await controls.getByRole('tab', { name: 'Home', exact: true }).click()
   await expect(consolePanel).toHaveCount(0)
-  await controls.getByRole('button', { name: 'Theme', exact: true }).click()
+  await setTheme('graphite')
   await expect(page.locator('html')).toHaveAttribute('data-theme', 'graphite')
   await capture('14-editor-workspace-dark.png', 'Editor workspace, dark theme')
 
@@ -234,7 +243,7 @@ test('capture the current app over the live API', async ({
   await monitor.close()
   await page.keyboard.press('Escape')
   await expect(page).toHaveURL(/\/workspace$/)
-  await controls.getByRole('button', { name: 'Theme', exact: true }).click()
+  await setTheme('paper')
   await page.getByRole('button', { name: 'New slide', exact: true }).click()
   await expect(
     page.getByRole('dialog', { name: 'New text slide' }),
@@ -256,21 +265,15 @@ test('capture the current app over the live API', async ({
   await view.getByRole('radio', { name: 'Slide', exact: true }).check()
   await controls.getByRole('tab', { name: 'View', exact: true }).click()
   const slidePanel = controls.getByRole('button', { name: 'Slide panel' })
-  const properties = controls.getByRole('button', { name: 'Slide properties' })
   await slidePanel.click()
-  await properties.click()
   await expect(page.locator('.studio-preview canvas')).toBeVisible()
-  await capture(
-    '20-preview-only.png',
-    'Preview only: slide and properties panels hidden',
-  )
+  await capture('20-preview-only.png', 'Preview only: slide panel hidden')
   await slidePanel.click()
-  await properties.click()
   await controls.getByRole('tab', { name: 'Build', exact: true }).click()
   await controls.getByRole('button', { name: 'Show toolchain' }).click()
   await expect(consolePanel.getByRole('tabpanel')).toContainText(/latex/i)
   await capture('21-toolchain.png', 'Detected local toolchain availability')
-  await page.getByRole('button', { name: /Shortcuts/ }).click()
+  await page.keyboard.press('ControlOrMeta+/')
   await expect(page.getByRole('dialog')).toBeVisible()
   await capture('22-keyboard-shortcuts.png', 'Keyboard shortcuts reference')
   await closeDialog()

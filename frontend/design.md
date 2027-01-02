@@ -84,8 +84,8 @@ Cool, near-neutral greys. White is kept for the slide, the editor and raised sur
 
 | Token                                   | Value                                               | Notes                                                                        |
 | --------------------------------------- | --------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `--bg-app`                              | `#EEF0F3`                                           | Window behind the panels                                                     |
-| `--bg-panel`                            | `#FAFBFC`                                           | Title bar, slide pane, notes, console, status bar                            |
+| `--bg-app`                              | `#EEF0F3`                                           | Window, title bar, slide list, status bar                                    |
+| `--bg-panel`                            | `#FAFBFC`                                           | Notes, console, side panels                                                  |
 | `--bg-editor`                           | `#FFFFFF`                                           | Source editor and inputs                                                     |
 | `--bg-elevated`                         | `#FFFFFF`                                           | Ribbon panel, menus, popovers, dialogs                                       |
 | `--bg-sunken`                           | `#E4E6EB`                                           | Slide stage and wells                                                        |
@@ -110,8 +110,8 @@ Cool, near-neutral greys. White is kept for the slide, the editor and raised sur
 
 | Token                                   | Value                                                     | Notes                                                                        |
 | --------------------------------------- | --------------------------------------------------------- | ---------------------------------------------------------------------------- |
-| `--bg-app`                              | `#17181B`                                                 | Window behind the panels                                                     |
-| `--bg-panel`                            | `#1E1F23`                                                 | Title bar, slide pane, notes, console, status bar                            |
+| `--bg-app`                              | `#17181B`                                                 | Window, title bar, slide list, status bar                                    |
+| `--bg-panel`                            | `#1E1F23`                                                 | Notes, console, side panels                                                  |
 | `--bg-editor`                           | `#191A1E`                                                 | Source editor and inputs                                                     |
 | `--bg-elevated`                         | `#272930`                                                 | Ribbon panel, menus, popovers, dialogs                                       |
 | `--bg-sunken`                           | `#101113`                                                 | Slide stage and wells                                                        |
@@ -290,42 +290,40 @@ No glassmorphism, blur, gradients, or glow anywhere.
 
 ## 6. Layout
 
-Presentation-first. The slide is the centre of the window, its source sits beside it, and speaker notes sit below it. The arrangement follows desktop presentation editors so that it needs no introduction; the source pane is what makes it this product.
+Presentation-first. The slide fills the window and speaker notes sit below it. Its text panel or source opens beside it on request. The arrangement follows desktop presentation editors so that it needs no introduction; the source pane is what makes it this product.
 
 ```
 ┌──────────────────────────────────────────────────────────────────────┐
-│ ▲ │ Save Undo Redo  My lecture · Saved   [ Search commands ]  ◐  ⚙   │ Title bar
+│ ▲  Save Undo Redo          My lecture  Saved                         │ Title bar
 │ File  Home  Insert  Build  Slide Show  View  Help   Export  Present ^│ Tabs
-│ New slide  Video…  Duplicate…  │ Snippet… │ Build slide  Build all … │ Ribbon
-├────────────┬──────────────────────────────────┬──────────────────────┤
-│ 1 [thumb]  │                                  │ Introduction         │
-│ 2 [thumb]  │          Rendered slide          │ \begin{frame}        │
-│ 3 [thumb]  │                                  │ …                    │
-│            ├──────────────────────────────────┤                      │
-│            │ Add speaker notes                │                      │
-├────────────┴──────────────────────────────────┴──────────────────────┤
-│ Build log   Problems   Jobs   Toolchain                 (resizable)  │
-├──────────────────────────────────────────────────────────────────────┤
-│ Slide 1 of 3  ● Ready   Beamer · pdfLaTeX  Notes  views  − ──●── +   │ Status bar
+│ ╭ New slide  Layout  Duplicate…  │ Edit text  Edit source │ Ask AI ╮ │ Ribbon
+├────────────┬─────────────────────────────────────────────────────────┤
+│ 1 [thumb]  │                                                         │
+│ 2 [thumb]  │                    Rendered slide                       │
+│ 3 [thumb]  │                                                         │
+│            ├─────────────────────────────────────────────────────────┤
+│            │ Click to add notes                                      │
+├────────────┴─────────────────────────────────────────────────────────┤
+│ Slide 1 of 3  ● Ready                      Notes  views  − ──●── +   │ Status bar
 └──────────────────────────────────────────────────────────────────────┘
 ```
 
-| Region      | Default size             | Behavior                                                                                                                          |
-| ----------- | ------------------------ | --------------------------------------------------------------------------------------------------------------------------------- |
-| Title bar   | 44 px                    | Home, quick access (save, undo, redo), name and save state, command search, theme, settings                                       |
-| Ribbon      | 32 px tabs + 96 px panel | One panel per tab. Collapses with Ctrl+F1, the chevron or a double-click on a tab; the choice is remembered                       |
-| Slide pane  | 14 % (min 200 px)        | Numbered 120 px thumbnails, about five at 900 px high; sections, drag to reorder, right-click menu; project files on a second tab |
-| Slide stage | 50 % (min 35 %)          | The built slide, fitted or zoomed 50–300 %                                                                                        |
-| Notes       | 84 px (min 48 px)        | Speaker notes of the selected slide; can be hidden                                                                                |
-| Source      | 36 % (min 24 %)          | Source editor. Views are named Split, Source and Slide everywhere                                                                 |
-| Build panel | Resizable                | Build log, Problems, Jobs and Toolchain; can be hidden                                                                            |
-| Status bar  | 28 px                    | Slide position, build state, problems, engine, notes, view switcher, slide show and zoom                                          |
+| Region      | Default size            | Behavior                                                                                                                                 |
+| ----------- | ----------------------- | ---------------------------------------------------------------------------------------------------------------------------------------- |
+| Title bar   | 38 px                   | Home, quick access (save, undo, redo), centred name and save state                                                                       |
+| Ribbon      | 36 px tabs + 75 px card | One panel per tab. Collapses with Ctrl+F1, the chevron or a double-click on a tab; the choice is remembered                              |
+| Slide pane  | about 210 px            | Numbers and thumbnails; sections, drag to reorder, right-click menu. Project files open from View, or a second tab while source is shown |
+| Slide stage | All remaining space     | The built slide, fitted or zoomed 50–300 %. Clicking it opens the text panel                                                             |
+| Notes       | One line                | Speaker notes of the selected slide; resizable, can be hidden                                                                            |
+| Source      | 36 % (min 24 %)         | Source editor. Views are named Split, Source and Slide everywhere                                                                        |
+| Build panel | Resizable               | Build log, Problems, Jobs and Toolchain; can be hidden                                                                                   |
+| Status bar  | 26 px                   | Slide position, build state, problems, notes, view switcher and zoom. Engine and build time join while source is shown                   |
 
 **Ribbon rules**
 
 - Every button does something real now. If the backend cannot do it, it is not on the ribbon.
 - A tab holds one kind of work. Home repeats only the most used actions from other tabs.
-- One or two large buttons per group, then stacks of up to three small ones. Every group has a label.
+- One or two large buttons per group, then stacks of two small ones. Every group has a label.
 - Toggles use `aria-pressed` with the accent border and tint. Present is the only filled button.
 - File opens a full-window view of file actions and facts about the presentation. Escape returns to the slide.
 
@@ -337,13 +335,10 @@ Presentation-first. The slide is the centre of the window, its source sits besid
 - Problem counts include errors and warnings, not notes.
 - The build log follows new lines only while it is scrolled to the end.
 
-- The slide show starts from the beginning (Present, F5) or from the current slide (status bar, Shift+F5). If the current slide is filtered out or has no output, the show opens on the next available slide, or the last one before it, and the preflight says so.
+- The slide show starts from the beginning (Present, F5) or from the current slide (Slide Show tab, Shift+F5). If the current slide is filtered out or has no output, the show opens on the next available slide, or the last one before it, and the preflight says so.
 
 **Responsive behavior (window width):**
 
-- ≥ 1241: all regions, with the command search centred.
-- 1041–1240: shorter command search at the right.
-- ≤ 1040: command search becomes an icon; the project path leaves the status bar.
 - ≤ 980: duplicate, delete and move buttons drop their captions. All of Home still fits on one row at 850.
 
 Pane sizes and the visibility of the ribbon, notes and build panel are remembered.
@@ -421,7 +416,7 @@ Centered, 560 px, elevation 1, 32 px rows, recent first, shortcuts right-aligned
 
 ### 7.8 Settings
 
-Opens as an editor **tab** (not a modal), two-column with search. Sections: Appearance, Editor, LaTeX, Python & Environments, Privacy & Sharing, Git, Keyboard. Each setting: title, one-line description, control. Changed-from-default settings carry a 2 px accent bar and a Reset link.
+One dialog for every preference, including the theme, opened from File, the home page or Ctrl+, . Groups: Appearance, Editing, Advanced. No settings icons elsewhere.
 
 ### 7.9 Empty, loading, and error states
 

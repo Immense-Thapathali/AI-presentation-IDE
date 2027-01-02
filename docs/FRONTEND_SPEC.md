@@ -41,8 +41,8 @@ SplitPane. Provide visible focus rings, ARIA roles and WCAG AA contrast. A
 
 Welcome supports recent projects, opening by path, opening the demo and creating
 a project. The workspace top bar shows project/build status, Build slide
-(Ctrl/Cmd+Enter), Build all, Split/Code only/Preview only presets, theme,
-Export and Present.
+(Ctrl/Cmd+Enter), Build all, Split/Code only/Preview only presets,
+Export and Present. The theme is in Settings.
 Build slide saves pending source edits, builds only the selected slide, and
 refreshes its PDF or video artifact when the job completes.
 
@@ -98,11 +98,12 @@ slides by title, and `?` or Ctrl/Cmd+/ opens the searchable shortcut reference,
 where shortcuts can be changed. Every shortcut is declared in
 `frontend/src/features/keyboard/commands.ts`.
 
-A new user starts in a simple editor: slide list, preview and a slide
-inspector, with the build console hidden and source editing behind Edit source.
+A new user starts in a simple editor: slide list and a preview
+that fills the window, with the build console hidden and source editing behind
+Edit source. Clicking the slide, or Edit text, opens the slide inspector.
 Saved view and console choices are kept. The slide list and the inspector can be
-hidden (View tab), and that choice is kept too. The ribbon is a single row;
-build and snippet tools join Home only while source is shown. Text layouts are
+hidden (View tab), and that choice is kept too. The ribbon has large
+captioned buttons and two-row stacks; build and snippet tools join Home only while source is shown. Text layouts are
 chosen from a gallery of previews.
 
 The inspector edits plain slide text (`features/source/slideText.ts`). It works

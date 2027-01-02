@@ -79,6 +79,7 @@ test('moving a slide past its section edge changes its section', async ({
   page,
 }) => {
   await openWorkspace(page)
+  await page.getByRole('tab', { name: 'Insert', exact: true }).click()
   await button(page, 'Section').click()
   const dialog = page.getByRole('dialog', { name: 'New section' })
   await dialog.getByRole('textbox', { name: 'Title' }).fill('Results')
@@ -198,7 +199,7 @@ test('the slide show starts from the beginning or the current slide', async ({
   await page.keyboard.press('Escape')
 
   await page.locator('.source-slide').nth(2).click()
-  await button(page, 'Start slide show from current slide').click()
+  await button(page, 'From current slide').click()
   await expect(
     preflight.getByText(/has no output to show\. Starts at “Magnetic Flux”/),
   ).toBeVisible()
