@@ -2,6 +2,7 @@
   "name": "kernova-slides",
   "private": true,
   "version": "0.4.0-alpha.1",
+  "license": "MIT",
   "type": "module",
   "main": "desktop/main.mjs",
   "engines": {
@@ -62,6 +63,7 @@
     "icon": "frontend/public/icons/pwa-512.png",
     "files": [
       "package.json",
+      "LICENSE",
       "desktop/**/*",
       "frontend/dist/**/*",
       "backend/package.json",

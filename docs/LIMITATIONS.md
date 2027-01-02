@@ -38,16 +38,12 @@ How to use this file:
 - **Done when:** setup, offline check, smoke and backend checks pass on Apple
   silicon too.
 
-### 1.3 There is no project license
-
-- **Limit:** the repository is public but has no license file.
-- **Next step:** the owner must choose one. Agents must not pick it.
-
-### 1.4 The toolchain cannot be redistributed yet
+### 1.3 The toolchain cannot be redistributed yet
 
 - **Limit:** supplementary TeX packages are not pinned by version or hash, so
   the TeX install is not reproducible. FFmpeg (GPL), TeX Live, PyAV codecs and
-  native libraries need a licensing and source-offer review.
+  native libraries need a licensing and source-offer review. The desktop package
+  already includes the FFmpeg binary, so review it before publishing an installer.
 - **Where:** `scripts/toolchain-setup.mjs`, `toolchain/versions.json`,
   [TOOLCHAIN.md](./TOOLCHAIN.md).
 - **Done when:** every TeX package is hash-locked, as the Typst packages already
@@ -56,7 +52,7 @@ How to use this file:
 ## 2. Desktop app
 
 - **Mock builds only.** The packaged app forces `SLIDEFORGE_BUILDER=mock` in
-  `desktop/main.mjs` and ships no toolchain. This is deliberate until 1.4 is
+  `desktop/main.mjs` and ships no toolchain. This is deliberate until 1.3 is
   resolved. Real builds need a source checkout.
 - **Linux AppImage only.** There are no Windows or macOS installers. Native file
   dialogs and file associations are untested on those systems.
@@ -202,5 +198,5 @@ How to use this file:
 1. Get an Apple silicon macOS result (1.2).
 2. Smoke-test the packaged app in Electron (section 2).
 3. Keep links in A4 and Letter exports (section 3).
-4. Owner decisions: license (1.3) and toolchain redistribution (1.4).
+4. Owner decision: toolchain redistribution (1.3).
 5. Design build isolation (1.1) before accepting untrusted projects.
